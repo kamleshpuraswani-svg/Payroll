@@ -424,7 +424,7 @@ const PayrollRunDetails: React.FC<PayrollRunDetailsProps> = ({ payroll, onClose 
                                     disabled={filtered.length === 0}
                                     className="flex items-center gap-2 px-4 py-2 border border-indigo-300 rounded-lg text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 disabled:opacity-50"
                                 >
-                                    <Send size={16} /> Send Payslips
+                                    <Send size={16} /> Release payslips
                                 </button>
                                 <button
                                     onClick={handleExport}

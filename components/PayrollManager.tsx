@@ -1969,7 +1969,7 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
                                 <div className="w-11 h-11 shrink-0 flex items-center justify-center border border-slate-200 rounded-lg bg-white text-purple-500"><FileText size={20} /></div>
                                 <p className="flex-1 text-base font-semibold text-slate-800">Generate & distribute payslips & taxslips</p>
                                 <button
-                                    onClick={() => setSendPayslipsFor(showDownloadModal)}
+                                    onClick={() => { setShowDetailsModal(showDownloadModal); setShowDownloadModal(null); }}
                                     className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 transition-colors"
                                 >
                                     <Send size={16} /> Send
