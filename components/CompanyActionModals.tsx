@@ -555,6 +555,8 @@ export const RunPayrollModal: React.FC<{
    unlockedRegularMonthly?: boolean;
    /** Called with the employee ids whose payslips & taxslips were released in Step 6 */
    onPayslipsReleased?: (employeeIds: string[]) => void;
+   /** Called when payroll is marked as paid without releasing slips — opens that month's payroll view */
+   onViewPayroll?: (month: string) => void;
 }> = ({
    isOpen = false,
    onClose,
@@ -565,8 +567,9 @@ export const RunPayrollModal: React.FC<{
    onStatusChange,
    onTypeChange,
    initialStep = 1,
-   unlockedRegularMonthly = false,
-   onPayslipsReleased
+    unlockedRegularMonthly = false,
+    onPayslipsReleased,
+    onViewPayroll
 }) => {
       const [currentStep, setCurrentStep] = useState(initialStep);
       const [isConfirmed, setIsConfirmed] = useState(false);
@@ -1164,10 +1167,8 @@ export const RunPayrollModal: React.FC<{
 
       const toggleReleaseSlips = (checked: boolean) => {
          setReleaseSlips(checked);
-         // Pre-select every employee in the run when the list is first opened
-         if (checked && releaseEmpIds.length === 0) {
-            setReleaseEmpIds(adjustments.map(a => a.id));
-         }
+         // Select every employee in the run when release is chosen (no per-employee list shown)
+         setReleaseEmpIds(checked ? adjustments.map(a => a.id) : []);
       };
 
       const toggleReleaseEmp = (id: string) => {
@@ -1179,11 +1180,10 @@ export const RunPayrollModal: React.FC<{
       };
 
       const handleMarkAsPaid = async () => {
-         if (releaseSlips && releaseEmpIds.length === 0) return;
          const idsToRelease = releaseSlips ? [...releaseEmpIds] : [];
          setIsGenerating(true);
          let progress = 0;
-         const interval = setInterval(() => {
+         const interval = setInterval(async () => {
             progress += 10;
             setGenerationProgress(progress);
             if (progress >= 100) {
@@ -1191,7 +1191,8 @@ export const RunPayrollModal: React.FC<{
                setIsGenerating(false);
                setPayslipsGenerated(true);
                if (idsToRelease.length > 0) onPayslipsReleased?.(idsToRelease);
-               finalizePayrollRun(idsToRelease);
+               await finalizePayrollRun(idsToRelease);
+               onViewPayroll?.(selectedPayrollMonth);
             }
          }, 200);
       };
@@ -3436,25 +3437,39 @@ export const RunPayrollModal: React.FC<{
                            <p className="text-xs text-slate-500 mt-2 mb-4">Update the payroll status to paid and choose whether to release payslips & taxslips to employees.</p>
 
                            <div className="mt-auto space-y-3">
-                              <label className={`flex items-center gap-3 ${readOnly || isGenerating || payslipsGenerated ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
-                                 <input
-                                    type="checkbox"
-                                    checked={releaseSlips}
-                                    onChange={e => toggleReleaseSlips(e.target.checked)}
-                                    disabled={readOnly || isGenerating || payslipsGenerated}
-                                    className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer disabled:opacity-50 border-slate-300"
-                                 />
-                                 <span className="text-sm font-medium text-slate-700">Release payslips & taxslips to employees</span>
-                              </label>
+                              <div className="grid grid-cols-2 gap-2">
+                                 <label className={`flex items-center gap-2 ${readOnly || isGenerating || payslipsGenerated ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                                    <input
+                                       type="radio"
+                                       name="releaseSlipsOption"
+                                       checked={!releaseSlips}
+                                       onChange={() => toggleReleaseSlips(false)}
+                                       disabled={readOnly || isGenerating || payslipsGenerated}
+                                       className="text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer disabled:opacity-50 border-slate-300"
+                                    />
+                                    <span className="text-xs font-medium text-slate-700 leading-tight">Don't release payslips & taxslips now</span>
+                                 </label>
+                                 <label className={`flex items-center gap-2 ${readOnly || isGenerating || payslipsGenerated ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                                    <input
+                                       type="radio"
+                                       name="releaseSlipsOption"
+                                       checked={releaseSlips}
+                                       onChange={() => toggleReleaseSlips(true)}
+                                       disabled={readOnly || isGenerating || payslipsGenerated}
+                                       className="text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer disabled:opacity-50 border-slate-300"
+                                    />
+                                    <span className="text-xs font-medium text-slate-700 leading-tight">Release payslips & taxslips</span>
+                                 </label>
+                              </div>
 
                               {!payslipsGenerated ? (
                                  !isGenerating ? (
                                     <button
                                        onClick={handleMarkAsPaid}
-                                       disabled={readOnly || (releaseSlips && releaseEmpIds.length === 0)}
+                                       disabled={readOnly}
                                        className="w-full py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
-                                       Mark as Paid
+                                       {releaseSlips ? 'Mark as Paid & Release' : 'Mark as Paid'}
                                     </button>
                                  ) : (
                                     <div className="space-y-2">
@@ -3475,69 +3490,6 @@ export const RunPayrollModal: React.FC<{
                            </div>
                         </div>
                      </div>
-
-                     {releaseSlips && (
-                        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-4">
-                              <div>
-                                 <h3 className="font-bold text-slate-800">Release Payslips & Taxslips</h3>
-                                 <p className="text-xs text-slate-500 mt-1">Select the employees who should receive their payslips & taxslips.</p>
-                              </div>
-                              <span className="text-xs font-semibold bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-full border border-indigo-100 whitespace-nowrap">
-                                 {releaseEmpIds.length} of {adjustments.length} selected
-                              </span>
-                           </div>
-                           {adjustments.length === 0 ? (
-                              <p className="px-5 py-8 text-center text-sm text-slate-400">No employees in this payroll run.</p>
-                           ) : (
-                              <div className="max-h-96 overflow-y-auto">
-                                 <table className="w-full text-sm">
-                                    <thead className="bg-slate-50 sticky top-0 z-10">
-                                       <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                                          <th className="px-5 py-3 w-12">
-                                             <input
-                                                type="checkbox"
-                                                aria-label="Select all employees"
-                                                checked={releaseEmpIds.length === adjustments.length}
-                                                ref={el => { if (el) el.indeterminate = releaseEmpIds.length > 0 && releaseEmpIds.length < adjustments.length; }}
-                                                onChange={toggleReleaseAll}
-                                                disabled={readOnly || isGenerating || payslipsGenerated}
-                                                className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer disabled:opacity-50 border-slate-300"
-                                             />
-                                          </th>
-                                          <th className="px-5 py-3">Employee Name</th>
-                                          <th className="px-5 py-3">Department</th>
-                                          <th className="px-5 py-3 text-right">Net Pay</th>
-                                       </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                       {adjustments.map(row => {
-                                          const isSelected = releaseEmpIds.includes(row.id);
-                                          const department = payrollEmployees.find(e => e.id === row.id)?.department || '—';
-                                          return (
-                                             <tr key={row.id} className={isSelected ? 'bg-indigo-50/40' : 'hover:bg-slate-50'}>
-                                                <td className="px-5 py-3">
-                                                   <input
-                                                      type="checkbox"
-                                                      aria-label={`Select ${row.name}`}
-                                                      checked={isSelected}
-                                                      onChange={() => toggleReleaseEmp(row.id)}
-                                                      disabled={readOnly || isGenerating || payslipsGenerated}
-                                                      className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer disabled:opacity-50 border-slate-300"
-                                                   />
-                                                </td>
-                                                <td className="px-5 py-3 font-medium text-slate-800">{row.name}</td>
-                                                <td className="px-5 py-3 text-slate-600">{department}</td>
-                                                <td className="px-5 py-3 text-right font-semibold text-slate-800 tabular-nums">₹{getRowNetPay(row).toLocaleString('en-IN')}</td>
-                                             </tr>
-                                          );
-                                       })}
-                                    </tbody>
-                                 </table>
-                              </div>
-                           )}
-                        </div>
-                     )}
 
                   </div>
                );

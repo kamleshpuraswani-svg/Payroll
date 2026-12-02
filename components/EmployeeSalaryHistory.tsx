@@ -60,10 +60,29 @@ const SALARY_BREAKDOWN_DATA = [
   { name: 'Employer Deductions', value: 15000, fill: '#f97316' }
 ];
 
-const MOCK_LOANS = [
+type RepaymentStatus = 'ACTIVE' | 'CLOSED';
+type ClosureType = 'Regular' | 'Pre-closed' | 'Adjusted in F&F' | 'Waived';
+type RepaymentViewFilter = 'ACTIVE' | 'CLOSED';
+
+interface RepaymentItem {
+  id: string;
+  name: string;
+  status: RepaymentStatus;
+  totalAmount: number;
+  repaidAmount: number;
+  remainingBalance: number;
+  emiAmount: number;
+  paidMonths: number;
+  totalMonths: number;
+  closedOn?: string; // ISO date, only for CLOSED
+  closureType?: ClosureType; // only for CLOSED
+}
+
+const MOCK_LOANS: RepaymentItem[] = [
   {
     id: 'loan-1',
     name: 'Home Appliance Loan',
+    status: 'ACTIVE',
     totalAmount: 250000,
     repaidAmount: 150000,
     remainingBalance: 100000,
@@ -74,6 +93,7 @@ const MOCK_LOANS = [
   {
     id: 'loan-2',
     name: 'Personal Loan',
+    status: 'ACTIVE',
     totalAmount: 150000,
     repaidAmount: 76667,
     remainingBalance: 73333,
@@ -81,12 +101,52 @@ const MOCK_LOANS = [
     paidMonths: 10,
     totalMonths: 18,
   },
+  {
+    id: 'loan-3',
+    name: 'Vehicle Loan',
+    status: 'CLOSED',
+    totalAmount: 200000,
+    repaidAmount: 200000,
+    remainingBalance: 0,
+    emiAmount: 10000,
+    paidMonths: 20,
+    totalMonths: 20,
+    closedOn: '2026-08-15',
+    closureType: 'Regular',
+  },
+  {
+    id: 'loan-4',
+    name: 'Education Loan',
+    status: 'CLOSED',
+    totalAmount: 120000,
+    repaidAmount: 120000,
+    remainingBalance: 0,
+    emiAmount: 10000,
+    paidMonths: 7,
+    totalMonths: 12,
+    closedOn: '2026-03-10',
+    closureType: 'Pre-closed',
+  },
+  {
+    id: 'loan-5',
+    name: 'Laptop Loan',
+    status: 'CLOSED',
+    totalAmount: 60000,
+    repaidAmount: 60000,
+    remainingBalance: 0,
+    emiAmount: 5000,
+    paidMonths: 12,
+    totalMonths: 12,
+    closedOn: '2025-11-30',
+    closureType: 'Regular',
+  },
 ];
 
-const MOCK_ADVANCES = [
+const MOCK_ADVANCES: RepaymentItem[] = [
   {
     id: 'adv-1',
     name: 'Festival Advance',
+    status: 'ACTIVE',
     totalAmount: 40000,
     repaidAmount: 30000,
     remainingBalance: 10000,
@@ -97,6 +157,7 @@ const MOCK_ADVANCES = [
   {
     id: 'adv-2',
     name: 'Medical Advance',
+    status: 'ACTIVE',
     totalAmount: 20000,
     repaidAmount: 10000,
     remainingBalance: 10000,
@@ -104,7 +165,51 @@ const MOCK_ADVANCES = [
     paidMonths: 2,
     totalMonths: 4,
   },
+  {
+    id: 'adv-3',
+    name: 'Relocation Advance',
+    status: 'CLOSED',
+    totalAmount: 30000,
+    repaidAmount: 30000,
+    remainingBalance: 0,
+    emiAmount: 10000,
+    paidMonths: 3,
+    totalMonths: 3,
+    closedOn: '2026-06-30',
+    closureType: 'Regular',
+  },
+  {
+    id: 'adv-4',
+    name: 'Salary Advance',
+    status: 'CLOSED',
+    totalAmount: 15000,
+    repaidAmount: 15000,
+    remainingBalance: 0,
+    emiAmount: 5000,
+    paidMonths: 1,
+    totalMonths: 3,
+    closedOn: '2026-01-31',
+    closureType: 'Pre-closed',
+  },
 ];
+
+// Dummy Tax Liability data per FY (key = FY start year, matches taxYear dropdown)
+const MOCK_TAX_LIABILITY: Record<string, { estimatedAnnualTax: number; tdsDeductedYtd: number }> = {
+  '2026': { estimatedAnnualTax: 108000, tdsDeductedYtd: 72000 }, // FY 2026-27 (in progress: Apr–Nov)
+  '2025': { estimatedAnnualTax: 96500, tdsDeductedYtd: 96500 },  // FY 2025-26 (completed)
+  '2024': { estimatedAnnualTax: 84200, tdsDeductedYtd: 84200 },  // FY 2024-25 (completed)
+};
+
+// Active: original order. Closed: most recently closed first.
+const filterRepaymentItems = (items: RepaymentItem[], filter: RepaymentViewFilter) => {
+  const matching = items.filter(i => i.status === filter);
+  return filter === 'CLOSED'
+    ? matching.sort((a, b) => (b.closedOn || '').localeCompare(a.closedOn || ''))
+    : matching;
+};
+
+const formatClosedDate = (iso?: string) =>
+  iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
 const ALL_LOP_DATA = [
   // 2025
@@ -232,32 +337,33 @@ const ReimbursementTooltip = ({ active, payload, label }: any) => {
   return null;
 };
 
-// Category-wise claims broken down by approval status (Approved/Pending/Rejected)
+// Category-wise claims broken down by lifecycle status. Buckets are mutually exclusive:
+// Settled = approved & paid, Approved = approved but awaiting payment, Pending, Rejected.
 const EXPENSE_CLAIMS_BY_CATEGORY_STATUS_2025 = [
-  { category: 'Travel', Approved: 45000, Pending: 8000, Rejected: 3000 },
-  { category: 'Meal', Approved: 22000, Pending: 4000, Rejected: 1000 },
-  { category: 'Mobile', Approved: 12000, Pending: 1500, Rejected: 500 },
-  { category: 'Broadband', Approved: 9000, Pending: 1000, Rejected: 0 },
-  { category: 'Learning', Approved: 15000, Pending: 3000, Rejected: 2000 },
-  { category: 'Other', Approved: 6000, Pending: 2000, Rejected: 1500 },
+  { category: 'Travel', Settled: 35000, Approved: 10000, Pending: 8000, Rejected: 3000 },
+  { category: 'Meal', Settled: 18000, Approved: 4000, Pending: 4000, Rejected: 1000 },
+  { category: 'Mobile', Settled: 10000, Approved: 2000, Pending: 1500, Rejected: 500 },
+  { category: 'Broadband', Settled: 8000, Approved: 1000, Pending: 1000, Rejected: 0 },
+  { category: 'Learning', Settled: 11000, Approved: 4000, Pending: 3000, Rejected: 2000 },
+  { category: 'Other', Settled: 4000, Approved: 2000, Pending: 2000, Rejected: 1500 },
 ];
 
 const EXPENSE_CLAIMS_BY_CATEGORY_STATUS_2024 = [
-  { category: 'Travel', Approved: 38000, Pending: 5000, Rejected: 2000 },
-  { category: 'Meal', Approved: 18000, Pending: 3000, Rejected: 500 },
-  { category: 'Mobile', Approved: 10000, Pending: 1000, Rejected: 0 },
-  { category: 'Broadband', Approved: 8000, Pending: 500, Rejected: 0 },
-  { category: 'Learning', Approved: 20000, Pending: 2000, Rejected: 1000 },
-  { category: 'Other', Approved: 4000, Pending: 1500, Rejected: 500 },
+  { category: 'Travel', Settled: 37000, Approved: 1000, Pending: 5000, Rejected: 2000 },
+  { category: 'Meal', Settled: 18000, Approved: 0, Pending: 3000, Rejected: 500 },
+  { category: 'Mobile', Settled: 10000, Approved: 0, Pending: 1000, Rejected: 0 },
+  { category: 'Broadband', Settled: 8000, Approved: 0, Pending: 500, Rejected: 0 },
+  { category: 'Learning', Settled: 19000, Approved: 1000, Pending: 2000, Rejected: 1000 },
+  { category: 'Other', Settled: 4000, Approved: 0, Pending: 1500, Rejected: 500 },
 ];
 
 const EXPENSE_CLAIMS_BY_CATEGORY_STATUS_2023 = [
-  { category: 'Travel', Approved: 30000, Pending: 4000, Rejected: 1500 },
-  { category: 'Meal', Approved: 15000, Pending: 2500, Rejected: 500 },
-  { category: 'Mobile', Approved: 8000, Pending: 800, Rejected: 0 },
-  { category: 'Broadband', Approved: 6000, Pending: 500, Rejected: 0 },
-  { category: 'Learning', Approved: 12000, Pending: 1500, Rejected: 500 },
-  { category: 'Other', Approved: 3000, Pending: 1000, Rejected: 800 },
+  { category: 'Travel', Settled: 30000, Approved: 0, Pending: 4000, Rejected: 1500 },
+  { category: 'Meal', Settled: 15000, Approved: 0, Pending: 2500, Rejected: 500 },
+  { category: 'Mobile', Settled: 8000, Approved: 0, Pending: 800, Rejected: 0 },
+  { category: 'Broadband', Settled: 6000, Approved: 0, Pending: 500, Rejected: 0 },
+  { category: 'Learning', Settled: 12000, Approved: 0, Pending: 1500, Rejected: 500 },
+  { category: 'Other', Settled: 3000, Approved: 0, Pending: 1000, Rejected: 800 },
 ];
 
 const getExpenseClaimsByCategoryStatus = (year: string) => {
@@ -275,7 +381,7 @@ const ExpenseCategoryStatusTooltip = ({ active, payload, label }: any) => {
         <div className="space-y-1.5">
           {payload.map((p: any, idx: number) => (
             <div key={idx} className="flex items-center justify-between gap-4 text-xs">
-              <span style={{ color: p.color }} className="font-semibold whitespace-nowrap">{p.name}:</span>
+              <span style={{ color: p.dataKey === 'Approved' ? '#059669' : p.color }} className="font-semibold whitespace-nowrap">{p.name}:</span>
               <span className="text-slate-700 font-bold whitespace-nowrap">₹{p.value.toLocaleString()}</span>
             </div>
           ))}
@@ -753,6 +859,7 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
   const [expenseCategoryStatusYear, setExpenseCategoryStatusYear] = useState('2025');
   const [activeLoanIndex, setActiveLoanIndex] = useState(0);
   const [activeAdvanceIndex, setActiveAdvanceIndex] = useState(0);
+  const [repaymentFilter, setRepaymentFilter] = useState<RepaymentViewFilter>('ACTIVE');
 
   const [structureComponents, setStructureComponents] = useState<{ earnings: any[]; deductions: any[] }>({ earnings: [], deductions: [] });
   const [statutoryDeductions, setStatutoryDeductions] = useState<any>({
@@ -1300,50 +1407,188 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
     return data;
   }, [lopDatePreset, lopCustomRange]);
 
-  // Active Loan & Advance Data Selection
-  const currentLoan = MOCK_LOANS[activeLoanIndex] || MOCK_LOANS[0];
-  const currentAdvance = MOCK_ADVANCES[activeAdvanceIndex] || MOCK_ADVANCES[0];
-  const loanProgress = Math.min(100, Math.round((currentLoan.repaidAmount / currentLoan.totalAmount) * 100));
-  const advanceProgress = Math.min(100, Math.round((currentAdvance.repaidAmount / currentAdvance.totalAmount) * 100));
+  // Loan & Advance Data Selection (Active / Closed / All)
+  const visibleLoans = useMemo(() => filterRepaymentItems(MOCK_LOANS, repaymentFilter), [repaymentFilter]);
+  const visibleAdvances = useMemo(() => filterRepaymentItems(MOCK_ADVANCES, repaymentFilter), [repaymentFilter]);
 
-  const totalOutstandingAll = useMemo(() => {
-    const loansRemaining = MOCK_LOANS.reduce((acc, l) => acc + l.remainingBalance, 0);
-    const advancesRemaining = MOCK_ADVANCES.reduce((acc, a) => acc + a.remainingBalance, 0);
-    return loansRemaining + advancesRemaining;
+  const handleRepaymentFilterChange = (filter: RepaymentViewFilter) => {
+    setRepaymentFilter(filter);
+    setActiveLoanIndex(0);
+    setActiveAdvanceIndex(0);
+  };
+
+  const repaymentSummary = useMemo(() => {
+    const all = [...MOCK_LOANS, ...MOCK_ADVANCES];
+    const active = all.filter(i => i.status === 'ACTIVE');
+    const closed = all.filter(i => i.status === 'CLOSED');
+    const sum = (items: RepaymentItem[], key: 'remainingBalance' | 'repaidAmount' | 'emiAmount' | 'totalAmount') =>
+      items.reduce((acc, i) => acc + i[key], 0);
+    return {
+      outstanding: sum(active, 'remainingBalance'),
+      upcomingEmi: sum(active, 'emiAmount'),
+      activePaid: sum(active, 'repaidAmount'),
+      closedDisbursed: sum(closed, 'totalAmount'),
+      closedRepaid: sum(closed, 'repaidAmount'),
+      closedCount: closed.length,
+    };
   }, []);
 
-  const totalPaidAll = useMemo(() => {
-    const loansPaid = MOCK_LOANS.reduce((acc, l) => acc + l.repaidAmount, 0);
-    const advancesPaid = MOCK_ADVANCES.reduce((acc, a) => acc + a.repaidAmount, 0);
-    return loansPaid + advancesPaid;
-  }, []);
+  const REPAYMENT_ACCENTS = {
+    blue: {
+      chip: 'text-blue-700 bg-blue-50 border-blue-200',
+      navHover: 'hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700',
+      bar: 'bg-blue-500',
+      dot: 'bg-blue-500',
+      link: 'text-blue-600 hover:text-blue-800',
+    },
+    amber: {
+      chip: 'text-amber-700 bg-amber-50 border-amber-200',
+      navHover: 'hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700',
+      bar: 'bg-amber-500',
+      dot: 'bg-amber-500',
+      link: 'text-amber-600 hover:text-amber-800',
+    },
+  } as const;
 
-  const totalUpcomingEmiAll = useMemo(() => {
-    const loansEmi = MOCK_LOANS.reduce((acc, l) => acc + l.emiAmount, 0);
-    const advancesEmi = MOCK_ADVANCES.reduce((acc, a) => acc + a.emiAmount, 0);
-    return loansEmi + advancesEmi;
-  }, []);
+  const renderRepaymentSection = (opts: {
+    label: string;
+    singular: string;
+    plural: string;
+    allItems: RepaymentItem[];
+    items: RepaymentItem[];
+    index: number;
+    setIndex: React.Dispatch<React.SetStateAction<number>>;
+    accent: keyof typeof REPAYMENT_ACCENTS;
+  }) => {
+    const { label, singular, plural, allItems, items, index, setIndex, accent } = opts;
+    const colors = REPAYMENT_ACCENTS[accent];
+    const activeCount = allItems.filter(i => i.status === 'ACTIVE').length;
+    const closedCount = allItems.length - activeCount;
+    const item = items[index] || items[0];
+    const isClosed = item?.status === 'CLOSED';
+    const progress = item ? Math.min(100, Math.round((item.repaidAmount / item.totalAmount) * 100)) : 0;
+    const navBtnClass = `w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded border border-slate-200 bg-white text-slate-600 ${colors.navHover} disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-2xs`;
+
+    return (
+      <div>
+        <div className="flex items-center justify-between mb-2.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">{label}</span>
+            <span className={`text-[10px] font-bold border rounded-full px-2 py-0.5 ${colors.chip}`}>
+              {repaymentFilter === 'ACTIVE' ? `${activeCount} active` : `${closedCount} closed`}
+            </span>
+          </div>
+          {items.length > 1 && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-slate-500 mr-0.5">
+                {index + 1} of {items.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIndex(prev => Math.max(0, prev - 1))}
+                disabled={index === 0}
+                title={`Previous ${singular}`}
+                className={navBtnClass}
+              >
+                <ChevronLeft size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIndex(prev => Math.min(items.length - 1, prev + 1))}
+                disabled={index === items.length - 1}
+                title={`Next ${singular}`}
+                className={navBtnClass}
+              >
+                <ChevronRight size={13} />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {!item ? (
+          <div className="ml-2 sm:ml-4 py-3 px-4 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 flex items-center justify-between text-xs font-semibold text-slate-500">
+            <span>
+              No {repaymentFilter === 'ACTIVE' ? 'active' : 'closed'} {plural}
+            </span>
+            {repaymentFilter === 'ACTIVE' && closedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => handleRepaymentFilterChange('CLOSED')}
+                className={`font-bold cursor-pointer ${colors.link}`}
+              >
+                View closed ({closedCount}) →
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-col sm:flex-row gap-6 sm:items-center ml-2 sm:ml-4">
+            <div className="min-w-[130px]">
+              <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">
+                {isClosed ? 'Approved Amount' : 'Remaining Balance'}
+              </div>
+              <span className={`text-xl sm:text-2xl font-black ${isClosed ? 'text-slate-500' : 'text-slate-800'}`}>
+                {formatINR(isClosed ? item.totalAmount : item.remainingBalance)}
+              </span>
+            </div>
+            <div className="flex-1 flex flex-col gap-2">
+              <div className="flex justify-between text-xs font-bold text-slate-600">
+                <span>Amount Repaid ({formatINR(item.repaidAmount)})</span>
+                {!isClosed && <span>Total: {formatINR(item.totalAmount)}</span>}
+              </div>
+              <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                <div
+                  className={`${isClosed ? 'bg-emerald-500' : colors.bar} h-2.5 rounded-full transition-all duration-300`}
+                  style={{ width: `${progress}%` }}
+                ></div>
+              </div>
+              <div className="flex justify-between gap-2 text-xs font-semibold text-slate-500 mt-0.5">
+                {isClosed ? (
+                  <span className="flex items-center gap-1.5 text-slate-600">
+                    Closed on <strong className="text-slate-800">{formatClosedDate(item.closedOn)}</strong>
+                    {item.closureType && item.closureType !== 'Regular' && (
+                      <span className="text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 rounded px-1.5 py-px">
+                        {item.closureType}
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1.5 text-slate-600">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                    EMI: <strong className="text-slate-800">{formatINR(item.emiAmount)}</strong> / month
+                  </span>
+                )}
+                <span className="flex items-center gap-1.5 text-slate-600 shrink-0">
+                  <span className={`w-1.5 h-1.5 rounded-full ${isClosed ? 'bg-emerald-500' : colors.dot}`}></span>
+                  <strong className="text-slate-800">{item.paidMonths}</strong> of {item.totalMonths} paid
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   // Expense Claims Filtered Data
   const currentExpenseClaimsData = useMemo(() => {
     if (expenseDatePreset === 'THIS_QUARTER') {
       return [
-        { category: 'Travel', Approved: 18000, Pending: 3000, Rejected: 1000 },
-        { category: 'Meal', Approved: 9000, Pending: 1500, Rejected: 500 },
-        { category: 'Mobile', Approved: 4500, Pending: 600, Rejected: 200 },
-        { category: 'Broadband', Approved: 3500, Pending: 400, Rejected: 0 },
-        { category: 'Learning', Approved: 6000, Pending: 1200, Rejected: 800 },
-        { category: 'Other', Approved: 2500, Pending: 800, Rejected: 600 },
+        { category: 'Travel', Settled: 10000, Approved: 8000, Pending: 3000, Rejected: 1000 },
+        { category: 'Meal', Settled: 6000, Approved: 3000, Pending: 1500, Rejected: 500 },
+        { category: 'Mobile', Settled: 3000, Approved: 1500, Pending: 600, Rejected: 200 },
+        { category: 'Broadband', Settled: 2500, Approved: 1000, Pending: 400, Rejected: 0 },
+        { category: 'Learning', Settled: 3500, Approved: 2500, Pending: 1200, Rejected: 800 },
+        { category: 'Other', Settled: 1500, Approved: 1000, Pending: 800, Rejected: 600 },
       ];
     }
     if (expenseDatePreset === 'LAST_QUARTER') {
       return [
-        { category: 'Travel', Approved: 15000, Pending: 2500, Rejected: 1000 },
-        { category: 'Meal', Approved: 8000, Pending: 1200, Rejected: 300 },
-        { category: 'Mobile', Approved: 4000, Pending: 500, Rejected: 100 },
-        { category: 'Broadband', Approved: 3000, Pending: 300, Rejected: 0 },
-        { category: 'Learning', Approved: 5000, Pending: 1000, Rejected: 600 },
-        { category: 'Other', Approved: 2000, Pending: 600, Rejected: 400 },
+        { category: 'Travel', Settled: 13000, Approved: 2000, Pending: 2500, Rejected: 1000 },
+        { category: 'Meal', Settled: 7000, Approved: 1000, Pending: 1200, Rejected: 300 },
+        { category: 'Mobile', Settled: 4000, Approved: 0, Pending: 500, Rejected: 100 },
+        { category: 'Broadband', Settled: 3000, Approved: 0, Pending: 300, Rejected: 0 },
+        { category: 'Learning', Settled: 4500, Approved: 500, Pending: 1000, Rejected: 600 },
+        { category: 'Other', Settled: 1500, Approved: 500, Pending: 600, Rejected: 400 },
       ];
     }
     if (expenseDatePreset === 'LAST_YEAR') {
@@ -1357,7 +1602,6 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
     }
     return EXPENSE_CLAIMS_BY_CATEGORY_STATUS_2025;
   }, [expenseDatePreset, expenseCustomRange]);
-
   // Custom dot for the Gross Salary line — highlights months where an increment was applied
   const renderGrossDot = (props: any) => {
     const { cx, cy, payload, index } = props;
@@ -1438,8 +1682,9 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
   ];
 
   // 5. Tax Liability & TDS Tracking (enhances the existing Total Tax Liability card)
-  const estimatedAnnualTax = Math.round(employeeCTC * 0.09);
-  const tdsDeductedYtd = Math.round(estimatedAnnualTax * 0.55);
+  const { estimatedAnnualTax, tdsDeductedYtd } = MOCK_TAX_LIABILITY[taxYear] || MOCK_TAX_LIABILITY['2026'];
+  const tdsDeductedPercent = estimatedAnnualTax > 0 ? Math.min(100, Math.round((tdsDeductedYtd / estimatedAnnualTax) * 100)) : 0;
+  const tdsRemaining = Math.max(0, estimatedAnnualTax - tdsDeductedYtd);
 
   // 6. Investment Declaration Utilization
   const INVESTMENT_DECLARATION_DATA = [
@@ -1836,180 +2081,128 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
                 <div className="ml-6 mt-4">
                   <div className="flex justify-between text-xs font-bold text-slate-600 mb-1.5">
                     <span>TDS Deducted (YTD): <strong className="text-slate-800">{formatINR(tdsDeductedYtd)}</strong></span>
-                    <span>{Math.round((tdsDeductedYtd / estimatedAnnualTax) * 100)}%</span>
+                    <span>{tdsDeductedPercent}%</span>
                   </div>
                   <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                    <div className="bg-rose-500 h-2.5 rounded-full" style={{ width: `${Math.min(100, Math.round((tdsDeductedYtd / estimatedAnnualTax) * 100))}%` }}></div>
+                    <div className="bg-rose-500 h-2.5 rounded-full" style={{ width: `${tdsDeductedPercent}%` }}></div>
                   </div>
                   <p className="text-xs font-semibold text-slate-500 mt-1.5">
-                    Remaining {formatINR(estimatedAnnualTax - tdsDeductedYtd)} to be deducted over the rest of the financial year
+                    {tdsRemaining > 0
+                      ? `Remaining ${formatINR(tdsRemaining)} to be deducted over the rest of the financial year`
+                      : 'Tax liability fully deducted for this financial year'}
                   </p>
                 </div>
               </div>
 
               {/* Outstanding Loan/Advance Balance Card */}
               <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm w-full flex flex-col justify-center h-full">
-                <div className="flex justify-between items-start mb-4">
-                  <div>
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      <CreditCard size={18} className="text-blue-600" />
-                      Outstanding Loan/Advance Summary
-                    </h3>
+                <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
+                  <h3 className="font-bold text-slate-800 flex items-center gap-2">
+                    <CreditCard size={18} className="text-blue-600" />
+                    Outstanding Loan/Advance Summary
+                  </h3>
+                  <div className="flex items-center bg-slate-100 rounded-lg p-0.5" role="tablist" aria-label="Loan/Advance status filter">
+                    {([
+                      { key: 'ACTIVE', label: 'Active' },
+                      { key: 'CLOSED', label: 'Closed' },
+                    ] as { key: RepaymentViewFilter; label: string }[]).map(opt => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={repaymentFilter === opt.key}
+                        onClick={() => handleRepaymentFilterChange(opt.key)}
+                        className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
+                          repaymentFilter === opt.key
+                            ? 'bg-white text-slate-800 shadow-sm'
+                            : 'text-slate-500 hover:text-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
                 {/* 3 Summary Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
-                  <div className="bg-rose-50/60 border border-rose-100 rounded-lg p-2.5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-0.5">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Outstanding</span>
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                    </div>
-                    <span className="text-base sm:text-lg font-black text-rose-600">{formatINR(totalOutstandingAll)}</span>
-                  </div>
-                  <div className="bg-emerald-50/60 border border-emerald-100 rounded-lg p-2.5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-0.5">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Paid</span>
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    </div>
-                    <span className="text-base sm:text-lg font-black text-emerald-600">{formatINR(totalPaidAll)}</span>
-                  </div>
-                  <div className="bg-blue-50/60 border border-blue-100 rounded-lg p-2.5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-0.5">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Upcoming EMI</span>
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                    </div>
-                    <span className="text-base sm:text-lg font-black text-blue-600">
-                      {formatINR(totalUpcomingEmiAll)} <span className="text-[11px] font-semibold text-slate-400">/ mo</span>
-                    </span>
-                  </div>
+                  {repaymentFilter === 'CLOSED' ? (
+                    <>
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between mb-0.5">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Approved</span>
+                        </div>
+                        <span className="text-base sm:text-lg font-black text-slate-700">{formatINR(repaymentSummary.closedDisbursed)}</span>
+                      </div>
+                      <div className="bg-emerald-50/60 border border-emerald-100 rounded-lg p-2.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between mb-0.5">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Repaid</span>
+                        </div>
+                        <span className="text-base sm:text-lg font-black text-emerald-600">{formatINR(repaymentSummary.closedRepaid)}</span>
+                      </div>
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between mb-0.5">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Closed</span>
+                        </div>
+                        <span className="text-base sm:text-lg font-black text-slate-700">{repaymentSummary.closedCount}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="bg-rose-50/60 border border-rose-100 rounded-lg p-2.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between mb-0.5">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Outstanding</span>
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                        </div>
+                        <span className="text-base sm:text-lg font-black text-rose-600">{formatINR(repaymentSummary.outstanding)}</span>
+                      </div>
+                      <div className="bg-emerald-50/60 border border-emerald-100 rounded-lg p-2.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between mb-0.5">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Paid</span>
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        </div>
+                        <span className="text-base sm:text-lg font-black text-emerald-600">{formatINR(repaymentSummary.activePaid)}</span>
+                      </div>
+                      <div className="bg-blue-50/60 border border-blue-100 rounded-lg p-2.5 flex flex-col justify-between">
+                        <div className="flex items-center justify-between mb-0.5">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Upcoming EMI</span>
+                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                        </div>
+                        <span className="text-base sm:text-lg font-black text-blue-600">
+                          {formatINR(repaymentSummary.upcomingEmi)} <span className="text-[11px] font-semibold text-slate-400">/ mo</span>
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Loan */}
                 <div className="mb-3.5">
-                  <div className="flex items-center justify-between mb-2.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">Loan</span>
-                      <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-2 py-0.5">
-                        2 loans
-                      </span>
-                    </div>
-                    {MOCK_LOANS.length > 1 && (
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-bold text-slate-500 mr-0.5">
-                          {activeLoanIndex + 1} of {MOCK_LOANS.length}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setActiveLoanIndex(prev => Math.max(0, prev - 1))}
-                          disabled={activeLoanIndex === 0}
-                          title="Previous Loan"
-                          className="w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-2xs"
-                        >
-                          <ChevronLeft size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveLoanIndex(prev => Math.min(MOCK_LOANS.length - 1, prev + 1))}
-                          disabled={activeLoanIndex === MOCK_LOANS.length - 1}
-                          title="Next Loan"
-                          className="w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-2xs"
-                        >
-                          <ChevronRight size={13} />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-col sm:flex-row gap-6 sm:items-center ml-2 sm:ml-4">
-                    <div className="min-w-[130px]">
-                      <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">Remaining Balance</div>
-                      <span className="text-xl sm:text-2xl font-black text-slate-800">{formatINR(currentLoan.remainingBalance)}</span>
-                    </div>
-                    <div className="flex-1 flex flex-col gap-2">
-                      <div className="flex justify-between text-xs font-bold text-slate-600">
-                        <span>Amount Repaid ({formatINR(currentLoan.repaidAmount)})</span>
-                        <span>Total: {formatINR(currentLoan.totalAmount)}</span>
-                      </div>
-                      <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                        <div className="bg-blue-500 h-2.5 rounded-full transition-all duration-300" style={{ width: `${loanProgress}%` }}></div>
-                      </div>
-                      <div className="flex justify-between text-xs font-semibold text-slate-500 mt-0.5">
-                        <span className="flex items-center gap-1.5 text-slate-600">
-                          <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
-                          EMI: <strong className="text-slate-800">{formatINR(currentLoan.emiAmount)}</strong> / month
-                        </span>
-                        <span className="flex items-center gap-1.5 text-slate-600">
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                          <strong className="text-slate-800">{currentLoan.paidMonths}</strong> of {currentLoan.totalMonths} paid
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                  {renderRepaymentSection({
+                    label: 'Loan',
+                    singular: 'Loan',
+                    plural: 'loans',
+                    allItems: MOCK_LOANS,
+                    items: visibleLoans,
+                    index: activeLoanIndex,
+                    setIndex: setActiveLoanIndex,
+                    accent: 'blue',
+                  })}
                 </div>
 
                 <div className="border-t border-slate-100 my-3"></div>
 
                 {/* Salary Advance */}
-                <div>
-                  <div className="flex items-center justify-between mb-2.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">Salary Advance</span>
-                      <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">
-                        2 advances
-                      </span>
-                    </div>
-                    {MOCK_ADVANCES.length > 1 && (
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-bold text-slate-500 mr-0.5">
-                          {activeAdvanceIndex + 1} of {MOCK_ADVANCES.length}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setActiveAdvanceIndex(prev => Math.max(0, prev - 1))}
-                          disabled={activeAdvanceIndex === 0}
-                          title="Previous Advance"
-                          className="w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-2xs"
-                        >
-                          <ChevronLeft size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveAdvanceIndex(prev => Math.min(MOCK_ADVANCES.length - 1, prev + 1))}
-                          disabled={activeAdvanceIndex === MOCK_ADVANCES.length - 1}
-                          title="Next Advance"
-                          className="w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-2xs"
-                        >
-                          <ChevronRight size={13} />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-col sm:flex-row gap-6 sm:items-center ml-2 sm:ml-4">
-                    <div className="min-w-[130px]">
-                      <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">Remaining Balance</div>
-                      <span className="text-xl sm:text-2xl font-black text-slate-800">{formatINR(currentAdvance.remainingBalance)}</span>
-                    </div>
-                    <div className="flex-1 flex flex-col gap-2">
-                      <div className="flex justify-between text-xs font-bold text-slate-600">
-                        <span>Amount Repaid ({formatINR(currentAdvance.repaidAmount)})</span>
-                        <span>Total: {formatINR(currentAdvance.totalAmount)}</span>
-                      </div>
-                      <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                        <div className="bg-amber-500 h-2.5 rounded-full transition-all duration-300" style={{ width: `${advanceProgress}%` }}></div>
-                      </div>
-                      <div className="flex justify-between text-xs font-semibold text-slate-500 mt-0.5">
-                        <span className="flex items-center gap-1.5 text-slate-600">
-                          <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
-                          EMI: <strong className="text-slate-800">{formatINR(currentAdvance.emiAmount)}</strong> / month
-                        </span>
-                        <span className="flex items-center gap-1.5 text-slate-600">
-                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                          <strong className="text-slate-800">{currentAdvance.paidMonths}</strong> of {currentAdvance.totalMonths} paid
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                {renderRepaymentSection({
+                  label: 'Salary Advance',
+                  singular: 'Advance',
+                  plural: 'salary advances',
+                  allItems: MOCK_ADVANCES,
+                  items: visibleAdvances,
+                  index: activeAdvanceIndex,
+                  setIndex: setActiveAdvanceIndex,
+                  accent: 'amber',
+                })}
               </div>
 
               {/* CTC Annual Trend Chart */}
@@ -2256,9 +2449,12 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
                       />
                     </div>
 
-                    <div className="flex justify-center items-center gap-4 mb-4 text-xs font-bold text-slate-600 flex-wrap">
+                    <div className="flex justify-end items-center gap-4 mb-4 text-xs font-bold text-slate-600 flex-wrap">
                       <div className="flex items-center gap-1.5">
-                        <div className="w-3 h-3 bg-emerald-500 rounded-sm"></div> Approved
+                        <div className="w-3 h-3 bg-emerald-700 rounded-sm"></div> Settled
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-3 h-3 bg-emerald-300 rounded-sm"></div> Approved
                       </div>
                       <div className="flex items-center gap-1.5">
                         <div className="w-3 h-3 bg-amber-400 rounded-sm"></div> Pending
@@ -2287,7 +2483,8 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
                               allowDecimals={false}
                             />
                             <RechartsTooltip content={<ExpenseCategoryStatusTooltip />} cursor={{ fill: '#f8fafc' }} />
-                            <Bar dataKey="Approved" stackId="status" fill="#10b981" radius={[0, 0, 0, 0]} maxBarSize={40} />
+                            <Bar dataKey="Settled" stackId="status" fill="#047857" radius={[0, 0, 0, 0]} maxBarSize={40} />
+                            <Bar dataKey="Approved" stackId="status" fill="#6ee7b7" radius={[0, 0, 0, 0]} maxBarSize={40} />
                             <Bar dataKey="Pending" stackId="status" fill="#fbbf24" radius={[0, 0, 0, 0]} maxBarSize={40} />
                             <Bar dataKey="Rejected" stackId="status" fill="#f43f5e" radius={[4, 4, 0, 0]} maxBarSize={40} />
                           </ComposedChart>
