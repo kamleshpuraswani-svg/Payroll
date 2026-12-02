@@ -3464,7 +3464,7 @@ export const RunPayrollModal: React.FC<{
 
                               <p className="text-xs text-slate-500 leading-snug">
                                  {releaseSlips
-                                    ? 'Select employees to release to from the payroll history page.'
+                                    ? 'Select employees and release their payslips from the payroll history page.'
                                     : "Payslips & taxslips will not be sent. You can release them later from the payroll history."}
                               </p>
 
