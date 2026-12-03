@@ -1277,9 +1277,9 @@ export const TaxPlanning: React.FC = () => {
                            setView('CALCULATOR');
                            setCalcStep('INCOME');
                         }}
-                        className="px-8 py-4 bg-[#3B3F8C] hover:bg-[#2D306F] text-white rounded-xl font-bold transition-all flex items-center justify-center gap-3 border border-indigo-400/20 shadow-lg whitespace-nowrap"
+                         className="px-8 py-4 bg-[#3B3F8C] hover:bg-[#2D306F] text-white rounded-xl font-bold transition-all flex items-center justify-center gap-3 border border-indigo-400/20 shadow-lg whitespace-nowrap"
                      >
-                        Tax Calculator
+                        Tax Simulator
                      </button>
                      <button
                          onClick={() => { setActiveRspTab('OLD'); setShowTaxProjection(true); }}
@@ -1814,9 +1814,9 @@ export const TaxPlanning: React.FC = () => {
                   {/* Header */}
                   <div className="flex items-start justify-between mb-4">
                      <div>
-                        <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-3">
-                           <Calculator className="text-blue-600" /> Tax Calculator
-                        </h1>
+                         <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-3">
+                            <Calculator className="text-blue-600" /> Tax Simulator
+                         </h1>
                         <p className="text-sm text-slate-500 font-medium italic mt-1">Simulate different scenarios to find your optimal tax regime</p>
                      </div>
                      <button onClick={() => setView(previousView)} className="p-2 bg-white border border-slate-200 hover:bg-slate-100 rounded-full text-slate-500 transition-colors shadow-sm">
@@ -2523,8 +2523,8 @@ export const TaxPlanning: React.FC = () => {
                      }}
                      className="px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold shadow-sm hover:bg-blue-700 transition-all flex items-center gap-2"
                   >
-                     <Calculator size={14} />
-                     Tax Calculator
+                      <Calculator size={14} />
+                      Tax Simulator
                   </button>
                </div>
             </div>
@@ -3991,13 +3991,13 @@ export const TaxPlanning: React.FC = () => {
                   </div>
 
                    <div className="flex-1 overflow-y-auto">
-                      {/* Tax Calculator toggle */}
-                      <div className="flex justify-end px-6 pt-4">
-                         <button
-                            onClick={() => setIsTaxCalculatorMode(v => !v)}
-                            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors bg-[#3B3F8C] hover:bg-[#2D306F] text-white"
-                         >
-                            <Calculator size={16} /> Tax Calculator
+                       {/* Tax Simulator toggle */}
+                       <div className="flex justify-end px-6 pt-4">
+                          <button
+                             onClick={() => setIsTaxCalculatorMode(v => !v)}
+                             className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors bg-[#3B3F8C] hover:bg-[#2D306F] text-white"
+                          >
+                             <Calculator size={16} /> Tax Simulator
                           </button>
                        </div>
                        {isTaxCalculatorMode && (
