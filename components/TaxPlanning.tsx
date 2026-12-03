@@ -319,6 +319,7 @@ export const TaxPlanning: React.FC = () => {
     const [isChapterVIAOthersOldExpanded, setIsChapterVIAOthersOldExpanded] = useState(false);
      const [manualDeductionAmounts, setManualDeductionAmounts] = useState<Record<string, number>>({});
     const [appliedManualAmounts, setAppliedManualAmounts] = useState<Record<string, number>>({});
+    const [isTaxCalculatorMode, setIsTaxCalculatorMode] = useState(false);
 
     const setManualDeduction = (key: string, value: number) => {
        setManualDeductionAmounts(prev => ({ ...prev, [key]: value }));
@@ -811,7 +812,7 @@ export const TaxPlanning: React.FC = () => {
 
    // Old Regime Tax Breakdown (for Tax Estimator display only when Old Regime selected)
    // Manual Old Regime Breakdown - recalculates tax when user edits deduction amounts in expanded sections
-   const manualOldRegimeBreakdown = useMemo(() => {
+    const manualOldRegimeBreakdown = useMemo(() => {
       // Use parent total override for 80C if set, otherwise compute from items
       const manual80CTotal = appliedManualAmounts['80C_TOTAL'] !== undefined 
          ? Math.min(appliedManualAmounts['80C_TOTAL'], 150000) 
@@ -855,9 +856,9 @@ export const TaxPlanning: React.FC = () => {
       const cess = Math.round(taxAfterRebate * 0.04);
 
       return { slabTax, rebate, cess, total: Math.round(taxAfterRebate * 1.04), taxableIncome };
-   }, [taxCalc, appliedManualAmounts, declarations]);
+    }, [taxCalc, appliedManualAmounts, declarations]);
 
-   // New Regime Tax Breakdown (for Tax Estimator display only when New Regime selected)
+    // New Regime Tax Breakdown (for Tax Estimator display only when New Regime selected)
    const newRegimeBreakdown = useMemo(() => {
       const rawNPS = declarations.filter(d => d.section === '80CCD' && (d.title || '').includes('80CCD(2)')).reduce((sum, d) => sum + d.amount, 0);
       const employerNPS = appliedManualAmounts['NEW_OTHERS_TOTAL'] !== undefined 
@@ -3989,8 +3990,25 @@ export const TaxPlanning: React.FC = () => {
                      </button>
                   </div>
 
-                  <div className="flex-1 overflow-y-auto">
-                     {/* FY + Regime Tabs */}
+                   <div className="flex-1 overflow-y-auto">
+                      {/* Tax Calculator toggle */}
+                      <div className="flex justify-end px-6 pt-4">
+                         <button
+                            onClick={() => setIsTaxCalculatorMode(v => !v)}
+                            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors bg-[#3B3F8C] hover:bg-[#2D306F] text-white"
+                         >
+                            <Calculator size={16} /> Tax Calculator
+                          </button>
+                       </div>
+                       {isTaxCalculatorMode && (
+                          <div className="px-6 pt-3">
+                             <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-medium text-blue-700">
+                                <Info size={16} className="mt-0.5 shrink-0" />
+                                <span>Changes made here won't affect your payroll or declarations, these are estimates only.</span>
+                             </div>
+                          </div>
+                       )}
+                       {/* FY + Regime Tabs */}
                      <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
                         <span className="text-sm font-bold text-slate-800">FY 2025-2026</span>
                         <div className="flex bg-slate-100 p-1 rounded-lg">
@@ -4021,14 +4039,55 @@ export const TaxPlanning: React.FC = () => {
                      <div className="divide-y divide-slate-100">
 
                          {/* Income Summary (Old Regime) / Annual Income (New Regime) */}
-                         {activeRspTab === 'OLD' && (
-                         <>
+                          {activeRspTab === 'OLD' && (
+                          <>
+                             <div className="px-6 pt-4 pb-1 bg-slate-50">
+                                <span className="text-xs font-semibold italic text-slate-500">Income Summary</span>
+                             </div>
+                             <div className="flex justify-between items-center px-6 py-3 bg-slate-50">
+                                <span className="text-sm text-slate-600">Income from Salary</span>
+                                <span className="text-sm text-slate-800">
+                                   {isTaxCalculatorMode ? (
+                                      <input
+                                         type="number"
+                                         value={manualDeductionAmounts['INCOME_SALARY'] ?? ANNUAL_GROSS_SALARY}
+                                         onChange={(e) => setManualDeduction('INCOME_SALARY', parseInt(e.target.value) || ANNUAL_GROSS_SALARY)}
+                                         className="w-32 text-xs text-right border-b border-slate-300 focus:border-indigo-500 outline-none bg-transparent p-0"
+                                      />
+                                   ) : (
+                                      '₹ ' + ANNUAL_GROSS_SALARY.toLocaleString()
+                                   )}
+                                </span>
+                             </div>
+                             <div className="flex justify-between items-center px-6 py-3 bg-slate-50">
+                                <span className="text-sm text-slate-600">Annual Gross Salary</span>
+                                <span className="text-sm text-slate-800">₹ {ANNUAL_GROSS_SALARY.toLocaleString()}</span>
+                             </div>
+                             <div className="flex justify-between items-center px-6 py-3 bg-slate-50">
+                                <span className="text-sm text-slate-600">Gross Taxable Income</span>
+                                <span className="text-sm text-slate-800">₹ {taxCalc.grossTotalIncome.toLocaleString()}</span>
+                             </div>
+                          </>
+                          )}
+                           {activeRspTab === 'NEW' && (
+                           <>
                             <div className="px-6 pt-4 pb-1 bg-slate-50">
                                <span className="text-xs font-semibold italic text-slate-500">Income Summary</span>
                             </div>
                             <div className="flex justify-between items-center px-6 py-3 bg-slate-50">
                                <span className="text-sm text-slate-600">Income from Salary</span>
-                               <span className="text-sm text-slate-800">₹ {ANNUAL_GROSS_SALARY.toLocaleString()}</span>
+                               <span className="text-sm text-slate-800">
+                                  {isTaxCalculatorMode ? (
+                                     <input
+                                        type="number"
+                                        value={manualDeductionAmounts['INCOME_SALARY'] ?? ANNUAL_GROSS_SALARY}
+                                        onChange={(e) => setManualDeduction('INCOME_SALARY', parseInt(e.target.value) || ANNUAL_GROSS_SALARY)}
+                                        className="w-32 text-xs text-right border-b border-slate-300 focus:border-indigo-500 outline-none bg-transparent p-0"
+                                     />
+                                  ) : (
+                                     '₹ ' + ANNUAL_GROSS_SALARY.toLocaleString()
+                                  )}
+                               </span>
                             </div>
                             <div className="flex justify-between items-center px-6 py-3 bg-slate-50">
                                <span className="text-sm text-slate-600">Annual Gross Salary</span>
@@ -4038,27 +4097,8 @@ export const TaxPlanning: React.FC = () => {
                                <span className="text-sm text-slate-600">Gross Taxable Income</span>
                                <span className="text-sm text-slate-800">₹ {taxCalc.grossTotalIncome.toLocaleString()}</span>
                             </div>
-                         </>
-                         )}
-                          {activeRspTab === 'NEW' && (
-                          <>
-                           <div className="px-6 pt-4 pb-1 bg-slate-50">
-                              <span className="text-xs font-semibold italic text-slate-500">Income Summary</span>
-                           </div>
-                           <div className="flex justify-between items-center px-6 py-3 bg-slate-50">
-                              <span className="text-sm text-slate-600">Income from Salary</span>
-                              <span className="text-sm text-slate-800">₹ {ANNUAL_GROSS_SALARY.toLocaleString()}</span>
-                           </div>
-                           <div className="flex justify-between items-center px-6 py-3 bg-slate-50">
-                              <span className="text-sm text-slate-600">Annual Gross Salary</span>
-                              <span className="text-sm text-slate-800">₹ {ANNUAL_GROSS_SALARY.toLocaleString()}</span>
-                           </div>
-                           <div className="flex justify-between items-center px-6 py-3 bg-slate-50">
-                              <span className="text-sm text-slate-600">Gross Taxable Income</span>
-                              <span className="text-sm text-slate-800">₹ {taxCalc.grossTotalIncome.toLocaleString()}</span>
-                           </div>
-                          </>
-                          )}
+                           </>
+                           )}
 
                          {/* Section Header: Exemptions & Deductions (Old) / Deductions (New) */}
                          {activeRspTab === 'OLD' && (
@@ -4115,15 +4155,15 @@ export const TaxPlanning: React.FC = () => {
                                     className="flex justify-between items-center px-6 py-3 cursor-pointer hover:bg-slate-50/80 transition-colors select-none group"
                                     title="Click to view 80C considered sections"
                                  >
-                                    <div className="flex items-center gap-2">
-                                       <span className="text-sm text-slate-600 group-hover:text-slate-900 font-medium">Chapter VI-A - 80C/80CCD</span>
-                                       {isChapterVIA80CExpanded ? (
-                                          <ChevronUp size={15} className="text-slate-400 group-hover:text-slate-600 transition-transform" />
-                                       ) : (
-                                          <ChevronDown size={15} className="text-slate-400 group-hover:text-slate-600 transition-transform" />
-                                       )}
-                                    </div>
-                                     <span className="text-sm text-slate-800 font-medium">₹ <input type="number" value={manualDeductionAmounts['80C_TOTAL'] ?? taxCalc.total80C} onChange={(e) => setManual80CTotal(parseInt(e.target.value) || 0)} className="w-24 text-xs text-right border-b border-slate-300 focus:border-indigo-500 outline-none bg-transparent p-0" /></span>
+                                     <div className="flex items-center gap-2">
+                                        <span className="text-sm text-slate-600 group-hover:text-slate-900 font-medium">Chapter VI-A - 80C/80CCD</span>
+                                        {isChapterVIA80CExpanded ? (
+                                           <ChevronUp size={15} className="text-slate-400 group-hover:text-slate-600 transition-transform" />
+                                        ) : (
+                                           <ChevronDown size={15} className="text-slate-400 group-hover:text-slate-600 transition-transform" />
+                                        )}
+                                     </div>
+                                      <span className="text-sm text-slate-800 font-medium">₹ {isTaxCalculatorMode ? <input type="number" value={manualDeductionAmounts['80C_TOTAL'] ?? taxCalc.total80C} onChange={(e) => setManual80CTotal(parseInt(e.target.value) || 0)} onClick={(e) => e.stopPropagation()} className="w-24 text-xs text-right border-b border-slate-300 focus:border-indigo-500 outline-none bg-transparent p-0" /> : (manualDeductionAmounts['80C_TOTAL'] ?? taxCalc.total80C).toLocaleString()}</span>
                                  </div>
 
                                  {/* 80C Collapsible Details */}
@@ -4161,15 +4201,15 @@ export const TaxPlanning: React.FC = () => {
                                     className="flex justify-between items-center px-6 py-3 cursor-pointer hover:bg-slate-50/80 transition-colors select-none group"
                                     title="Click to view considered sections"
                                  >
-                                    <div className="flex items-center gap-2">
-                                       <span className="text-sm text-slate-600 group-hover:text-slate-900 font-medium">Chapter VI-A - Others</span>
-                                       {isChapterVIAOthersOldExpanded ? (
-                                          <ChevronUp size={15} className="text-slate-400 group-hover:text-slate-600 transition-transform" />
-                                       ) : (
-                                          <ChevronDown size={15} className="text-slate-400 group-hover:text-slate-600 transition-transform" />
-                                       )}
-                                    </div>
-                                     <span className="text-sm text-slate-800 font-medium">₹ <input type="number" value={manualDeductionAmounts['OTHERS_TOTAL'] ?? ((manualDeductionAmounts['80D'] ?? declared80D) + (manualDeductionAmounts['80CCD1B'] ?? declared80CCD1B) + (manualDeductionAmounts['80CCD2'] ?? declared80CCD2) + (manualDeductionAmounts['80E'] ?? declared80E) + (manualDeductionAmounts['80G'] ?? declared80G) + (manualDeductionAmounts['80TTA'] ?? declared80TTA))} onChange={(e) => setManualOthersTotal(parseInt(e.target.value) || 0)} className="w-24 text-xs text-right border-b border-slate-300 focus:border-indigo-500 outline-none bg-transparent p-0" /></span>
+                                     <div className="flex items-center gap-2">
+                                        <span className="text-sm text-slate-600 group-hover:text-slate-900 font-medium">Chapter VI-A - Others</span>
+                                        {isChapterVIAOthersOldExpanded ? (
+                                           <ChevronUp size={15} className="text-slate-400 group-hover:text-slate-600 transition-transform" />
+                                        ) : (
+                                           <ChevronDown size={15} className="text-slate-400 group-hover:text-slate-600 transition-transform" />
+                                        )}
+                                     </div>
+                                      <span className="text-sm text-slate-800 font-medium">₹ {isTaxCalculatorMode ? <input type="number" value={manualDeductionAmounts['OTHERS_TOTAL'] ?? ((manualDeductionAmounts['80D'] ?? declared80D) + (manualDeductionAmounts['80CCD1B'] ?? declared80CCD1B) + (manualDeductionAmounts['80CCD2'] ?? declared80CCD2) + (manualDeductionAmounts['80E'] ?? declared80E) + (manualDeductionAmounts['80G'] ?? declared80G) + (manualDeductionAmounts['80TTA'] ?? declared80TTA))} onChange={(e) => setManualOthersTotal(parseInt(e.target.value) || 0)} onClick={(e) => e.stopPropagation()} className="w-24 text-xs text-right border-b border-slate-300 focus:border-indigo-500 outline-none bg-transparent p-0" /> : (manualDeductionAmounts['OTHERS_TOTAL'] ?? ((manualDeductionAmounts['80D'] ?? declared80D) + (manualDeductionAmounts['80CCD1B'] ?? declared80CCD1B) + (manualDeductionAmounts['80CCD2'] ?? declared80CCD2) + (manualDeductionAmounts['80E'] ?? declared80E) + (manualDeductionAmounts['80G'] ?? declared80G) + (manualDeductionAmounts['80TTA'] ?? declared80TTA))).toLocaleString()}</span>
                                  </div>
 
                                  {/* Others Collapsible Details */}
@@ -4280,7 +4320,7 @@ export const TaxPlanning: React.FC = () => {
                                            <ChevronDown size={15} className="text-slate-400 group-hover:text-slate-600 transition-transform" />
                                         )}
                                      </div>
-                                     <span className="text-sm text-slate-800 font-medium">₹ <input type="number" value={manualDeductionAmounts['NEW_OTHERS_TOTAL'] ?? employerNPS} onChange={(e) => setManualNewOthersTotal(parseInt(e.target.value) || 0)} className="w-24 text-xs text-right border-b border-slate-300 focus:border-indigo-500 outline-none bg-transparent p-0" /></span>
+                                      <span className="text-sm text-slate-800 font-medium">₹ {isTaxCalculatorMode ? <input type="number" value={manualDeductionAmounts['NEW_OTHERS_TOTAL'] ?? employerNPS} onChange={(e) => setManualNewOthersTotal(parseInt(e.target.value) || 0)} onClick={(e) => e.stopPropagation()} className="w-24 text-xs text-right border-b border-slate-300 focus:border-indigo-500 outline-none bg-transparent p-0" /> : (manualDeductionAmounts['NEW_OTHERS_TOTAL'] ?? employerNPS).toLocaleString()}</span>
                                   </div>
 
                                   {/* Collapsible Details */}
@@ -4429,32 +4469,32 @@ export const TaxPlanning: React.FC = () => {
                                 <span className="text-sm text-slate-600">Months Remaining</span>
                                 <span className="text-sm text-slate-800">4</span>
                              </div>
-                          </>
-                           )}
+                           </>
+                             )}
 
                           {/* Action Buttons */}
-                          <div className="px-6 py-4 border-t border-slate-100 bg-slate-50">
-                             <div className="flex gap-3">
-                                <button 
-                                   onClick={handleReset}
-                                   className="flex-1 py-3 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-semibold transition-colors flex items-center justify-center gap-2"
+                          {isTaxCalculatorMode && (
+                             <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
+                                <button
+                                   onClick={() => { setIsTaxCalculatorMode(false); handleReset(); }}
+                                   className="px-4 py-2 border border-slate-300 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                                 >
-                                   <RefreshCcw size={16} /> Reset
+                                   Cancel
                                 </button>
-                                <button 
+                                <button
                                    onClick={handleCalculate}
-                                   className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold transition-colors flex items-center justify-center gap-2"
+                                   className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold transition-colors flex items-center gap-2"
                                 >
                                    <Calculator size={16} /> Calculate
                                 </button>
                              </div>
-                          </div>
+                          )}
 
                        </div>
-                  </div>
-               </div>
-            </div>
-         )}
+                   </div>
+                </div>
+             </div>
+          )}
 
       </div>
    );
