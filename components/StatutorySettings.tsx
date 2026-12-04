@@ -109,6 +109,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 setIncludeEmprContriEsi(config.includeEmprContriEsi ?? true);
                 setEsiMappedComponents(config.esiMappedComponents ?? ESI_COMPONENTS);
                 setEsiMaxMonthlySalary(config.esiMaxMonthlySalary ?? '21,000');
+                setEsiEffectiveFrom(config.esiEffectiveFrom ?? '2023-01-01');
                 setAllowEsiOverride(config.allowEsiOverride ?? false);
                 setEsiRoundOff(config.esiRoundOff ?? 'floor');
                 setEsiNegativeArrearImpact(config.esiNegativeArrearImpact ?? false);
@@ -139,6 +140,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 setLwpLimitDays(config.lwpLimitDays ?? '30');
                 setMaxGratuityType(config.maxGratuityType ?? 'statutory');
                 setCustomMaxGratuityAmount(config.customMaxGratuityAmount ?? '20,00,000');
+                setGratuityEffectiveFrom(config.gratuityEffectiveFrom ?? '2023-01-01');
                 setEnableLwf(config.enableLwf ?? true);
                 setLwfState(config.lwfState ?? 'Karnataka');
                 setLwfEstablishmentId(config.lwfEstablishmentId ?? '');
@@ -151,13 +153,16 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 setLwfProvisionCtc(config.lwfProvisionCtc ?? false);
                 setLwfEmployeeContribution(config.lwfEmployeeContribution ?? '0');
                 setLwfEmployerContribution(config.lwfEmployerContribution ?? '0');
+                setLwfEffectiveFrom(config.lwfEffectiveFrom ?? '2023-01-01');
                 setPtState(config.ptState ?? 'Karnataka');
                 setPtNumber(config.ptNumber ?? '');
+                setPtEffectiveFrom(config.ptEffectiveFrom ?? '2023-01-01');
                 setEnableNps(config.enableNps ?? true);
                 setNpsRegistrationId(config.npsRegistrationId ?? '');
                 setCboRegistrationNumber(config.cboRegistrationNumber ?? '');
                 setNpsIncludeInEarnings(config.npsIncludeInEarnings ?? false);
                 setNpsDeductionCycle(config.npsDeductionCycle ?? 'Monthly');
+                setNpsEffectiveFrom(config.npsEffectiveFrom ?? '2023-01-01');
                 if (config.npsContributionBase) {
                     if (typeof config.npsContributionBase === 'string') {
                         if (config.npsContributionBase.includes('+')) {
@@ -203,6 +208,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 setIncludeEmprContriEsi(true);
                 setEsiMappedComponents(ESI_COMPONENTS);
                 setEsiMaxMonthlySalary('21,000');
+                setEsiEffectiveFrom('2023-01-01');
                 setAllowEsiOverride(false);
                 setEsiRoundOff('floor');
                 setEsiNegativeArrearImpact(false);
@@ -232,11 +238,13 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 setGratuityProrationIncompleteYear(true);
                 setGratuityWaiveMinServiceDeathDisablement(true);
                 setGratuityPaymentReminder(true);
+                setGratuityEffectiveFrom('2023-01-01');
                 setPtProcessArrear(false);
                 setPtExemptionDisabled(true);
                 setPtExemptionSenior(false);
                 setPtExemptionLimit('0');
                 setPtMonthlyContribution('0');
+                setPtEffectiveFrom('2023-01-01');
                 
                 setEnableLwf(true);
                 setLwfState('Karnataka');
@@ -250,6 +258,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 setLwfProvisionCtc(false);
                 setLwfEmployeeContribution('0');
                 setLwfEmployerContribution('0');
+                setLwfEffectiveFrom('2023-01-01');
                 setPtState('Karnataka');
                 setPtNumber('');
                 setEnableNps(true);
@@ -257,6 +266,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 setCboRegistrationNumber('');
                 setNpsIncludeInEarnings(false);
                 setNpsDeductionCycle('Monthly');
+                setNpsEffectiveFrom('2023-01-01');
                 setNpsContributionBase(['Basic Salary', 'Dearness Allowance (DA)']);
                 setNpsEmpRate('10');
                 setNpsEmprRate('10');
@@ -285,6 +295,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
     const [includeEmprContriEsi, setIncludeEmprContriEsi] = useState(true);
     const [esiMappedComponents, setEsiMappedComponents] = useState<string[]>(ESI_COMPONENTS);
     const [esiMaxMonthlySalary, setEsiMaxMonthlySalary] = useState('21,000');
+    const [esiEffectiveFrom, setEsiEffectiveFrom] = useState('2023-01-01');
     const [allowEsiOverride, setAllowEsiOverride] = useState(false);
     const [esiRoundOff, setEsiRoundOff] = useState<'floor' | 'ceiling'>('floor');
     const [esiNegativeArrearImpact, setEsiNegativeArrearImpact] = useState(false);
@@ -317,6 +328,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
     const [gratuityProrationIncompleteYear, setGratuityProrationIncompleteYear] = useState(true);
     const [gratuityWaiveMinServiceDeathDisablement, setGratuityWaiveMinServiceDeathDisablement] = useState(true);
     const [gratuityPaymentReminder, setGratuityPaymentReminder] = useState(true);
+    const [gratuityEffectiveFrom, setGratuityEffectiveFrom] = useState('2023-01-01');
 
     const [yearsCalculationMode, setYearsCalculationMode] = useState<'completed' | 'nearest' | 'sixMonths'>('completed');
     const [includedServicePeriods, setIncludedServicePeriods] = useState<string[]>([
@@ -350,6 +362,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
     const [lwfProvisionCtc, setLwfProvisionCtc] = useState(false);
     const [lwfEmployeeContribution, setLwfEmployeeContribution] = useState('0');
     const [lwfEmployerContribution, setLwfEmployerContribution] = useState('0');
+    const [lwfEffectiveFrom, setLwfEffectiveFrom] = useState('2023-01-01');
 
     // PT State
     const [ptState, setPtState] = useState('Karnataka');
@@ -359,6 +372,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
     const [ptExemptionSenior, setPtExemptionSenior] = useState(false);
     const [ptExemptionLimit, setPtExemptionLimit] = useState('0');
     const [ptMonthlyContribution, setPtMonthlyContribution] = useState('0');
+    const [ptEffectiveFrom, setPtEffectiveFrom] = useState('2023-01-01');
 
     // NPS State
     const [enableNps, setEnableNps] = useState(true);
@@ -383,6 +397,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
     const [npsWageCeiling, setNpsWageCeiling] = useState(false);
     const [npsIncludeInCtc, setNpsIncludeInCtc] = useState(true);
     const [npsIncludeEmployerInPayslip, setNpsIncludeEmployerInPayslip] = useState(false);
+    const [npsEffectiveFrom, setNpsEffectiveFrom] = useState('2023-01-01');
 
     // Backup State for Cancel
     const [backupState, setBackupState] = useState<any>(null);
@@ -398,7 +413,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
 
     const handleEdit = () => {
         setBackupState({
-            enableEsi, esiNumber, esiEstablishmentName, esiCoverageDate, esiEmpRate, esiEmprRate, includeEmprContriEsi, esiMappedComponents: [...esiMappedComponents], esiMaxMonthlySalary, allowEsiOverride, esiRoundOff, esiNegativeArrearImpact, esiProvisionInCtc, esiProcessOvertime, esiProcessArrear,
+            enableEsi, esiNumber, esiEstablishmentName, esiCoverageDate, esiEffectiveFrom, esiEmpRate, esiEmprRate, includeEmprContriEsi, esiMappedComponents: [...esiMappedComponents], esiMaxMonthlySalary, allowEsiOverride, esiRoundOff, esiNegativeArrearImpact, esiProvisionInCtc, esiProcessOvertime, esiProcessArrear,
             enableGratuity, includeInCtcGratuity, includeGratuityInPayslip, gratuityMode, gratuityCriteria: [...gratuityCriteria],
             selectedGratuityDepts: [...selectedGratuityDepts], gratuityCalculationComponents: [...gratuityCalculationComponents],
             minServicePeriod, customServiceYears,
@@ -408,13 +423,17 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
             maxGratuityType, customMaxGratuityAmount,
             gratuityProvisionRate, gratuityTenureYears, gratuityTenureMonths, gratuityTaxFreeLimit, gratuityEmployeeEligibility: [...gratuityEmployeeEligibility], gratuityRoundOff,
             gratuityProrationIncompleteYear, gratuityWaiveMinServiceDeathDisablement, gratuityPaymentReminder,
+            gratuityEffectiveFrom,
             nominationMandatory, nominationChangeRule, nomineeCountType, maxNominees, noNominationRule,
             enableLwf, lwfState, lwfEstablishmentId, lwfRegistrationDate,
             lwfProcessBasis, lwfProcessBasisType, lwfProcessArrear, lwfProcessSettlement, lwfProvisionEmployerCtc, lwfProvisionCtc,
             lwfEmployeeContribution, lwfEmployerContribution,
+            lwfEffectiveFrom,
             ptState, ptNumber,
+            ptEffectiveFrom,
             ptProcessArrear, ptExemptionDisabled, ptExemptionSenior, ptExemptionLimit, ptMonthlyContribution,
-            enableNps, npsRegistrationId, cboRegistrationNumber, npsIncludeInEarnings, npsDeductionCycle, npsContributionBase: [...npsContributionBase], npsEmpRate, npsEmprRate, npsWageCeiling, npsIncludeInCtc, npsIncludeEmployerInPayslip
+            enableNps, npsRegistrationId, cboRegistrationNumber, npsIncludeInEarnings, npsDeductionCycle, npsContributionBase: [...npsContributionBase], npsEmpRate, npsEmprRate, npsWageCeiling, npsIncludeInCtc, npsIncludeEmployerInPayslip,
+            npsEffectiveFrom
         });
         // isEditing is now derived from editingSection
     };
@@ -422,7 +441,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
     const handleSave = async () => {
         try {
             const configValue = {
-                enableEsi, esiNumber, esiEstablishmentName, esiCoverageDate, esiEmpRate, esiEmprRate, includeEmprContriEsi, esiMappedComponents, esiMaxMonthlySalary, allowEsiOverride, esiRoundOff, esiNegativeArrearImpact, esiProvisionInCtc, esiProcessOvertime, esiProcessArrear,
+                enableEsi, esiNumber, esiEstablishmentName, esiCoverageDate, esiEffectiveFrom, esiEmpRate, esiEmprRate, includeEmprContriEsi, esiMappedComponents, esiMaxMonthlySalary, allowEsiOverride, esiRoundOff, esiNegativeArrearImpact, esiProvisionInCtc, esiProcessOvertime, esiProcessArrear,
                 enableGratuity, includeInCtcGratuity, includeGratuityInPayslip, gratuityMode, gratuityCriteria,
                 selectedGratuityDepts, gratuityCalculationComponents,
                 minServicePeriod, customServiceYears,
@@ -432,12 +451,16 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 maxGratuityType, customMaxGratuityAmount,
                 gratuityProvisionRate, gratuityTenureYears, gratuityTenureMonths, gratuityTaxFreeLimit, gratuityEmployeeEligibility, gratuityRoundOff,
                 gratuityProrationIncompleteYear, gratuityWaiveMinServiceDeathDisablement, gratuityPaymentReminder,
+                gratuityEffectiveFrom,
                 enableLwf, lwfState, lwfEstablishmentId, lwfRegistrationDate,
                 lwfProcessBasis, lwfProcessBasisType, lwfProcessArrear, lwfProcessSettlement, lwfProvisionEmployerCtc, lwfProvisionCtc,
                 lwfEmployeeContribution, lwfEmployerContribution,
+                lwfEffectiveFrom,
                 ptState, ptNumber,
+                ptEffectiveFrom,
                 ptProcessArrear, ptExemptionDisabled, ptExemptionSenior, ptExemptionLimit, ptMonthlyContribution,
-                enableNps, npsRegistrationId, cboRegistrationNumber, npsIncludeInEarnings, npsDeductionCycle, npsContributionBase, npsEmpRate, npsEmprRate, npsWageCeiling, npsIncludeInCtc, npsIncludeEmployerInPayslip
+                enableNps, npsRegistrationId, cboRegistrationNumber, npsIncludeInEarnings, npsDeductionCycle, npsContributionBase, npsEmpRate, npsEmprRate, npsWageCeiling, npsIncludeInCtc, npsIncludeEmployerInPayslip,
+                npsEffectiveFrom
             };
 
             const { error } = await supabase
@@ -462,6 +485,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
             setEsiNumber(backupState.esiNumber);
             setEsiEstablishmentName(backupState.esiEstablishmentName);
             setEsiCoverageDate(backupState.esiCoverageDate);
+            setEsiEffectiveFrom(backupState.esiEffectiveFrom);
             setEsiEmpRate(backupState.esiEmpRate);
             setEsiEmprRate(backupState.esiEmprRate);
             setIncludeEmprContriEsi(backupState.includeEmprContriEsi);
@@ -497,6 +521,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
             setGratuityProrationIncompleteYear(backupState.gratuityProrationIncompleteYear);
             setGratuityWaiveMinServiceDeathDisablement(backupState.gratuityWaiveMinServiceDeathDisablement);
             setGratuityPaymentReminder(backupState.gratuityPaymentReminder);
+            setGratuityEffectiveFrom(backupState.gratuityEffectiveFrom);
 
             setYearsCalculationMode(backupState.yearsCalculationMode);
             setIncludedServicePeriods(backupState.includedServicePeriods);
@@ -523,8 +548,10 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
             setLwfProvisionCtc(backupState.lwfProvisionCtc);
             setLwfEmployeeContribution(backupState.lwfEmployeeContribution ?? '0');
             setLwfEmployerContribution(backupState.lwfEmployerContribution ?? '0');
+            setLwfEffectiveFrom(backupState.lwfEffectiveFrom);
             setPtState(backupState.ptState);
             setPtNumber(backupState.ptNumber);
+            setPtEffectiveFrom(backupState.ptEffectiveFrom);
             setPtProcessArrear(backupState.ptProcessArrear);
             setPtExemptionDisabled(backupState.ptExemptionDisabled);
             setPtExemptionSenior(backupState.ptExemptionSenior);
@@ -541,6 +568,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
             setNpsWageCeiling(backupState.npsWageCeiling);
             setNpsIncludeInCtc(backupState.npsIncludeInCtc);
             setNpsIncludeEmployerInPayslip(backupState.npsIncludeEmployerInPayslip);
+            setNpsEffectiveFrom(backupState.npsEffectiveFrom);
         }
         setIsEditing(false);
     };
@@ -663,20 +691,30 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                                 className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-600 focus:outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:cursor-not-allowed"
                                             />
                                         </div>
-                                        <div className="max-w-xs w-full">
-                                            <label className="block text-sm font-bold text-slate-700 mb-2">Monthly gross salary eligible for ESI <span className="text-rose-500">*</span></label>
-                                            <div className="relative">
-                                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">₹</div>
-                                                <input
-                                                    type="text"
-                                                    value={esiMaxMonthlySalary}
-                                                    onChange={(e) => setEsiMaxMonthlySalary(e.target.value)}
-                                                    disabled={!isEditing}
-                                                    className="w-full pl-8 pr-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-700 font-bold focus:outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:cursor-not-allowed"
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
+                                         <div className="max-w-xs w-full">
+                                             <label className="block text-sm font-bold text-slate-700 mb-2">Monthly gross salary eligible for ESI <span className="text-rose-500">*</span></label>
+                                             <div className="relative">
+                                                 <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">₹</div>
+                                                 <input
+                                                     type="text"
+                                                     value={esiMaxMonthlySalary}
+                                                     onChange={(e) => setEsiMaxMonthlySalary(e.target.value)}
+                                                     disabled={!isEditing}
+                                                     className="w-full pl-8 pr-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-700 font-bold focus:outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:cursor-not-allowed"
+                                                 />
+                                             </div>
+                                         </div>
+                                         <div className="max-w-xs w-full">
+                                             <label className="block text-sm font-bold text-slate-700 mb-2">Effective From <span className="text-rose-500">*</span></label>
+                                             <input
+                                                 type="date"
+                                                 value={esiEffectiveFrom}
+                                                 onChange={(e) => setEsiEffectiveFrom(e.target.value)}
+                                                 disabled={!isEditing}
+                                                 className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-600 focus:outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:cursor-not-allowed"
+                                             />
+                                         </div>
+                                     </div>
                                     <div className="space-y-8">
                                         <div className="max-w-xs w-full">
                                             <label className="block text-sm font-bold text-slate-700 mb-2">Establishment Name <span className="text-rose-500">*</span></label>
@@ -923,7 +961,19 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                                 </div>
                                             </div>
 
-                                            {/* Tenure for gratuity applicability */}
+                                             {/* Gratuity Effective From */}
+                                             <div className="space-y-2">
+                                                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest">Effective From <span className="text-rose-500">*</span></label>
+                                                 <input
+                                                     type="date"
+                                                     value={gratuityEffectiveFrom}
+                                                     onChange={(e) => setGratuityEffectiveFrom(e.target.value)}
+                                                     disabled={!isEditing}
+                                                     className="w-full px-4 py-3 border border-slate-200 rounded-xl text-lg font-bold text-slate-700 focus:outline-none focus:border-sky-500 disabled:bg-slate-50 shadow-sm"
+                                                 />
+                                             </div>
+
+                                             {/* Tenure for gratuity applicability */}
                                             <div className="space-y-4">
                                                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest">Tenure for gratuity applicability</label>
                                                 <div className="grid grid-cols-2 gap-6">
@@ -1257,9 +1307,19 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                         disabled={!isEditing}
                                         className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-600 focus:outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:cursor-not-allowed"
                                     />
-                                </div>
-                                <div className="max-w-xs">
-                                    <label className="block text-sm font-bold text-slate-700 mb-2">Employee's Contribution</label>
+                                 </div>
+                                 <div className="max-w-xs">
+                                     <label className="block text-sm font-bold text-slate-700 mb-2">Effective From <span className="text-rose-500">*</span></label>
+                                     <input
+                                         type="date"
+                                         value={lwfEffectiveFrom}
+                                         onChange={(e) => setLwfEffectiveFrom(e.target.value)}
+                                         disabled={!isEditing}
+                                         className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-600 focus:outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:cursor-not-allowed"
+                                     />
+                                 </div>
+                                 <div className="max-w-xs">
+                                     <label className="block text-sm font-bold text-slate-700 mb-2">Employee's Contribution</label>
                                     <input
                                         type="number"
                                         min="0"
@@ -1431,9 +1491,20 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                         </select>
                                         <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
                                     </div>
-                                </div>
+                                 </div>
 
-                                <div className="max-w-xs mt-6">
+                                 <div className="max-w-xs mt-6">
+                                     <label className="block text-sm font-bold text-slate-700 mb-2">Effective From <span className="text-rose-500">*</span></label>
+                                     <input
+                                         type="date"
+                                         value={ptEffectiveFrom}
+                                         onChange={(e) => setPtEffectiveFrom(e.target.value)}
+                                         disabled={!isEditing}
+                                         className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-600 focus:outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:cursor-not-allowed"
+                                     />
+                                 </div>
+
+                                 <div className="max-w-xs mt-6">
                                     <div className="flex items-center gap-2 mb-2">
                                         <label className="block text-sm font-bold text-slate-700">Employee contribution for every month <span className="text-rose-500">*</span></label>
                                         <div className="group relative inline-block">
@@ -1613,31 +1684,40 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                     </div>
                                 </div>
 
-                                {/* Cycle & Base */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                    <div className="max-w-xs w-full">
-                                        <label className="block text-sm font-bold text-slate-700 mb-2">Deduction Cycle <span className="text-rose-500">*</span></label>
-                                        <div className="relative">
-                                            <select
-                                                value={npsDeductionCycle}
-                                                onChange={(e) => setNpsDeductionCycle(e.target.value)}
-                                                disabled={!isEditing}
-                                                className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-700 bg-white appearance-none focus:outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:text-slate-600"
-                                            >
-                                                <option>Monthly</option>
-                                                <option>Quarterly</option>
-                                                {userRole === 'HR_MANAGER' && (
-                                                    <>
-                                                        <option>Half-Yearly</option>
-                                                        <option>Yearly</option>
-                                                    </>
-                                                )}
-                                            </select>
-                                            <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
-                                        </div>
-                                    </div>
-                                    <div></div>
-                                </div>
+                                 {/* Cycle & Base */}
+                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                     <div className="max-w-xs w-full">
+                                         <label className="block text-sm font-bold text-slate-700 mb-2">Deduction Cycle <span className="text-rose-500">*</span></label>
+                                         <div className="relative">
+                                             <select
+                                                 value={npsDeductionCycle}
+                                                 onChange={(e) => setNpsDeductionCycle(e.target.value)}
+                                                 disabled={!isEditing}
+                                                 className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-700 bg-white appearance-none focus:outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:text-slate-600"
+                                             >
+                                                 <option>Monthly</option>
+                                                 <option>Quarterly</option>
+                                                 {userRole === 'HR_MANAGER' && (
+                                                     <>
+                                                         <option>Half-Yearly</option>
+                                                         <option>Yearly</option>
+                                                     </>
+                                                 )}
+                                             </select>
+                                             <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+                                         </div>
+                                     </div>
+                                     <div className="max-w-xs w-full">
+                                         <label className="block text-sm font-bold text-slate-700 mb-2">Effective From <span className="text-rose-500">*</span></label>
+                                         <input
+                                             type="date"
+                                             value={npsEffectiveFrom}
+                                             onChange={(e) => setNpsEffectiveFrom(e.target.value)}
+                                             disabled={!isEditing}
+                                             className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-600 focus:outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:cursor-not-allowed"
+                                         />
+                                     </div>
+                                 </div>
 
                                 {/* Toggles */}
                                 <div className="space-y-4 pt-2">
