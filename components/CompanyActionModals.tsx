@@ -54,7 +54,8 @@ import {
    RefreshCw,
    FileX,
    Maximize2,
-   TrendingDown
+   TrendingDown,
+   UserMinus
 } from 'lucide-react';
 import { Company } from '../types';
 import { MOCK_EMPLOYEES } from '../constants';
@@ -423,6 +424,61 @@ export const PayrollOnHoldPanel: React.FC<{ isOpen: boolean; onClose: () => void
 };
 
 // --- MultiSelect Component ---
+// --- Employment status (Intern / Probation / Confirmed) used by the Run Payroll Step 1 filter ---
+const EMPLOYMENT_STATUSES = ['Intern', 'Probation', 'Confirmed'];
+// Demo fallback for employees that don't carry an employment status yet (no such column in the DB today)
+const DEMO_EMPLOYMENT_STATUS_CYCLE = ['Confirmed', 'Confirmed', 'Probation', 'Confirmed', 'Intern', 'Confirmed', 'Probation'];
+const normalizeEmploymentStatus = (value: any): string => {
+   const v = String(value || '').trim().toLowerCase();
+   return EMPLOYMENT_STATUSES.find(s => s.toLowerCase() === v) || '';
+};
+const withEmploymentStatus = (list: any[]) =>
+   list.map((e, i) => ({
+      ...e,
+      employment_status: normalizeEmploymentStatus(e.employment_status) || DEMO_EMPLOYMENT_STATUS_CYCLE[i % DEMO_EMPLOYMENT_STATUS_CYCLE.length],
+   }));
+// Run Payroll Step 1: rows from a Manual Import (Excel) file, shaped like payroll employees
+const mapManualImportRows = (rows: any[]) =>
+   rows.map((item, idx) => ({
+      id: `manual-${idx}`,
+      employee_id: String(item['Employee ID'] || item['Employee Code'] || `MAN${String(idx + 1).padStart(3, '0')}`),
+      first_name: String(item['Employee Name'] || 'Employee').split(' ')[0],
+      last_name: String(item['Employee Name'] || '').split(' ').slice(1).join(' ') || String(idx + 1),
+      department: String(item['Department'] || item['Business Unit'] || ''),
+      designation: String(item['Designation'] || ''),
+      business_unit: String(item['Business Unit'] || ''),
+      payrollStatus: 'Eligible',
+      holdReason: '',
+      holdMonth: '',
+      status: 'Active',
+      employment_status: normalizeEmploymentStatus(item['Employment Status']),
+      avatar_url: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(String(item['Employee Name'] || idx))}`,
+   }));
+
+// Run Payroll Step 1: rows from an imported payroll history file, shaped like payroll employees
+const mapImportedPayrollRows = (rows: any[]) =>
+   rows.map((item, idx) => ({
+      id: `imported-${idx}`,
+      employee_id: String(item['Employee Code'] || `IMP${String(idx + 1).padStart(3, '0')}`),
+      first_name: String(item['Employee Name'] || 'Employee').split(' ')[0],
+      last_name: String(item['Employee Name'] || '').split(' ').slice(1).join(' ') || String(idx + 1),
+      department: String(item['Business Unit'] || ''),
+      designation: '',
+      business_unit: String(item['Business Unit'] || ''),
+      payrollStatus: String(item['On Hold?'] || '').toLowerCase() === 'yes' ? 'On Hold' : 'Eligible',
+      holdReason: '',
+      holdMonth: '',
+      status: 'Active',
+      employment_status: normalizeEmploymentStatus(item['Employment Status']),
+      avatar_url: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(String(item['Employee Name'] || idx))}`,
+   }));
+
+const EMPLOYMENT_STATUS_BADGE: Record<string, string> = {
+   Confirmed: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+   Probation: 'bg-amber-50 text-amber-700 border-amber-100',
+   Intern: 'bg-sky-50 text-sky-700 border-sky-100',
+};
+
 const MultiSelect: React.FC<{
    label: string;
    options: string[];
@@ -646,11 +702,11 @@ export const RunPayrollModal: React.FC<{
             const mockEmpIds = new Set(MOCK_PAYROLL_EMPLOYEES.map(m => m.employee_id));
             const extraSupabase = mapped.filter(e => !mockEmpIds.has(e.employee_id));
 
-            setPayrollEmployees([...mergedMock, ...extraSupabase]);
+            setPayrollEmployees(withEmploymentStatus([...mergedMock, ...extraSupabase]));
             setRealEmployeeIds(new Set(mapped.map(e => e.id)));
          } catch (err) {
             console.error('Error fetching employees:', err);
-            setPayrollEmployees(MOCK_PAYROLL_EMPLOYEES);
+            setPayrollEmployees(withEmploymentStatus(MOCK_PAYROLL_EMPLOYEES));
             setRealEmployeeIds(new Set());
          } finally {
             setIsLoading(false);
@@ -678,6 +734,21 @@ export const RunPayrollModal: React.FC<{
       const [selectedPayrollMonth, setSelectedPayrollMonth] = useState('July 2026');
       const [payrollType, setPayrollType] = useState('Regular Monthly Payroll');
       const [processingMode, setProcessingMode] = useState<'automatic' | 'manual'>('automatic');
+      const [employmentStatuses, setEmploymentStatuses] = useState<string[]>([]);
+
+      // Step 1 "Exclude Employees": excluded employees are left out of Step 2 onwards
+      const [excludedEmpIds, setExcludedEmpIds] = useState<string[]>([]);
+      const [isExcludeMode, setIsExcludeMode] = useState(false);
+      const [excludeSelection, setExcludeSelection] = useState<string[]>([]);
+      useEffect(() => {
+         // A different payroll scope loads a different employee list, so start fresh
+         setExcludedEmpIds([]);
+         setIsExcludeMode(false);
+         setExcludeSelection([]);
+      }, [payrollType, selectedPayrollMonth, processingMode, selectedBUs, employmentStatuses]);
+      const isEmpExcluded = (e: { id: any }) => excludedEmpIds.includes(String(e.id));
+      const matchesEmploymentStatus = (e: { employment_status?: string }) =>
+         employmentStatuses.length === 0 || employmentStatuses.includes(e.employment_status || '');
       const [manualImportStep, setManualImportStep] = useState<1 | 2 | 3>(1);
       const [manualFile, setManualFile] = useState<File | null>(null);
       const [isManualUploading, setIsManualUploading] = useState(false);
@@ -870,7 +941,8 @@ export const RunPayrollModal: React.FC<{
 
       // Step 3 State & Modals
       const [adjustmentSearch, setAdjustmentSearch] = useState('');
-      const [adjustments, setAdjustments] = useState<any[]>([]);
+      // Rows for every candidate employee; `adjustments` (derived in render) narrows this to the employees picked in Step 1
+      const [allAdjustments, setAdjustments] = useState<any[]>([]);
       const [releasedEmpIds, setReleasedEmpIds] = useState<string[]>([]);
 
       const handleCustomComponentChange = (rowId: any, compName: string, val: string) => {
@@ -927,14 +999,6 @@ export const RunPayrollModal: React.FC<{
             };
          });
 
-      useEffect(() => {
-         if (currentRunId) {
-            fetchAdjustments();
-         } else if (payrollEmployees.length > 0) {
-            setAdjustments(buildMockAdjustments(payrollEmployees));
-         }
-      }, [currentRunId, payrollEmployees]);
-
       const computeSalaryComponents = (gross: number) => {
          const basic = Math.round(gross * 0.40);
          const hra = Math.round(gross * 0.20);
@@ -962,8 +1026,7 @@ export const RunPayrollModal: React.FC<{
             // Demo/mock employees can't be written to payroll_adjustments (FK constraint
             // on employee_id requires a real employees row), so we can't rely on the
             // DB round-trip alone to know who belongs in this run.
-            const selectedEmployees = payrollEmployees.filter(e => selectedEmpIds.includes(e.id));
-            const baseRows = buildMockAdjustments(selectedEmployees.length > 0 ? selectedEmployees : payrollEmployees);
+            const baseRows = buildMockAdjustments(getAdjustmentBaseEmployees());
             const dbByEmployeeId = new Map((data || []).map(adj => [adj.employee_id, adj]));
 
             const mapped = baseRows.map(row => {
@@ -994,8 +1057,7 @@ export const RunPayrollModal: React.FC<{
             setAdjustments(mapped);
          } catch (err) {
             console.error('Error fetching adjustments:', err);
-            const selectedEmployees = payrollEmployees.filter(e => selectedEmpIds.includes(e.id));
-            setAdjustments(buildMockAdjustments(selectedEmployees.length > 0 ? selectedEmployees : payrollEmployees));
+            setAdjustments(buildMockAdjustments(getAdjustmentBaseEmployees()));
          }
       };
 
@@ -1053,6 +1115,33 @@ export const RunPayrollModal: React.FC<{
       const [addCompType, setAddCompType] = useState<'Earning' | 'Deduction'>('Earning');
       const [addCompName, setAddCompName] = useState('');
       const [addCompAmount, setAddCompAmount] = useState('');
+
+      // Employees Step 1 can list, before the Business Unit / type / status / exclusion filters
+      const getCandidateEmployees = (): any[] =>
+         (processingMode === 'manual' && manualImportDone)
+            ? mapManualImportRows(manualParsedData)
+            : isImportedPayroll
+               ? mapImportedPayrollRows(importedPayrollData)
+               : payrollEmployees;
+      // F&F and On-hold runs pick employees with checkboxes in Step 1; Regular Monthly takes everyone listed
+      const usesEmployeeSelection = payrollType === 'F&F Settlement' || payrollType === 'On-hold Payroll';
+      const getAdjustmentBaseEmployees = () => {
+         const candidates = getCandidateEmployees();
+         if (usesEmployeeSelection && selectedEmpIds.length > 0) {
+            const selected = candidates.filter(e => selectedEmpIds.includes(e.id));
+            if (selected.length > 0) return selected;
+         }
+         return candidates;
+      };
+
+      useEffect(() => {
+         if (currentRunId) {
+            fetchAdjustments();
+         } else {
+            const candidates = getCandidateEmployees();
+            if (candidates.length > 0) setAdjustments(buildMockAdjustments(candidates));
+         }
+      }, [currentRunId, payrollEmployees, processingMode, manualImportDone, manualParsedData, isImportedPayroll, importedPayrollData]);
 
       // If not page mode, check isOpen
       if (!isPage && !isOpen) return null;
@@ -1476,59 +1565,43 @@ export const RunPayrollModal: React.FC<{
       };
 
       // Step 1: Selection Logic
-      const filteredEmployees = (processingMode === 'manual' && manualImportDone)
-         ? manualParsedData
-              .filter(item =>
-                 !empSearch ||
-                 String(item['Employee Name'] || '').toLowerCase().includes(empSearch.toLowerCase()) ||
-                 String(item['Employee ID'] || item['Employee Code'] || '').toLowerCase().includes(empSearch.toLowerCase())
-              )
-              .map((item, idx) => ({
-                 id: `manual-${idx}`,
-                 employee_id: String(item['Employee ID'] || item['Employee Code'] || `MAN${String(idx + 1).padStart(3, '0')}`),
-                 first_name: String(item['Employee Name'] || 'Employee').split(' ')[0],
-                 last_name: String(item['Employee Name'] || '').split(' ').slice(1).join(' ') || String(idx + 1),
-                 department: String(item['Department'] || item['Business Unit'] || ''),
-                 designation: String(item['Designation'] || ''),
-                 business_unit: String(item['Business Unit'] || ''),
-                 payrollStatus: 'Eligible',
-                 holdReason: '',
-                 holdMonth: '',
-                 status: 'Active',
-                 avatar_url: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(String(item['Employee Name'] || idx))}`,
-              }))
-         : isImportedPayroll
-         ? importedPayrollData
-              .filter(item =>
-                 !empSearch ||
-                 String(item['Employee Name'] || '').toLowerCase().includes(empSearch.toLowerCase()) ||
-                 String(item['Employee Code'] || '').toLowerCase().includes(empSearch.toLowerCase())
-              )
-              .map((item, idx) => ({
-                 id: `imported-${idx}`,
-                 employee_id: String(item['Employee Code'] || `IMP${String(idx + 1).padStart(3, '0')}`),
-                 first_name: String(item['Employee Name'] || 'Employee').split(' ')[0],
-                 last_name: String(item['Employee Name'] || '').split(' ').slice(1).join(' ') || String(idx + 1),
-                 department: String(item['Business Unit'] || ''),
-                 designation: '',
-                 business_unit: String(item['Business Unit'] || ''),
-                 payrollStatus: String(item['On Hold?'] || '').toLowerCase() === 'yes' ? 'On Hold' : 'Eligible',
-                 holdReason: '',
-                 holdMonth: '',
-                 status: 'Active',
-                 avatar_url: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(String(item['Employee Name'] || idx))}`,
-              }))
-         : payrollEmployees.filter(e => {
-              const matchesSearch = `${e.first_name} ${e.last_name}`.toLowerCase().includes(empSearch.toLowerCase()) ||
-                 (e.employee_id || e.eid || '').toLowerCase().includes(empSearch.toLowerCase());
-              const empBU = (e.business_unit || '').toLowerCase();
-              const matchesBU = selectedBUs.length > 0
-                 ? selectedBUs.some(bu => bu.toLowerCase() === empBU)
-                 : true;
-              const empStatus = e.status || 'Active';
-              const matchesType = payrollType === 'F&F Settlement' ? empStatus === 'Relieved' : payrollType === 'On-hold Payroll' ? e.payrollStatus === 'On Hold' : true;
-              return matchesSearch && matchesBU && matchesType;
-           });
+      // step1Employees: everyone Step 1 lists for the chosen Payroll Type, Business Unit and Employment Status
+      const step1Employees = (
+         (processingMode === 'manual' && manualImportDone) || isImportedPayroll
+            ? getCandidateEmployees()
+            : payrollEmployees.filter(e => {
+                 const empBU = (e.business_unit || '').toLowerCase();
+                 const matchesBU = selectedBUs.length > 0
+                    ? selectedBUs.some(bu => bu.toLowerCase() === empBU)
+                    : true;
+                 const empStatus = e.status || 'Active';
+                 const matchesType = payrollType === 'F&F Settlement' ? empStatus === 'Relieved' : payrollType === 'On-hold Payroll' ? e.payrollStatus === 'On Hold' : true;
+                 return matchesBU && matchesType;
+              })
+      ).filter(matchesEmploymentStatus);
+
+      // filteredEmployees: the Step 1 table after the search box (search only narrows the view)
+      const empSearchTerm = empSearch.trim().toLowerCase();
+      const filteredEmployees = step1Employees.filter(e =>
+         !empSearchTerm ||
+         `${e.first_name} ${e.last_name}`.toLowerCase().includes(empSearchTerm) ||
+         String(e.employee_id || e.eid || '').toLowerCase().includes(empSearchTerm)
+      );
+
+      // runEmployees: who carries on into Steps 2, 3 and 4 — Step 1's list, minus excluded employees,
+      // and for F&F / On-hold only the ticked employees (all of them if none are ticked)
+      const runEmployees = step1Employees.filter(e =>
+         !isEmpExcluded(e) &&
+         (!usesEmployeeSelection || selectedEmpIds.length === 0 || selectedEmpIds.includes(e.id))
+      );
+      const runEmployeeIds = new Set(runEmployees.map(e => String(e.id)));
+
+      // adjustments: Step 3+ rows for exactly runEmployees, keeping any edits already made to a row
+      const adjustmentsById = new Map(allAdjustments.map(row => [String(row.id), row]));
+      const missingAdjustmentRows = new Map(
+         buildMockAdjustments(runEmployees.filter(e => !adjustmentsById.has(String(e.id)))).map(row => [String(row.id), row])
+      );
+      const adjustments = runEmployees.map(e => adjustmentsById.get(String(e.id)) || missingAdjustmentRows.get(String(e.id)));
 
       const availableBUs = ["Mindinventory", "300 Minds", "CollabCRM", "Dots & Boxes"];
 
@@ -1666,7 +1739,7 @@ export const RunPayrollModal: React.FC<{
          { id: 10, name: 'Kavita Reddy', days: 21, leaves: 0, lop: 1, pendingLeaves: 1, absent: 1, paidLeaves: 0, unpaidLeaves: 1 },
       ];
 
-      const attendanceData = isImportedPayroll
+      const attendanceData = (isImportedPayroll
          ? importedPayrollData.map((item, idx) => ({
               id: `imported-${idx}`,
               name: String(item['Employee Name'] || ''),
@@ -1682,7 +1755,7 @@ export const RunPayrollModal: React.FC<{
               holdMonth: '',
            }))
          : payrollType === 'F&F Settlement'
-            ? filteredEmployees.filter(e => selectedEmpIds.includes(e.id)).map(e => ({
+            ? runEmployees.map(e => ({
                id: e.id,
                name: `${e.first_name} ${e.last_name}`,
                employee_id: e.employee_id,
@@ -1691,7 +1764,7 @@ export const RunPayrollModal: React.FC<{
                lwd: '15/11/2025',
                holdMonth: (e as any).holdMonth
             }))
-            : filteredEmployees.map((e, index) => {
+            : runEmployees.map((e, index) => {
                const mock = defaultAttendanceData[index % defaultAttendanceData.length] || { days: 22, leaves: 0, lop: 0, pendingLeaves: 0, absent: 0, paidLeaves: 0, unpaidLeaves: 0 };
                return {
                   id: e.id,
@@ -1706,7 +1779,7 @@ export const RunPayrollModal: React.FC<{
                   unpaidLeaves: mock.unpaidLeaves,
                   holdMonth: (e as any).holdMonth
                };
-            });
+            })).filter(row => runEmployeeIds.has(String(row.id)));
 
       const handleExport = () => {
          const headers = ["Employee Name", "Working Days", "Present Days", "Absent", "Paid Leaves", "Unpaid Leaves", "LOP Days", "Payable Days"];
@@ -1769,31 +1842,40 @@ export const RunPayrollModal: React.FC<{
          return Math.abs(val).toLocaleString('en-IN');
       }
 
-      const previewEmployees = [
-         { id: 1, name: 'Priya Sharma', role: 'Senior Engineer', employee_id: 'MKR101', gross: 154166, salaryComponents: computeSalaryComponents(154166), lopReversal: 10278, bonus: 15000, expenseReimbursement: 2500, arrears: 1200, loanRecovery: 5000, salaryAdvanceRecovery: 2000, proposedTds: 12500, actualTds: 12500 },
-         { id: 2, name: 'Arjun Mehta', role: 'Sales Manager', employee_id: 'MKR102', gross: 200000, salaryComponents: computeSalaryComponents(200000), lopReversal: 5000, bonus: 25000, expenseReimbursement: 8400, arrears: 2500, loanRecovery: 5000, salaryAdvanceRecovery: 3000, proposedTds: 18000, actualTds: 18000 },
-         { id: 3, name: 'Neha Kapoor', role: 'Product Analyst', employee_id: 'MKR103', gross: 131666, salaryComponents: computeSalaryComponents(131666), lopReversal: 2000, bonus: 8000, expenseReimbursement: 1200, arrears: 5000, loanRecovery: 1500, salaryAdvanceRecovery: 1000, proposedTds: 8500, actualTds: 8500 },
-         { id: 4, name: 'Rohan Desai', role: 'DevOps Engineer', employee_id: 'MKR104', gross: 176666, salaryComponents: computeSalaryComponents(176666), lopReversal: 3500, bonus: 12000, expenseReimbursement: 3400, arrears: 1800, loanRecovery: 2000, salaryAdvanceRecovery: 1000, proposedTds: 16200, actualTds: 16200 },
-         { id: 5, name: 'Vikram Singh', role: 'Finance Assoc.', employee_id: 'MKR105', gross: 158333, salaryComponents: computeSalaryComponents(158333), lopReversal: 4000, bonus: 5000, expenseReimbursement: 2200, arrears: 1500, loanRecovery: 3000, salaryAdvanceRecovery: 1500, proposedTds: 14000, actualTds: 14000 },
-         { id: 6, name: 'Kavita Rao', role: 'HR Specialist', employee_id: 'MKR106', gross: 120000, salaryComponents: computeSalaryComponents(120000), lopReversal: 2500, bonus: 6000, expenseReimbursement: 2000, arrears: 800, loanRecovery: 1200, salaryAdvanceRecovery: 500, proposedTds: 9500, actualTds: 9500 },
-         { id: 7, name: 'Sanjay Patel', role: 'Tech Lead', employee_id: 'MKR107', gross: 220000, salaryComponents: computeSalaryComponents(220000), lopReversal: 6000, bonus: 15000, expenseReimbursement: 4500, arrears: 3000, loanRecovery: 3000, salaryAdvanceRecovery: 2500, proposedTds: 22000, actualTds: 22000 },
-         { id: 8, name: 'Amit Mishra', role: 'QA Engineer', employee_id: 'MKR108', gross: 95000, salaryComponents: computeSalaryComponents(95000), lopReversal: 1500, bonus: 4000, expenseReimbursement: 1500, arrears: 500, loanRecovery: 800, salaryAdvanceRecovery: 400, proposedTds: 6000, actualTds: 6000 },
-         { id: 9, name: 'Sneha Reddy', role: 'UX Designer', employee_id: 'MKR109', gross: 110000, salaryComponents: computeSalaryComponents(110000), lopReversal: 1800, bonus: 5500, expenseReimbursement: 1800, arrears: 600, loanRecovery: 1000, salaryAdvanceRecovery: 800, proposedTds: 8000, actualTds: 8000 },
-         { id: 10, name: 'Rahul Verma', role: 'Analyst', employee_id: 'MKR110', gross: 85000, salaryComponents: computeSalaryComponents(85000), lopReversal: 1200, bonus: 3500, expenseReimbursement: 1100, arrears: 2000, loanRecovery: 1000, salaryAdvanceRecovery: 600, proposedTds: 5000, actualTds: 5000 },
-         { id: 11, name: 'Pooja Hegde', role: 'Operations', employee_id: 'MKR111', gross: 75000, salaryComponents: computeSalaryComponents(75000), lopReversal: 1000, bonus: 3000, expenseReimbursement: 3000, arrears: 400, loanRecovery: 500, salaryAdvanceRecovery: 300, proposedTds: 4500, actualTds: 4500 },
-         { id: 12, name: 'Manoj Tiwari', role: 'Office Admin', employee_id: 'MKR112', gross: 45000, salaryComponents: computeSalaryComponents(45000), lopReversal: 500, bonus: 2000, expenseReimbursement: 800, arrears: 200, loanRecovery: 400, salaryAdvanceRecovery: 200, proposedTds: 2000, actualTds: 2000 }
-      ];
+      // Step 4 Review: the same employees (and Step 3 amounts) as Steps 1–3
+      const previewEmployees = adjustments.map(row => ({
+         ...row,
+         role: runEmployees.find(e => String(e.id) === String(row.id))?.designation || '',
+      }));
 
       const renderStepContent = () => {
          switch (currentStep) {
             case 1: { // PERIOD & SCOPE + EMPLOYEES
                const isPayrollPeriodType = payrollType === 'Regular Monthly Payroll' || payrollType === 'F&F Settlement' || payrollType === 'F&F Settlement Period';
                const isTableLoaded = Boolean(payrollType && (payrollType === 'On-hold Payroll' || selectedPayrollMonth) && selectedBUs.length > 0);
+               const showExcludeButton = payrollType === 'Regular Monthly Payroll' && !readOnly;
+               const canExclude = showExcludeButton && isTableLoaded && !(processingMode === 'manual' && !manualImportDone);
+               const toggleExcludeSelection = (id: string) =>
+                  setExcludeSelection(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+               const closeExcludeMode = () => {
+                  setIsExcludeMode(false);
+                  setExcludeSelection([]);
+               };
+               const applyExclusion = () => {
+                  setExcludedEmpIds(excludeSelection);
+                  closeExcludeMode();
+               };
+               const visibleIds = filteredEmployees.map(e => String(e.id));
+               const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => excludeSelection.includes(id));
+               const tableColCount = 5
+                  + ((payrollType === 'F&F Settlement' || payrollType === 'On-hold Payroll') ? 1 : 0)
+                  + (payrollType === 'On-hold Payroll' ? 1 : 0)
+                  + (isExcludeMode ? 1 : 0);
 
                return (
                   <div className="w-full space-y-6">
                      {/* Top Fields Grid */}
-                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                         {/* Select Payroll Type */}
                         <div className="flex flex-col gap-1.5 text-left">
                            <label className="text-[10px] font-bold text-slate-400 uppercase">Payroll Type <span className="text-red-500">*</span></label>
@@ -1851,6 +1933,29 @@ export const RunPayrollModal: React.FC<{
                               />
                            </div>
                         </div>
+
+                        {/* Select Employment Status */}
+                        <div className="flex flex-col gap-1.5 text-left">
+                           <label className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
+                              Employment Status
+                              <span className="group relative flex items-center normal-case">
+                                 <Info size={12} className="text-slate-400 cursor-help hover:text-[#444CE7] transition-colors" />
+                                 <span className="invisible group-hover:visible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-2.5 bg-slate-800 text-white text-[11px] font-normal leading-relaxed rounded-lg shadow-xl z-50">
+                                    Process payroll only for employees with the selected employment status (Intern, Probation or Confirmed). You can select more than one. Leave it blank to include all employees.
+                                    <span className="absolute top-full left-1/2 -translate-x-1/2 border-[6px] border-transparent border-t-slate-800" />
+                                 </span>
+                              </span>
+                           </label>
+                           <div className="relative">
+                              <MultiSelect
+                                 label="Select employment status"
+                                 options={EMPLOYMENT_STATUSES}
+                                 selected={employmentStatuses}
+                                 onChange={setEmploymentStatuses}
+                                 disabled={readOnly}
+                              />
+                           </div>
+                        </div>
                      </div>
 
                      {/* Select Employees Container */}
@@ -1860,6 +1965,38 @@ export const RunPayrollModal: React.FC<{
                               Select Employees
                            </h3>
                            <div className="flex items-center gap-2">
+                              {/* Exclude Employees (multi-select, same pattern as Publish Form-16) */}
+                              {showExcludeButton && (
+                                 <button
+                                    type="button"
+                                    disabled={!canExclude}
+                                    onClick={() => {
+                                       if (isExcludeMode) {
+                                          closeExcludeMode();
+                                       } else {
+                                          setExcludeSelection(excludedEmpIds);
+                                          setIsExcludeMode(true);
+                                       }
+                                    }}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed ${isExcludeMode
+                                       ? 'bg-rose-600 text-white border border-rose-600 ring-2 ring-rose-200'
+                                       : 'bg-white text-rose-600 border border-rose-300 hover:bg-rose-50'
+                                       }`}
+                                 >
+                                    <UserMinus size={14} />
+                                    Exclude Employees{excludedEmpIds.length > 0 ? ` (${excludedEmpIds.length})` : ''}
+                                 </button>
+                              )}
+                              {showExcludeButton && (
+                                 <span className="group relative flex items-center">
+                                    <Info size={14} className="text-slate-400 cursor-help hover:text-[#444CE7] transition-colors" />
+                                    <span className="invisible group-hover:visible absolute top-full left-1/2 -translate-x-1/2 mt-2 whitespace-nowrap px-2.5 py-1.5 bg-slate-800 text-white text-[11px] font-normal rounded-lg shadow-xl z-50">
+                                       Selected employees will be left out of this payroll run.
+                                       <span className="absolute bottom-full left-1/2 -translate-x-1/2 border-[6px] border-transparent border-b-slate-800" />
+                                    </span>
+                                 </span>
+                              )}
+
                               {/* Processing Mode Selection Button */}
                               <div className="relative">
                                  <select
@@ -2174,10 +2311,73 @@ export const RunPayrollModal: React.FC<{
                            </div>
                         ) : isTableLoaded ? (
                            <>
+                              {/* Exclude selection banner */}
+                              {isExcludeMode && (
+                                 <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-4 animate-in fade-in slide-in-from-top-1">
+                                    <div className="text-xs font-bold text-slate-800">
+                                       {excludeSelection.length < 10 ? `0${excludeSelection.length}` : excludeSelection.length}{' '}
+                                       Employee{excludeSelection.length === 1 ? '' : 's'} Selected
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                       {(excludeSelection.length > 0 || excludedEmpIds.length > 0) && (
+                                          <button
+                                             type="button"
+                                             onClick={applyExclusion}
+                                             className="px-5 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white font-bold text-xs rounded-lg shadow-sm transition-all flex items-center gap-1.5"
+                                          >
+                                             <UserMinus size={13} />
+                                             {excludeSelection.length > 0 ? 'Exclude' : 'Include All'}
+                                          </button>
+                                       )}
+                                       <button
+                                          type="button"
+                                          onClick={closeExcludeMode}
+                                          className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg shadow-sm transition-all"
+                                       >
+                                          Cancel
+                                       </button>
+                                    </div>
+                                 </div>
+                              )}
+
+                              {/* Summary of already-excluded employees */}
+                              {!isExcludeMode && excludedEmpIds.length > 0 && (
+                                 <div className="px-4 py-2.5 bg-rose-50/60 border-b border-rose-100 flex items-center justify-between gap-4 text-xs">
+                                    <span className="text-rose-700 font-medium">
+                                       <span className="font-bold">{excludedEmpIds.length}</span> employee{excludedEmpIds.length === 1 ? '' : 's'} excluded from this payroll run. They won't appear in the next steps.
+                                    </span>
+                                    {!readOnly && (
+                                       <button
+                                          type="button"
+                                          onClick={() => setExcludedEmpIds([])}
+                                          className="font-bold text-rose-700 hover:underline shrink-0"
+                                       >
+                                          Include all
+                                       </button>
+                                    )}
+                                 </div>
+                              )}
+
                               <div className="flex-1 overflow-y-auto">
                                  <table className="w-full text-left text-sm border-collapse">
                                     <thead className="bg-slate-50 text-xs uppercase font-semibold text-slate-500 sticky top-0 z-10 border-b border-slate-200">
                                        <tr>
+                                          {isExcludeMode && (
+                                             <th className="px-4 py-3 w-10">
+                                                <input
+                                                   type="checkbox"
+                                                   checked={allVisibleSelected}
+                                                   disabled={visibleIds.length === 0}
+                                                   onChange={(e) => {
+                                                      setExcludeSelection(prev => e.target.checked
+                                                         ? [...new Set([...prev, ...visibleIds])]
+                                                         : prev.filter(id => !visibleIds.includes(id)));
+                                                   }}
+                                                   className="w-4 h-4 rounded border-slate-300 text-[#444CE7] focus:ring-[#444CE7] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                                   title="Select all employees"
+                                                />
+                                             </th>
+                                          )}
                                           {(payrollType === 'F&F Settlement' || payrollType === 'On-hold Payroll') && (
                                              <th className="px-4 py-3 w-10">
                                                 <input
@@ -2199,14 +2399,33 @@ export const RunPayrollModal: React.FC<{
                                           {payrollType === 'On-hold Payroll' && (
                                              <th className="px-4 py-3">Hold Month</th>
                                           )}
-                                          <th className="px-4 py-3">Employee Status</th>
+                                          <th className="px-4 py-3">Status</th>
                                           <th className="px-4 py-3">Designation</th>
                                           <th className="px-4 py-3">Department</th>
                                        </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                        {filteredEmployees.slice((empPage - 1) * empRowsPerPage, empPage * empRowsPerPage).map(emp => (
-                                          <tr key={emp.id} className={`hover:bg-slate-50 transition-colors group ${emp.payrollStatus === 'On Hold' && payrollType !== 'On-hold Payroll' ? 'bg-amber-200 hover:bg-amber-300 opacity-90' : selectedEmpIds.includes(emp.id) ? 'bg-sky-50/30' : ''}`}>
+                                          <tr
+                                             key={emp.id}
+                                             onClick={isExcludeMode ? () => toggleExcludeSelection(String(emp.id)) : undefined}
+                                             className={`hover:bg-slate-50 transition-colors group ${isExcludeMode ? 'cursor-pointer' : ''} ${isExcludeMode && excludeSelection.includes(String(emp.id))
+                                                ? 'bg-indigo-50/40 hover:bg-indigo-50/60'
+                                                : !isExcludeMode && isEmpExcluded(emp)
+                                                   ? 'bg-slate-50 opacity-60'
+                                                   : emp.payrollStatus === 'On Hold' && payrollType !== 'On-hold Payroll' ? 'bg-amber-200 hover:bg-amber-300 opacity-90' : selectedEmpIds.includes(emp.id) ? 'bg-sky-50/30' : ''}`}
+                                          >
+                                             {isExcludeMode && (
+                                                <td className="px-4 py-3 w-10" onClick={(e) => e.stopPropagation()}>
+                                                   <input
+                                                      type="checkbox"
+                                                      checked={excludeSelection.includes(String(emp.id))}
+                                                      onChange={() => toggleExcludeSelection(String(emp.id))}
+                                                      className="w-4 h-4 rounded border-slate-300 text-[#444CE7] focus:ring-[#444CE7] cursor-pointer"
+                                                      title="Select employee to exclude"
+                                                   />
+                                                </td>
+                                             )}
                                              {(payrollType === 'F&F Settlement' || payrollType === 'On-hold Payroll') && (
                                                 <td className="px-4 py-3 w-10">
                                                    <input
@@ -2228,8 +2447,11 @@ export const RunPayrollModal: React.FC<{
                                                    <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-500 overflow-hidden">
                                                       <img src={emp.avatar_url} alt="" className="w-full h-full object-cover" />
                                                    </div>
-                                                   <div>
+                                                   <div className="flex items-center gap-2">
                                                       <div className="font-semibold text-slate-800">{emp.first_name} {emp.last_name}</div>
+                                                      {!isExcludeMode && isEmpExcluded(emp) && (
+                                                         <span className="px-1.5 py-0.5 rounded border border-rose-200 bg-rose-50 text-rose-700 text-[10px] font-bold uppercase tracking-wider">Excluded</span>
+                                                      )}
                                                    </div>
                                                 </div>
                                              </td>
@@ -2238,13 +2460,13 @@ export const RunPayrollModal: React.FC<{
                                                 <td className="px-4 py-3 text-slate-600 font-medium">{(emp as any).holdMonth || '-'}</td>
                                              )}
                                              <td className="px-4 py-3">
-                                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${emp.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
-                                                      emp.status === 'New Joinee' ? 'bg-indigo-50 text-indigo-700 border-indigo-100' :
-                                                         emp.status === 'On Notice' ? 'bg-amber-50 text-amber-700 border-amber-100' :
-                                                            'bg-slate-50 text-slate-500 border-slate-100'
-                                                   }`}>
-                                                   {emp.status || 'Active'}
-                                                </span>
+                                                {emp.employment_status ? (
+                                                   <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${EMPLOYMENT_STATUS_BADGE[emp.employment_status] || 'bg-slate-50 text-slate-500 border-slate-100'}`}>
+                                                      {emp.employment_status}
+                                                   </span>
+                                                ) : (
+                                                   <span className="text-slate-400">—</span>
+                                                )}
                                              </td>
                                              <td className="px-4 py-3 text-slate-600 font-medium">{emp.designation}</td>
                                              <td className="px-4 py-3 text-slate-500">{emp.department}</td>
@@ -2252,8 +2474,8 @@ export const RunPayrollModal: React.FC<{
                                        ))}
                                        {filteredEmployees.length === 0 && (
                                           <tr>
-                                             <td colSpan={payrollType === 'F&F Settlement' ? 6 : payrollType === 'On-hold Payroll' ? 7 : 5} className="px-6 py-12 text-center text-slate-400 italic">
-                                                No employees found matching "{empSearch}"
+                                             <td colSpan={tableColCount} className="px-6 py-12 text-center text-slate-400 italic">
+                                                {empSearch ? `No employees found matching "${empSearch}"` : 'No employees found for the selected filters'}
                                              </td>
                                           </tr>
                                        )}
@@ -2331,7 +2553,7 @@ export const RunPayrollModal: React.FC<{
                            <div>
                               <div className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-1">Pending Leaves</div>
                               <div className="flex items-baseline gap-1.5">
-                                 <span className="text-2xl font-black text-amber-900">0</span>
+                                 <span className="text-2xl font-black text-amber-900">{attendanceData.filter(row => row.pendingLeaves > 0).length}</span>
                                  <span className="text-xs font-bold text-amber-700/60 uppercase">Employees</span>
                               </div>
                            </div>
@@ -3666,7 +3888,8 @@ export const RunPayrollModal: React.FC<{
                         ) : (
                            <button
                               onClick={currentStep === 2 ? () => setShowStep3ConfirmDialog(true) : handleNext}
-                              disabled={currentStep === 1 && (selectedBUs.length === 0 || (processingMode === 'manual' && !manualImportDone))}
+                              disabled={currentStep === 1 && (selectedBUs.length === 0 || (processingMode === 'manual' && !manualImportDone) || isExcludeMode || runEmployees.length === 0)}
+                              title={currentStep === 1 && isExcludeMode ? 'Click Exclude or Cancel to finish selecting employees' : undefined}
                               className="px-8 py-2.5 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 shadow-sm flex items-center gap-2 transition-all disabled:opacity-50 disabled:bg-slate-300 disabled:shadow-none"
                            >
                               {getStepButtonLabel()} <ArrowRight size={16} />
