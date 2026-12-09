@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
-    Activity, Shield, Building2, ChevronDown, ChevronRight, 
+    Activity, Shield, Building2, ChevronDown, ChevronUp, ChevronRight, 
     Edit2, Check, X, Info, Calendar, Lightbulb, Eye, Calculator,
     Plus, Search, User, Briefcase, AlertCircle, Mail, Landmark, Save
 } from 'lucide-react';
@@ -52,10 +52,114 @@ const FINANCIAL_YEARS = (() => {
     return years;
 })();
 
+const PfFieldLabel: React.FC<{ label: string; required?: boolean; tooltip?: string }> = ({ label, required, tooltip }) => (
+    <label className="text-xs font-medium text-slate-500 flex items-center gap-1.5 mb-1.5">
+        <span>{label}{required && <span className="text-rose-500 ml-0.5">*</span>}</span>
+        {tooltip && (
+            <span className="group/tip relative inline-flex items-center">
+                <Info size={13} className="text-slate-400 cursor-help" />
+                <span className="invisible group-hover/tip:visible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-2.5 bg-slate-900 text-white text-[11px] rounded-lg shadow-xl z-50 text-center leading-relaxed font-normal pointer-events-none">
+                    {tooltip}
+                </span>
+            </span>
+        )}
+    </label>
+);
+
+const PfUnitInput: React.FC<{
+    value: string;
+    onChange?: (val: string) => void;
+    unit: '₹' | '%';
+    disabled?: boolean;
+    readOnlyStyle?: boolean;
+    placeholder?: string;
+    allowDecimal?: boolean;
+}> = ({ value, onChange, unit, disabled, readOnlyStyle, placeholder, allowDecimal }) => {
+    const formatDisplay = (raw: string) => {
+        if (disabled && raw !== '' && !isNaN(Number(raw))) {
+            return unit === '%' ? Number(raw).toFixed(2) : Number(raw).toLocaleString('en-IN');
+        }
+        return raw;
+    };
+
+    const handleChange = (raw: string) => {
+        if (!onChange) return;
+        const cleaned = raw.replace(/,/g, '');
+        if (allowDecimal) {
+            if (/^\d*\.?\d{0,2}$/.test(cleaned)) onChange(cleaned);
+        } else {
+            onChange(cleaned.replace(/[^0-9]/g, ''));
+        }
+    };
+
+    return (
+        <div className={`flex items-center h-10 rounded-md border overflow-hidden transition-all ${readOnlyStyle ? 'bg-slate-50 border-slate-200' : disabled ? 'bg-slate-50/70 border-slate-200' : 'bg-white border-slate-200 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500'}`}>
+            <input
+                type="text"
+                value={formatDisplay(value)}
+                onChange={e => handleChange(e.target.value)}
+                disabled={disabled}
+                placeholder={placeholder}
+                className={`w-full h-full px-3 text-xs font-medium text-slate-700 bg-transparent focus:outline-none ${disabled ? 'cursor-not-allowed text-slate-600' : ''}`}
+            />
+            <span className="h-full px-3.5 bg-slate-50 border-l border-slate-200 flex items-center justify-center text-xs font-medium text-slate-500 shrink-0 select-none">
+                {unit}
+            </span>
+        </div>
+    );
+};
+
+const PfRadioOption: React.FC<{
+    checked: boolean;
+    onSelect: () => void;
+    disabled?: boolean;
+    label: string;
+}> = ({ checked, onSelect, disabled, label }) => (
+    <label
+        onClick={() => !disabled && onSelect()}
+        className={`flex items-center gap-2.5 select-none ${disabled ? 'cursor-not-allowed opacity-85' : 'cursor-pointer group'}`}
+    >
+        <span className={`w-4 h-4 rounded-full border flex items-center justify-center transition-all shrink-0 ${checked ? 'border-indigo-600 bg-white' : 'border-slate-300 bg-white group-hover:border-indigo-400'}`}>
+            {checked && <span className="w-2 h-2 rounded-full bg-indigo-600" />}
+        </span>
+        <span className="text-xs font-medium text-slate-700">{label}</span>
+    </label>
+);
+
+const PfCheckboxOption: React.FC<{
+    checked: boolean;
+    onToggle: () => void;
+    disabled?: boolean;
+    label: string;
+    tooltip?: string;
+}> = ({ checked, onToggle, disabled, label, tooltip }) => (
+    <label
+        onClick={() => !disabled && onToggle()}
+        className={`flex items-center gap-2.5 select-none ${disabled ? 'cursor-not-allowed opacity-85' : 'cursor-pointer group'}`}
+    >
+        <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all ${checked ? 'bg-indigo-100 border-indigo-500 text-indigo-600' : 'bg-white border-slate-300 group-hover:border-indigo-400'}`}>
+            {checked && <Check size={11} strokeWidth={3} />}
+        </span>
+        <span className="text-xs font-medium text-slate-700 flex items-center gap-1.5">
+            {label}
+            {tooltip && (
+                <span className="group/tip relative inline-flex items-center" onClick={e => e.stopPropagation()}>
+                    <Info size={13} className="text-slate-400 cursor-help" />
+                    <span className="invisible group-hover/tip:visible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-2.5 bg-slate-900 text-white text-[11px] rounded-lg shadow-xl z-50 text-center leading-relaxed font-normal pointer-events-none">
+                        {tooltip}
+                    </span>
+                </span>
+            )}
+        </span>
+    </label>
+);
+
 const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
     // Selection State
     const [selectedTarget, setSelectedTarget] = useState('bu:MindInventory');
     const [paygroups, setPaygroups] = useState<any[]>([]);
+    const [isPfExpanded, setIsPfExpanded] = useState(true);
+    const [pfLastUpdated, setPfLastUpdated] = useState('Last updated by Gurpreetsingh Dhillon (BL-001) on 06-Oct-2026, 11:07 AM');
 
     // Editing State per section
     const [isEditingPf, setIsEditingPf] = useState(false);
@@ -67,7 +171,7 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
     const [establishmentName, setEstablishmentName] = useState('TechFlow Systems Pvt Ltd');
     const [epfJoiningDate, setEpfJoiningDate] = useState('2023-01-12');
     const [empRate, setEmpRate] = useState('12');
-    const [emprRate, setEmprRate] = useState('12');
+    const [emprRate, setEmprRate] = useState('8.33');
     const [pensionWageLimit, setPensionWageLimit] = useState('15000');
     const [empLimit, setEmpLimit] = useState('1800');
     const [emprLimit, setEmprLimit] = useState('1800');
@@ -210,15 +314,19 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
 
     const fetchSettings = async () => {
         try {
-            const { data: pfData, error: pfError } = await supabase.from('operational_config').select('config_value').eq('config_key', `pf_settings:${selectedTarget}`).single();
+            const { data: pfData, error: pfError } = await supabase.from('operational_config').select('config_value, updated_at').eq('config_key', `pf_settings:${selectedTarget}`).single();
             if (!pfError && pfData?.config_value) {
                 const config = pfData.config_value;
+                if (pfData.updated_at) {
+                    const formatted = new Date(pfData.updated_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }).replace(',', '');
+                    setPfLastUpdated(`Last updated by Gurpreetsingh Dhillon (BL-001) on ${formatted}`);
+                }
                 setEnablePf(config.enablePf ?? true);
                 setPfNumber(config.pfNumber ?? 'AA/AAA/1234567/000');
                 setEstablishmentName(config.establishmentName ?? 'TechFlow Systems Pvt Ltd');
                 setEpfJoiningDate(config.epfJoiningDate ?? '2023-01-12');
                 setEmpRate(config.empRate ?? '12');
-                let rawEmprRate = config.emprRate ?? '12';
+                let rawEmprRate = config.emprRate ?? '8.33';
                 if (typeof rawEmprRate === 'string' && rawEmprRate.includes('%')) {
                     rawEmprRate = rawEmprRate.split('%')[0].trim();
                 }
@@ -311,37 +419,41 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
     };
 
     const handleEditPf = () => {
-        setBackupPf({ 
-                includeEmprContri, includeEmprContriInPayslip, includeEdli, includeEdliCtc, includeEdliPayslip, includeEdliAdminCtc, includeEdliAdminPayslip, includeAdminCharges, employerPensionRate, pensionWageLimit, overrideRate, prorateRestricted, 
-                considerComponents, belowLimitComponents: [...belowLimitComponents],
+        setBackupPf({
+            enablePf, pfNumber, establishmentName, epfJoiningDate, empRate, emprRate, empLimit, emprLimit,
+            includeEmprContri, includeEmprContriInPayslip, includeEdli, includeEdliCtc, includeEdliPayslip, includeEdliAdminCtc, includeEdliAdminPayslip, includeAdminCharges, employerPensionRate, pensionWageLimit, overrideRate, prorateRestricted,
+            considerComponents, belowLimitComponents: [...belowLimitComponents],
+            pfContributionBasis, pfWageCeiling,
+            emprPfContributionBasis, emprPfWageCeiling,
+            pfAdminBasis, pfAdminContributionBasis, pfChallanGrossBasis,
+            pfAdminRate, minMonthlyPfAdmin, edliRate, edliAdminRate, minMonthlyEdliAdmin, edliWageLimit,
+            includeNoPfInChallan, includePfAdminChargesInCtc, includePfAdminChargesInPayslip,
+            isVpfApplicable, vpfCalculationBasis, considerPfPerquisite, pfPerquisiteRate, pfPerquisiteLimit
+        });
+        setIsEditingPf(true);
+    };
+
+    const handleSavePf = async () => {
+        try {
+            const nowIso = new Date().toISOString();
+            const configValue = {
+                enablePf, pfNumber, establishmentName, epfJoiningDate, empRate, emprRate, empLimit, emprLimit,
+                includeEmprContri, includeEmprContriInPayslip, includeEdli, includeEdliCtc, includeEdliPayslip, includeEdliAdminCtc, includeEdliAdminPayslip, includeAdminCharges, employerPensionRate, pensionWageLimit, overrideRate, prorateRestricted,
+                considerComponents, belowLimitComponents,
                 pfContributionBasis, pfWageCeiling,
                 emprPfContributionBasis, emprPfWageCeiling,
                 pfAdminBasis, pfAdminContributionBasis, pfChallanGrossBasis,
                 pfAdminRate, minMonthlyPfAdmin, edliRate, edliAdminRate, minMonthlyEdliAdmin, edliWageLimit,
                 includeNoPfInChallan, includePfAdminChargesInCtc, includePfAdminChargesInPayslip,
                 isVpfApplicable, vpfCalculationBasis, considerPfPerquisite, pfPerquisiteRate, pfPerquisiteLimit
-            });
-            setIsEditingPf(true);
-        };
-    
-        const handleSavePf = async () => {
-            try {
-                const configValue = { 
-                    enablePf, pfNumber, establishmentName, epfJoiningDate, empRate, emprRate, empLimit, emprLimit, 
-                    includeEmprContri, includeEmprContriInPayslip, includeEdli, includeEdliCtc, includeEdliPayslip, includeEdliAdminCtc, includeEdliAdminPayslip, includeAdminCharges, employerPensionRate, pensionWageLimit, overrideRate, prorateRestricted, 
-                    considerComponents, belowLimitComponents,
-                    pfContributionBasis, pfWageCeiling,
-                    emprPfContributionBasis, emprPfWageCeiling,
-                    pfAdminBasis, pfAdminContributionBasis, pfChallanGrossBasis,
-                    pfAdminRate, minMonthlyPfAdmin, edliRate, edliAdminRate, minMonthlyEdliAdmin, edliWageLimit,
-                    includeNoPfInChallan, includePfAdminChargesInCtc, includePfAdminChargesInPayslip,
-                    isVpfApplicable, vpfCalculationBasis, considerPfPerquisite, pfPerquisiteRate, pfPerquisiteLimit
-                };
-                const { error } = await supabase.from('operational_config').upsert({ config_key: `pf_settings:${selectedTarget}`, config_value: configValue, updated_at: new Date().toISOString() }, { onConflict: 'config_key' });
-                if (error) throw error;
-                setIsEditingPf(false);
-            } catch (err) { console.error('Error saving PF settings:', err); }
-        };
+            };
+            const { error } = await supabase.from('operational_config').upsert({ config_key: `pf_settings:${selectedTarget}`, config_value: configValue, updated_at: nowIso }, { onConflict: 'config_key' });
+            if (error) throw error;
+            const formatted = new Date(nowIso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }).replace(',', '');
+            setPfLastUpdated(`Last updated by Gurpreetsingh Dhillon (BL-001) on ${formatted}`);
+            setIsEditingPf(false);
+        } catch (err) { console.error('Error saving PF settings:', err); }
+    };
     
         const handleCancelPf = () => {
             if (backupPf) {
@@ -396,10 +508,8 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
     const sampleEmployeeSharePct = parseFloat(empRate) || 12;
     const sampleEmployeeShareAmount = Math.round((samplePfWage * sampleEmployeeSharePct) / 100);
 
-    // Employer PF Wage based on Employer settings
-    const sampleEmprPfWage = emprPfContributionBasis === 'limit'
-        ? (parseFloat(emprPfWageCeiling) || 15000)
-        : 20000;
+    // Employer PF Wage tracks unified PF Wage Ceiling / Actual Earnings selection
+    const sampleEmprPfWage = samplePfWage;
 
     const sampleEpsRate = parseFloat(emprRate) || 8.33;
     const sampleEmployerRatePct = sampleEmployeeSharePct;
@@ -425,851 +535,630 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
         sampleAdminWage = Math.min(sampleEmprPfWage, sampleEdliWageLimit);
     }
     const sampleAdminChargesAmount = Math.round((sampleAdminWage * (parseFloat(pfAdminRate) || 0.5)) / 100);
+    const showEdliAndAdminInSample = includeEdliCtc || includePfAdminChargesInCtc;
     
     const sampleTotalRemittance = sampleEmployeeShareAmount + sampleEpsShareAmount + sampleEpfShareAmount + 
-        (includeEdliCtc ? sampleEdliAmount : 0) + (includePfAdminChargesInCtc ? sampleAdminChargesAmount : 0);
+        (showEdliAndAdminInSample ? sampleEdliAmount : 0) + (includePfAdminChargesInCtc ? sampleAdminChargesAmount : 0);
 
     return (
         <div className="h-full overflow-y-auto bg-[#F8FAFC]">
             <div className="p-4 lg:p-8 w-full space-y-8 animate-in fade-in duration-300 pb-20">
-                <div className="flex justify-between items-start">
-                    <div>
-                        <h2 className="text-2xl font-bold text-slate-800 tracking-tight">PF & TDS Settings</h2>
-                        <p className="text-slate-500 mt-1 text-sm font-medium">Manage PF and TDS configurations for your organization.</p>
-                    </div>
-                    <div className="flex items-center gap-4">
+                {/* Top Header Bar */}
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white px-5 py-3.5 rounded-xl border border-slate-200 shadow-sm">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex items-center gap-1.5">
+                            <h2 className="text-base font-bold text-slate-800 tracking-tight">PF &amp; TDS Settings</h2>
+                            <span className="group/hdrtip relative inline-flex items-center">
+                                <Info size={14} className="text-slate-400 cursor-help" />
+                                <span className="invisible group-hover/hdrtip:visible absolute top-full left-1/2 -translate-x-1/2 mt-2 w-64 p-2.5 bg-slate-900 text-white text-[11px] rounded-lg shadow-xl z-50 text-center leading-relaxed font-normal pointer-events-none">
+                                    Manage PF and TDS configurations for your organization.
+                                </span>
+                            </span>
+                        </div>
                         <div className="relative group/select">
                             <select
                                 value={selectedTarget}
                                 onChange={(e) => setSelectedTarget(e.target.value)}
-                                className="pl-4 pr-10 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 outline-none cursor-pointer focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all appearance-none shadow-sm min-w-[180px]"
+                                className="pl-3.5 pr-9 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 outline-none cursor-pointer focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 transition-all appearance-none min-w-[180px]"
                             >
-                                <optgroup label="Business Units" className="font-bold text-slate-900 bg-white">
+                                <optgroup label="Business Units" className="font-semibold text-slate-900 bg-white">
                                     {BUSINESS_UNITS.map(bu => (
-                                        <option key={bu} value={`bu:${bu}`} className="font-semibold py-2 italic">{bu}</option>
+                                        <option key={bu} value={`bu:${bu}`} className="font-medium">{bu}</option>
                                     ))}
                                 </optgroup>
                             </select>
-                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-hover/select:text-indigo-500 transition-colors" size={16} />
+                            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-hover/select:text-indigo-500 transition-colors" size={14} />
                         </div>
+                        <span className="text-[11px] text-slate-400 italic">({pfLastUpdated})</span>
                     </div>
                 </div>
 
-
-                <div className="space-y-12">
+                <div className="space-y-8">
                     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                            {/* PF Section */}
-                            <div className="bg-white rounded-xl border border-slate-200 shadow-sm space-y-8 p-8">
-                                <div className="flex justify-between items-center pb-6 border-b border-slate-300">
-                                    <div className="flex items-center gap-3">
-                                        <Shield size={20} className="text-sky-600" />
-                                        <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide">PROVIDENT FUND (PF)</h3>
-                                    </div>
-                                    <div className="flex items-center gap-6">
-                                        <div className="flex items-center pr-6 border-r border-slate-200">
-                                            <label className={`relative inline-flex items-center cursor-pointer ${!isEditingPf && 'cursor-default opacity-80'}`}>
-                                                <input type="checkbox" checked={enablePf} onChange={() => isEditingPf && setEnablePf(!enablePf)} className="sr-only peer" />
-                                                <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600 shadow-inner"></div>
-                                            </label>
+                        {/* PF Section */}
+                        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                            {/* PF Card Header */}
+                            <div className="px-6 py-3.5 border-b border-slate-200/80 flex items-center justify-between">
+                                <h3 className="text-sm font-semibold text-slate-800">Provident Fund (PF)</h3>
+                                <div className="flex items-center gap-3">
+                                    {isEditingPf ? (
+                                        <div className="flex items-center gap-2">
+                                            <button onClick={handleCancelPf} className="px-3.5 py-1.5 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 font-medium text-xs transition-colors">Cancel</button>
+                                            <button onClick={handleSavePf} className="px-3.5 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium text-xs flex items-center gap-1.5 shadow-sm transition-all"><Save size={14} /> Save</button>
                                         </div>
-                                        <div className="flex items-center gap-4">
-                                            {isEditingPf ? (
-                                                <div className="flex gap-2">
-                                                    <button onClick={handleCancelPf} className="px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 font-medium text-sm transition-colors">Cancel</button>
-                                                    <button onClick={handleSavePf} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium text-sm flex items-center gap-2 shadow-sm transition-all"><Save size={16} /> Save Settings</button>
-                                                </div>
-                                            ) : (
-                                                <button onClick={handleEditPf} className="px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 font-medium text-sm flex items-center gap-2 transition-all">
-                                                    <Edit2 size={16} /> Edit Settings
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
+                                    ) : (
+                                        <button onClick={handleEditPf} className="px-3.5 py-1.5 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 font-medium text-xs flex items-center gap-1.5 transition-all">
+                                            <Edit2 size={13} /> Edit Settings
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsPfExpanded(prev => !prev)}
+                                        className="p-1 text-slate-400 hover:text-slate-600 rounded transition-colors"
+                                        aria-label={isPfExpanded ? 'Collapse PF section' : 'Expand PF section'}
+                                    >
+                                        {isPfExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                    </button>
                                 </div>
+                            </div>
 
-                                <div className="space-y-10">
+                            {isPfExpanded && (
+                                <div className="divide-y divide-slate-100">
+                                    {/* Enable PF Toggle Row */}
+                                    <div className="px-6 py-3.5 flex items-center justify-between">
+                                        <span className="text-xs font-medium text-slate-700">Enable Provident Fund (PF)</span>
+                                        <label className={`relative inline-flex items-center ${isEditingPf ? 'cursor-pointer' : 'cursor-default opacity-80'}`}>
+                                            <input type="checkbox" checked={enablePf} onChange={() => isEditingPf && setEnablePf(!enablePf)} className="sr-only peer" />
+                                            <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-4 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
+                                        </label>
+                                    </div>
 
-                                {enablePf && (
-                                    <div className="space-y-10 animate-in fade-in slide-in-from-top-2 duration-300">
-                                        <div className="grid grid-cols-1 xl:grid-cols-12 gap-10">
-                                            {/* Form Fields */}
-                                            <div className="xl:col-span-8 space-y-10">
-                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                                    <div>
-                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">EPF Code (Registration Number) <span className="text-rose-500">*</span></label>
-                                                        <input type="text" value={pfNumber} onChange={e => setPfNumber(e.target.value)} disabled={!isEditingPf} className="w-full px-5 py-3.5 bg-slate-50 border-none rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20 transition-all placeholder:text-slate-300 disabled:opacity-70" placeholder="AA/AAA/1234567/000" />
-                                                    </div>
-                                                    <div>
-                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">Establishment Name <span className="text-rose-500">*</span></label>
-                                                        <input type="text" value={establishmentName} onChange={e => setEstablishmentName(e.target.value)} disabled={!isEditingPf} className="w-full px-5 py-3.5 bg-slate-50 border-none rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20 transition-all disabled:opacity-70" />
-                                                    </div>
-                                                    <div>
-                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">EPF Registration Date <span className="text-rose-500">*</span></label>
-                                                        <div className="relative">
-                                                            <input type="date" value={epfJoiningDate} onChange={e => setEpfJoiningDate(e.target.value)} disabled={!isEditingPf} className="w-full px-5 py-3.5 bg-slate-50 border-none rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20 transition-all disabled:opacity-70" />
+                                    {enablePf && (
+                                        <div className="p-6 animate-in fade-in slide-in-from-top-2 duration-300">
+                                            <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+                                                {/* Left Column: Form Fields */}
+                                                <div className="xl:col-span-8 space-y-6">
+                                                    {/* General PF Details */}
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                                                        <div>
+                                                            <PfFieldLabel
+                                                                label="EPF Code (Registration Number)"
+                                                                required
+                                                                tooltip="Your organization's EPFO establishment registration code (e.g. GJ/AHD/2321111/001)."
+                                                            />
+                                                            <input
+                                                                type="text"
+                                                                value={pfNumber}
+                                                                onChange={e => setPfNumber(e.target.value)}
+                                                                disabled={!isEditingPf}
+                                                                placeholder="AA/AAA/1234567/000"
+                                                                className="w-full h-10 px-3 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all placeholder:text-slate-300 disabled:bg-slate-50/70 disabled:text-slate-600 disabled:cursor-not-allowed"
+                                                            />
                                                         </div>
-                                                    </div>
-                                                    <div>
-                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5 flex items-center gap-1.5">
-                                                            Deduction Cycle 
-                                                            <Info size={12} className="text-slate-300" />
-                                                        </label>
-                                                        <input type="text" value="Monthly" disabled className="w-full px-5 py-3.5 bg-slate-100 border-none rounded-lg text-sm font-bold text-slate-500 cursor-not-allowed uppercase tracking-widest" />
-                                                    </div>
-                                                </div>
 
-                                                <div className="pt-10 border-t border-slate-300 space-y-6">
-                                                    {/* Employee Contribution */}
-                                                    <div className="space-y-6">
-                                                        <div className="px-5 py-3 bg-slate-50 border-l-4 border-sky-500 rounded-r-xl flex items-center justify-between">
-                                                            <div className="flex items-center gap-2.5">
-                                                                <User size={16} className="text-sky-600" />
-                                                                <span className="text-[10px] font-black text-slate-700 uppercase tracking-[0.2em]">Employee Contribution Settings</span>
+                                                        <div>
+                                                            <PfFieldLabel label="Establishment Name" required />
+                                                            <input
+                                                                type="text"
+                                                                value={establishmentName}
+                                                                onChange={e => setEstablishmentName(e.target.value)}
+                                                                disabled={!isEditingPf}
+                                                                className="w-full h-10 px-3 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all disabled:bg-slate-50/70 disabled:text-slate-600 disabled:cursor-not-allowed"
+                                                            />
+                                                        </div>
+
+                                                        <div>
+                                                            <PfFieldLabel label="EPF Registration Date" required />
+                                                            <div className="relative">
+                                                                <input
+                                                                    type="date"
+                                                                    value={epfJoiningDate}
+                                                                    onChange={e => setEpfJoiningDate(e.target.value)}
+                                                                    disabled={!isEditingPf}
+                                                                    className={`w-full h-10 px-3 ${isEditingPf && epfJoiningDate ? 'pr-8' : ''} bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all disabled:bg-slate-50/70 disabled:text-slate-600 disabled:cursor-not-allowed`}
+                                                                />
+                                                                {isEditingPf && epfJoiningDate && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setEpfJoiningDate('')}
+                                                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                                                                        title="Clear date"
+                                                                    >
+                                                                        <X size={13} />
+                                                                    </button>
+                                                                )}
                                                             </div>
-                                                            <div className="h-px flex-1 bg-slate-200 ml-4"></div>
                                                         </div>
 
-                                                        <div className="flex items-center gap-3">
-                                                            <h4 className="text-xs font-black text-slate-800 uppercase tracking-widest">
-                                                                {userRole === 'HR_MANAGER' ? 'Employee Contribution Rate (%) (Account 1)' : 'Employee Contribution Rate (%)'} <span className="text-rose-500">*</span>
-                                                            </h4>
-                                                            <button onClick={() => setShowBelowLimitModal(true)} className="text-[10px] font-black text-sky-600 hover:text-sky-700 transition-colors uppercase tracking-widest flex items-center gap-1.5 p-1 hover:bg-sky-50 rounded-lg">
-                                                                <Calculator size={14} /> PF wages below 15000?
-                                                            </button>
+                                                        <div>
+                                                            <PfFieldLabel label="Deduction Cycle" />
+                                                            <input
+                                                                type="text"
+                                                                value="Monthly"
+                                                                disabled
+                                                                className="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-md text-xs font-medium text-slate-600 cursor-not-allowed"
+                                                            />
                                                         </div>
-                                                        <div className="space-y-4">
-                                                            <div className="relative w-full md:w-64">
-                                                                 <input 
-                                                                    type="text" 
-                                                                    value={empRate} 
-                                                                    onChange={e => {
-                                                                        const val = e.target.value.replace(/[^0-9]/g, '');
+
+                                                        <div>
+                                                            <PfFieldLabel
+                                                                label="Calculate PF contribution based on"
+                                                                tooltip="Choose whether PF is computed on actual eligible earnings or capped at a statutory wage ceiling."
+                                                            />
+                                                            <div className="space-y-2 pt-1">
+                                                                <PfRadioOption
+                                                                    checked={pfContributionBasis === 'actual'}
+                                                                    onSelect={() => {
+                                                                        setPfContributionBasis('actual');
+                                                                        setEmprPfContributionBasis('actual');
+                                                                    }}
+                                                                    disabled={!isEditingPf}
+                                                                    label="Actual Earnings (All Employees)"
+                                                                />
+                                                                <PfRadioOption
+                                                                    checked={pfContributionBasis === 'limit'}
+                                                                    onSelect={() => {
+                                                                        setPfContributionBasis('limit');
+                                                                        setEmprPfContributionBasis('limit');
+                                                                        if (pfWageCeiling && empRate) {
+                                                                            const ceiling = parseFloat(pfWageCeiling) || 0;
+                                                                            const rate = parseFloat(empRate) || 0;
+                                                                            setEmpLimit(Math.round((ceiling * rate) / 100).toString());
+                                                                            setEmprPfWageCeiling(pfWageCeiling);
+                                                                        }
+                                                                    }}
+                                                                    disabled={!isEditingPf}
+                                                                    label="Specific Contribution Limit (Employee level)"
+                                                                />
+                                                            </div>
+                                                        </div>
+
+                                                        {pfContributionBasis === 'limit' && (
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="PF Wage Ceiling Limit"
+                                                                    required
+                                                                    tooltip="Maximum monthly PF wage considered for contribution calculation."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={pfWageCeiling}
+                                                                    onChange={val => {
+                                                                        setPfWageCeiling(val);
+                                                                        setEmprPfWageCeiling(val);
+                                                                        const ceiling = parseFloat(val) || 0;
+                                                                        const rate = parseFloat(empRate) || 0;
+                                                                        setEmpLimit(Math.round((ceiling * rate) / 100).toString());
+                                                                        const eps = parseFloat(emprRate) || 0;
+                                                                        setEmprLimit(Math.round((ceiling * eps) / 100).toString());
+                                                                    }}
+                                                                    unit="₹"
+                                                                    disabled={!isEditingPf}
+                                                                    placeholder="15000"
+                                                                />
+                                                            </div>
+                                                        )}
+
+                                                        {pfContributionBasis === 'limit' && (
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="PF Monthly Contribution Cap"
+                                                                    tooltip="If no capping set, then actual contribution will be deducted as Employee Contribution. If Zero, then actual deduction will be considered."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={empLimit}
+                                                                    unit="₹"
+                                                                    disabled={true}
+                                                                    readOnlyStyle={true}
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Employee Contribution Settings */}
+                                                    <div className="space-y-4 pt-2 border-t border-slate-100">
+                                                        <div className="bg-slate-50 border-l-[3px] border-indigo-600 px-3 py-2 rounded-r">
+                                                            <span className="text-xs font-semibold text-slate-700">Employee Contribution Settings</span>
+                                                        </div>
+
+                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="Employee Contribution Rate (%) (Account 1)"
+                                                                    required
+                                                                    tooltip="PF will be calculated on Basic Salary + Dearness Allowance (DA)."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={empRate}
+                                                                    onChange={val => {
                                                                         setEmpRate(val);
                                                                         if (pfContributionBasis === 'limit' && pfWageCeiling) {
                                                                             const ceiling = parseFloat(pfWageCeiling) || 0;
                                                                             const rate = parseFloat(val) || 0;
                                                                             setEmpLimit(Math.round((ceiling * rate) / 100).toString());
                                                                         }
-                                                                    }} 
-                                                                    disabled={!isEditingPf} 
-                                                                    className="w-full px-5 py-3.5 bg-white border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20 transition-all disabled:opacity-70 disabled:bg-slate-50 shadow-sm" 
-                                                                    placeholder="12"
+                                                                    }}
+                                                                    unit="%"
+                                                                    disabled={!isEditingPf}
+                                                                    placeholder="12.00"
+                                                                    allowDecimal
                                                                 />
-                                                                <p className="text-[11px] text-slate-400 mt-1.5 font-medium">PF will be calculated on Basic Salary + Dearness Allowance (DA).</p>
-                                                            </div>
-                                                            
-                                                            <div className="space-y-4 pt-2">
-                                                                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Calculate Employee PF contribution based on: <span className="text-rose-500">*</span></h4>
-                                                                <div className="flex flex-col sm:flex-row gap-6">
-                                                                    <label className="flex items-center gap-3 cursor-pointer group">
-                                                                        <div 
-                                                                            onClick={() => isEditingPf && setPfContributionBasis('actual')}
-                                                                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${pfContributionBasis === 'actual' ? 'border-sky-500 bg-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover:border-sky-400'}`}
-                                                                        >
-                                                                            {pfContributionBasis === 'actual' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                                                        </div>
-                                                                        <span className="text-[11px] font-bold text-slate-600 uppercase tracking-widest">Actual Earnings (All Employees)</span>
-                                                                    </label>
-                                                                    <label className="flex items-center gap-3 cursor-pointer group">
-                                                                        <div 
-                                                                            onClick={() => {
-                                                                                if (isEditingPf) {
-                                                                                    setPfContributionBasis('limit');
-                                                                                    if (pfWageCeiling && empRate) {
-                                                                                        const ceiling = parseFloat(pfWageCeiling) || 0;
-                                                                                        const rate = parseFloat(empRate) || 0;
-                                                                                        setEmpLimit(Math.round((ceiling * rate) / 100).toString());
-                                                                                    }
-                                                                                }
-                                                                            }}
-                                                                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${pfContributionBasis === 'limit' ? 'border-sky-500 bg-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover:border-sky-400'}`}
-                                                                        >
-                                                                            {pfContributionBasis === 'limit' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                                                        </div>
-                                                                        <span className="text-[11px] font-bold text-slate-600 uppercase tracking-widest">Specific Contribution Limit (Employee level)</span>
-                                                                    </label>
-                                                                </div>
- 
-                                                                 {pfContributionBasis === 'limit' && (
-                                                                    <div className="pt-2 animate-in slide-in-from-top-4 duration-300">
-                                                                        <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-2.5">PF Wage Ceiling Limit (₹) <span className="text-rose-500">*</span></label>
-                                                                        <input 
-                                                                            type="text" 
-                                                                            value={pfWageCeiling} 
-                                                                            onChange={e => {
-                                                                                const val = e.target.value.replace(/[^0-9]/g, '');
-                                                                                setPfWageCeiling(val);
-                                                                                if (empRate) {
-                                                                                    const ceiling = parseFloat(val) || 0;
-                                                                                    const rate = parseFloat(empRate) || 0;
-                                                                                    setEmpLimit(Math.round((ceiling * rate) / 100).toString());
-                                                                                }
-                                                                            }} 
-                                                                            disabled={!isEditingPf} 
-                                                                            className="w-full md:w-80 px-5 py-3.5 bg-indigo-50/30 border-none rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70" 
-                                                                            placeholder="15000"
-                                                                        />
-                                                                    </div>
-                                                                 )}
-                                                            </div>
-
-                                                            {pfContributionBasis !== 'actual' && <div className="flex items-center gap-3 flex-wrap pt-2">
-                                                                <span className="text-sm font-bold text-slate-600 flex items-center gap-2">
-                                                                    Employee's PF contribution is capped at <span className="text-rose-500">*</span>
-                                                                    <div className="group/info relative">
-                                                                        <Info size={14} className="text-slate-300 cursor-help" />
-                                                                        <div className="invisible group-hover/info:visible absolute bottom-full left-1/2 -translate-x-1/2 mb-3 w-72 p-4 bg-slate-900 text-white text-[10px] rounded-2xl shadow-2xl z-50 text-center leading-relaxed font-bold border border-slate-800 pointer-events-none">
-                                                                            If no capping set, then actual contribution will be deducted as Employee Contribution. If Zero, then actual deduction will be considered.
-                                                                            <div className="absolute top-full left-1/2 -translate-x-1/2 border-[6px] border-transparent border-t-slate-900"></div>
-                                                                        </div>
-                                                                    </div>
-                                                                </span>
-                                                                <div className="flex items-center bg-slate-100 rounded-xl overflow-hidden border border-slate-200">
-                                                                    <div className="px-3 py-2 bg-slate-200/50 text-[10px] font-black text-slate-500 border-r border-slate-200">INR</div>
-                                                                    <input 
-                                                                        type="text" 
-                                                                        value={empLimit} 
-                                                                        onChange={e => setEmpLimit(e.target.value)} 
-                                                                        disabled={true} 
-                                                                        className="w-24 px-3 py-2 bg-transparent text-sm font-bold text-slate-500 focus:outline-none cursor-not-allowed" 
-                                                                    />
-                                                                </div>
-                                                                <span className="text-sm font-bold text-slate-600">monthly.</span>
-                                                            </div>}
-
-                                                            {/* New PF Admin Fields */}
-                                                            <div className="space-y-6 pt-4">
-                                                                {/* PF Admin Basis */}
-                                                                <div className="space-y-4">
-                                                                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Calculate PF admin charges based on: <span className="text-rose-500">*</span></h4>
-                                                                    <div className="flex flex-wrap gap-6">
-                                                                        {[
-                                                                            { id: 'pf', label: 'PF wages' },
-                                                                            { id: 'pension', label: 'Pension wages' },
-                                                                            { id: 'edli', label: 'EDLI wages' }
-                                                                        ].map(opt => (
-                                                                            <label key={opt.id} className="flex items-center gap-3 cursor-pointer group">
-                                                                                <div 
-                                                                                    onClick={() => {
-                                                                                        if (!isEditingPf) return;
-                                                                                        if (pfAdminBasis !== opt.id) {
-                                                                                            window.alert("⚠ Changing this setting may affect PF compliance. Consult your CA or PF consultant before making changes.");
-                                                                                        }
-                                                                                        setPfAdminBasis(opt.id as any);
-                                                                                    }}
-                                                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${pfAdminBasis === opt.id ? 'border-sky-500 bg-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover:border-sky-400'}`}
-                                                                                >
-                                                                                    {pfAdminBasis === opt.id && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                                                                </div>
-                                                                                <span className="text-[11px] font-bold text-slate-600 uppercase tracking-widest">{opt.label}</span>
-                                                                            </label>
-                                                                        ))}
-                                                                    </div>
-                                                                    <p className="text-[10px] font-bold text-slate-400 italic">PF admin charges are calculated on PF wages as per current EPFO guidelines.</p>
-                                                                </div>
-
-                                                                {/* Admin Contribution Basis */}
-                                                                <div className="space-y-4">
-                                                                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Select the contribution basis for PF admin charges: <span className="text-rose-500">*</span></h4>
-                                                                    <div className="flex flex-wrap gap-6">
-                                                                        {[
-                                                                            { id: 'employee', label: 'Employee’s PF Wages' },
-                                                                            { id: 'employer', label: 'Employer’s PF Wages' },
-                                                                            { id: 'higher', label: 'Higher of the two' }
-                                                                        ].map(opt => (
-                                                                            <label key={opt.id} className="flex items-center gap-3 cursor-pointer group">
-                                                                                <div 
-                                                                                    onClick={() => isEditingPf && setPfAdminContributionBasis(opt.id as any)}
-                                                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${pfAdminContributionBasis === opt.id ? 'border-sky-500 bg-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover:border-sky-400'}`}
-                                                                                >
-                                                                                    {pfAdminContributionBasis === opt.id && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                                                                </div>
-                                                                                <span className="text-[11px] font-bold text-slate-600 uppercase tracking-widest">{opt.label}</span>
-                                                                            </label>
-                                                                        ))}
-                                                                    </div>
-                                                                </div>
-
-                                                                {/* PF Challan Basis */}
-                                                                <div className="space-y-4">
-                                                                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">When generating the PF challan, would you like to include 'Gross Rate' or 'Gross Earnings' in the Gross Wages? <span className="text-rose-500">*</span></h4>
-                                                                    <div className="flex flex-wrap gap-6">
-                                                                        {[
-                                                                            { id: 'rate', label: 'Gross Rate' },
-                                                                            { id: 'earning', label: 'Gross Earning' }
-                                                                        ].map(opt => (
-                                                                            <label key={opt.id} className="flex items-center gap-3 cursor-pointer group">
-                                                                                <div 
-                                                                                    onClick={() => isEditingPf && setPfChallanGrossBasis(opt.id as any)}
-                                                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${pfChallanGrossBasis === opt.id ? 'border-sky-500 bg-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover:border-sky-400'}`}
-                                                                                >
-                                                                                    {pfChallanGrossBasis === opt.id && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                                                                </div>
-                                                                                <span className="text-[11px] font-bold text-slate-600 uppercase tracking-widest">{opt.label}</span>
-                                                                            </label>
-                                                                        ))}
-                                                                    </div>
-                                                                    <p className="text-[10px] font-bold text-slate-400 italic">'Gross Earnings' is the standard for statutory ECR filing.</p>
-                                                                </div>
                                                             </div>
                                                         </div>
                                                     </div>
 
-                                                    {/* Employer Contribution */}
-                                                    <div className="space-y-6">
-                                                        <div className="px-5 py-3 bg-slate-50 border-l-4 border-indigo-500 rounded-r-xl flex items-center justify-between">
-                                                            <div className="flex items-center gap-2.5">
-                                                                <Landmark size={16} className="text-indigo-600" />
-                                                                <span className="text-[10px] font-black text-slate-700 uppercase tracking-[0.2em]">Employer Contribution Settings</span>
-                                                            </div>
-                                                            <div className="h-px flex-1 bg-slate-200 ml-4"></div>
+                                                    {/* Employer Contribution Settings */}
+                                                    <div className="space-y-4 pt-2 border-t border-slate-100">
+                                                        <div className="bg-slate-50 border-l-[3px] border-indigo-600 px-3 py-2 rounded-r">
+                                                            <span className="text-xs font-semibold text-slate-700">Employer Contribution Settings</span>
                                                         </div>
 
-                                                        {userRole !== 'HR_MANAGER' && (
-                                                            <div className="flex justify-between items-center">
-                                                                <div className="flex items-center gap-2">
-                                                                    <h4 className="text-xs font-black text-slate-800 uppercase tracking-widest">
-                                                                        Employer Contribution Rate <span className="text-rose-500">*</span>
-                                                                    </h4>
-                                                                </div>
-                                                                <button onClick={() => setShowSplitupModal(true)} className="text-xs font-black text-sky-600 hover:text-sky-700 transition-colors uppercase tracking-widest">View Splitup</button>
+                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="Employees' Pension Scheme (EPS) (Account 10)"
+                                                                    required
+                                                                    tooltip="Portion of employer contribution allocated to Employees' Pension Scheme (standard 8.33%)."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={emprRate}
+                                                                    onChange={val => {
+                                                                        setEmprRate(val);
+                                                                        if (pfWageCeiling) {
+                                                                            const ceiling = parseFloat(pfWageCeiling) || 0;
+                                                                            const rate = parseFloat(val) || 0;
+                                                                            setEmprLimit(Math.round((ceiling * rate) / 100).toString());
+                                                                        }
+                                                                    }}
+                                                                    unit="%"
+                                                                    disabled={!isEditingPf}
+                                                                    placeholder="8.33"
+                                                                    allowDecimal
+                                                                />
                                                             </div>
-                                                        )}
-                                                        <div className="space-y-4">
-                                                            {userRole === 'HR_MANAGER' ? (
-                                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-4">
-                                                                    {/* Employees' Pension Scheme (EPS) (Account 10) */}
-                                                                    <div>
-                                                                        <div className="flex justify-between items-center mb-2.5">
-                                                                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">
-                                                                                Employees' Pension Scheme (EPS) (Account 10) <span className="text-rose-500">*</span>
-                                                                            </label>
-                                                                        </div>
-                                                                        <div className="relative w-full">
-                                                                            <input 
-                                                                                type="text" 
-                                                                                value={emprRate} 
-                                                                                onChange={e => {
-                                                                                    const val = e.target.value;
-                                                                                    if (/^\d*\.?\d{0,2}$/.test(val)) {
-                                                                                        setEmprRate(val);
-                                                                                        if (emprPfContributionBasis === 'limit' && emprPfWageCeiling) {
-                                                                                            const ceiling = parseFloat(emprPfWageCeiling) || 0;
-                                                                                            const rate = parseFloat(val) || 0;
-                                                                                            setEmprLimit(Math.round((ceiling * rate) / 100).toString());
-                                                                                        }
-                                                                                    }
-                                                                                }} 
-                                                                                disabled={!isEditingPf} 
-                                                                                className="w-full px-5 py-3.5 bg-slate-50 border-none rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-70 transition-all ring-1 ring-slate-100 placeholder:text-slate-300" 
-                                                                                placeholder="8.33"
-                                                                            />
-                                                                            <div className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">%</div>
-                                                                        </div>
-                                                                    </div>
 
-                                                                    {/* Employees' Provident Fund (EPF) (Account 1) */}
-                                                                    <div>
-                                                                        <div className="flex justify-between items-center mb-2.5">
-                                                                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">
-                                                                                Employees' Provident Fund (EPF) (Account 1)
-                                                                            </label>
-                                                                            <div className="h-4"></div>
-                                                                        </div>
-                                                                        <div className="relative w-full">
-                                                                            <input 
-                                                                                type="text" 
-                                                                                value={(() => {
-                                                                                    const emp = parseFloat(empRate) || 0;
-                                                                                    const empr = parseFloat(emprRate) || 0;
-                                                                                    const val = emp - empr;
-                                                                                    return (Math.round(val * 100) / 100).toString();
-                                                                                })()} 
-                                                                                disabled={true} 
-                                                                                className="w-full px-5 py-3.5 bg-slate-100 border-none rounded-lg text-sm font-bold text-slate-500 transition-all cursor-not-allowed" 
-                                                                            />
-                                                                            <div className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">%</div>
-                                                                        </div>
-                                                                    </div>
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="Employees' Provident Fund (EPF) (Account 1)"
+                                                                    tooltip="Balancing employer share: Employee Contribution Rate minus EPS rate."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={(() => {
+                                                                        const emp = parseFloat(empRate) || 0;
+                                                                        const empr = parseFloat(emprRate) || 0;
+                                                                        return Math.max(0, Math.round((emp - empr) * 100) / 100).toFixed(2);
+                                                                    })()}
+                                                                    unit="%"
+                                                                    disabled={true}
+                                                                    readOnlyStyle={true}
+                                                                />
+                                                            </div>
+
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="EDLI Wage Limit"
+                                                                    required
+                                                                    tooltip="Maximum monthly wage ceiling for Employees' Deposit Linked Insurance (EDLI) calculation."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={edliWageLimit}
+                                                                    onChange={val => setEdliWageLimit(val)}
+                                                                    unit="₹"
+                                                                    disabled={!isEditingPf}
+                                                                    placeholder="15000"
+                                                                />
+                                                            </div>
+
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="Pension Wage Limit"
+                                                                    required
+                                                                    tooltip="Statutory Pension Wage Limit is ₹15,000 under standard EPFO mandates."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={pensionWageLimit}
+                                                                    onChange={val => setPensionWageLimit(val)}
+                                                                    unit="₹"
+                                                                    disabled={!isEditingPf}
+                                                                    placeholder="15000"
+                                                                />
+                                                            </div>
+
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="PF Admin Charges (Account 2)"
+                                                                    required
+                                                                    tooltip="EPFO administrative charges percentage (standard 0.50%)."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={pfAdminRate}
+                                                                    onChange={val => setPfAdminRate(val)}
+                                                                    unit="%"
+                                                                    disabled={!isEditingPf}
+                                                                    placeholder="0.50"
+                                                                    allowDecimal
+                                                                />
+                                                            </div>
+
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="Minimum Monthly PF Admin Charges"
+                                                                    required
+                                                                    tooltip="Minimum total monthly PF admin charge payable by establishment."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={minMonthlyPfAdmin}
+                                                                    onChange={val => setMinMonthlyPfAdmin(val)}
+                                                                    unit="₹"
+                                                                    disabled={!isEditingPf}
+                                                                    placeholder="500"
+                                                                />
+                                                            </div>
+
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="EDLI Contribution (Account 21)"
+                                                                    required
+                                                                    tooltip="Employer contribution rate towards EDLI scheme (standard 0.50%)."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={edliRate}
+                                                                    onChange={val => setEdliRate(val)}
+                                                                    unit="%"
+                                                                    disabled={!isEditingPf}
+                                                                    placeholder="0.50"
+                                                                    allowDecimal
+                                                                />
+                                                            </div>
+
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="EDLI Admin Charges (Account 22)"
+                                                                    required
+                                                                    tooltip="EDLI Admin charges are waived under current statutory mandates and normally remain 0."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={edliAdminRate}
+                                                                    onChange={val => setEdliAdminRate(val)}
+                                                                    unit="%"
+                                                                    disabled={!isEditingPf}
+                                                                    placeholder="0.00"
+                                                                    allowDecimal
+                                                                />
+                                                            </div>
+
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="Minimum Monthly EDLI Admin Charges"
+                                                                    required
+                                                                    tooltip="Monthly EDLI Admin charges are waived under current statutory mandates and normally remain 0."
+                                                                />
+                                                                <PfUnitInput
+                                                                    value={minMonthlyEdliAdmin}
+                                                                    onChange={val => setMinMonthlyEdliAdmin(val)}
+                                                                    unit="₹"
+                                                                    disabled={!isEditingPf}
+                                                                    placeholder="0"
+                                                                />
+                                                            </div>
+
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="Select the contribution basis for PF admin charges"
+                                                                    tooltip="Choose which wage base is used when computing PF administrative charges."
+                                                                />
+                                                                <div className="relative">
+                                                                    <select
+                                                                        value={pfAdminContributionBasis}
+                                                                        onChange={e => setPfAdminContributionBasis(e.target.value as any)}
+                                                                        disabled={!isEditingPf}
+                                                                        className="w-full h-10 pl-3 pr-9 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all appearance-none disabled:bg-slate-50/70 disabled:text-slate-600 disabled:cursor-not-allowed cursor-pointer"
+                                                                    >
+                                                                        <option value="employee">Employee&apos;s PF Wages</option>
+                                                                        <option value="employer">Employer&apos;s PF Wages</option>
+                                                                        <option value="higher">Higher of the two</option>
+                                                                    </select>
+                                                                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                                                                 </div>
-                                                            ) : (
-                                                                <div className={`relative w-full md:w-80`}>
-                                                                    <input 
-                                                                        type="text" 
-                                                                        value={emprRate} 
+                                                            </div>
+
+                                                            <div>
+                                                                <PfFieldLabel
+                                                                    label="Calculate PF admin charges based on"
+                                                                    tooltip="PF admin charges are calculated on PF wages as per current EPFO guidelines."
+                                                                />
+                                                                <div className="relative">
+                                                                    <select
+                                                                        value={pfAdminBasis}
                                                                         onChange={e => {
-                                                                            const val = e.target.value.replace(/[^0-9]/g, '');
-                                                                            setEmprRate(val);
-                                                                            if (emprPfContributionBasis === 'limit' && emprPfWageCeiling) {
-                                                                                const ceiling = parseFloat(emprPfWageCeiling) || 0;
-                                                                                const rate = parseFloat(val) || 0;
-                                                                                setEmprLimit(Math.round((ceiling * rate) / 100).toString());
+                                                                            const next = e.target.value as any;
+                                                                            if (pfAdminBasis !== next) {
+                                                                                window.alert("⚠ Changing this setting may affect PF compliance. Consult your CA or PF consultant before making changes.");
                                                                             }
-                                                                        }} 
-                                                                        disabled={!isEditingPf} 
-                                                                        className="w-full px-5 py-3.5 bg-slate-50 border-none rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-70 transition-all ring-1 ring-slate-100 placeholder:text-slate-300" 
-                                                                        placeholder="12"
-                                                                    />
-                                                                    <div className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">%</div>
-                                                                </div>
-                                                            )}
-
-                                                            <div className="space-y-4 pt-2">
-                                                                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Calculate Employer PF contribution based on: <span className="text-rose-500">*</span></h4>
-                                                                <div className="flex flex-col sm:flex-row gap-6">
-                                                                    <label className="flex items-center gap-3 cursor-pointer group">
-                                                                        <div 
-                                                                            onClick={() => isEditingPf && setEmprPfContributionBasis('actual')}
-                                                                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${emprPfContributionBasis === 'actual' ? 'border-sky-500 bg-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover:border-sky-400'}`}
-                                                                        >
-                                                                            {emprPfContributionBasis === 'actual' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                                                        </div>
-                                                                        <span className="text-[11px] font-bold text-slate-600 uppercase tracking-widest">Actual Earnings (All Employees)</span>
-                                                                    </label>
-                                                                    <label className="flex items-center gap-3 cursor-pointer group">
-                                                                        <div 
-                                                                            onClick={() => {
-                                                                                if (isEditingPf) {
-                                                                                    setEmprPfContributionBasis('limit');
-                                                                                    if (emprPfWageCeiling && emprRate) {
-                                                                                        const ceiling = parseFloat(emprPfWageCeiling) || 0;
-                                                                                        const rate = parseFloat(emprRate) || 0;
-                                                                                        setEmprLimit(Math.round((ceiling * rate) / 100).toString());
-                                                                                    }
-                                                                                }
-                                                                            }}
-                                                                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${emprPfContributionBasis === 'limit' ? 'border-sky-500 bg-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover:border-sky-400'}`}
-                                                                        >
-                                                                            {emprPfContributionBasis === 'limit' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                                                        </div>
-                                                                        <span className="text-[11px] font-bold text-slate-600 uppercase tracking-widest">Specific Contribution Limit (Employee level)</span>
-                                                                    </label>
-                                                                </div>
-
-                                                                {emprPfContributionBasis === 'limit' && (
-                                                                    <div className="pt-2 animate-in slide-in-from-top-4 duration-300">
-                                                                        <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-2.5">PF Wage Ceiling Limit (₹) <span className="text-rose-500">*</span></label>
-                                                                        <input 
-                                                                            type="text" 
-                                                                            value={emprPfWageCeiling} 
-                                                                            onChange={e => {
-                                                                                const val = e.target.value.replace(/[^0-9]/g, '');
-                                                                                setEmprPfWageCeiling(val);
-                                                                                if (emprRate) {
-                                                                                    const ceiling = parseFloat(val) || 0;
-                                                                                    const rate = parseFloat(emprRate) || 0;
-                                                                                    setEmprLimit(Math.round((ceiling * rate) / 100).toString());
-                                                                                }
-                                                                            }} 
-                                                                            disabled={!isEditingPf} 
-                                                                            className="w-full md:w-80 px-5 py-3.5 bg-white border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 disabled:bg-slate-50 shadow-sm" 
-                                                                            placeholder="15000"
-                                                                        />
-                                                                    </div>
-                                                                )}
-                                                            </div>
-
-                                                            {emprPfContributionBasis !== 'actual' && <div className="flex items-center gap-3 flex-wrap py-2">
-                                                                <span className="text-sm font-bold text-slate-600">Employer's PF contribution is capped at <span className="text-rose-500">*</span></span>
-                                                                <div className="flex items-center bg-slate-100 rounded-xl overflow-hidden border border-slate-200">
-                                                                    <div className="px-3 py-2 bg-slate-200/50 text-[10px] font-black text-slate-500 border-r border-slate-200">INR</div>
-                                                                    <input
-                                                                        type="text"
-                                                                        value={emprLimit}
-                                                                        onChange={e => setEmprLimit(e.target.value)}
-                                                                        disabled={true}
-                                                                        className="w-24 px-3 py-2 bg-transparent text-sm font-bold text-slate-500 focus:outline-none cursor-not-allowed"
-                                                                    />
-                                                                </div>
-                                                                <span className="text-sm font-bold text-slate-600">monthly.</span>
-                                                            </div>}
-
-                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-2">
-                                                                <div className="space-y-2">
-                                                                    <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-2.5">Pension wage limit <span className="text-rose-500">*</span></label>
-                                                                    <input
-                                                                        type="text"
-                                                                        value={pensionWageLimit}
-                                                                        onChange={e => {
-                                                                            const val = e.target.value.replace(/[^0-9]/g, '');
-                                                                            setPensionWageLimit(val);
+                                                                            setPfAdminBasis(next);
                                                                         }}
                                                                         disabled={!isEditingPf}
-                                                                        className="w-full px-5 py-3.5 bg-white border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 disabled:bg-slate-50 shadow-sm"
-                                                                        placeholder="15000"
-                                                                    />
-                                                                    <p className="text-[11px] text-slate-400 font-bold mt-1.5 block">
-                                                                        Statutory Pension Wage Limit cannot exceed ₹15,000 under current EPFO mandates.
-                                                                    </p>
-                                                                </div>
-
-                                                                <div className="space-y-2">
-                                                                    <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-2.5">EDLI Wage Limit (₹) <span className="text-rose-500">*</span></label>
-                                                                    <div className="flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden px-5 py-3.5 shadow-sm">
-                                                                        <span className="text-slate-400 font-bold text-sm mr-2">₹</span>
-                                                                        <input 
-                                                                            type="text" 
-                                                                            value={edliWageLimit} 
-                                                                            onChange={e => setEdliWageLimit(e.target.value.replace(/[^0-9]/g, ''))} 
-                                                                            disabled={!isEditingPf} 
-                                                                            className="w-full bg-transparent border-none p-0 text-sm font-bold text-slate-800 focus:outline-none disabled:opacity-70 disabled:bg-slate-50" 
-                                                                            placeholder="15000"
-                                                                        />
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-
-                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
-                                                                <div className="space-y-2">
-                                                                    <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-2.5">
-                                                                        {userRole === 'HR_MANAGER' ? 'PF admin charges (%) (Account 2)' : 'PF admin charges (%)'} <span className="text-rose-500">*</span>
-                                                                    </label>
-                                                                    <div className="relative">
-                                                                        <input 
-                                                                            type="text" 
-                                                                            value={pfAdminRate} 
-                                                                            onChange={e => {
-                                                                                const val = e.target.value;
-                                                                                if (/^\d*\.?\d{0,2}$/.test(val)) setPfAdminRate(val);
-                                                                            }} 
-                                                                            disabled={!isEditingPf} 
-                                                                            className="w-full px-5 py-3.5 bg-white border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 disabled:bg-slate-50 shadow-sm" 
-                                                                            placeholder="0.5"
-                                                                        />
-                                                                        <div className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">%</div>
-                                                                    </div>
-                                                                </div>
-
-                                                                <div className="space-y-2">
-                                                                    <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-2.5">Minimum monthly PF admin charges <span className="text-rose-500">*</span></label>
-                                                                    <div className="flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden px-5 py-3.5 shadow-sm">
-                                                                        <span className="text-slate-400 font-bold text-sm mr-2">₹</span>
-                                                                        <input 
-                                                                            type="text" 
-                                                                            value={minMonthlyPfAdmin} 
-                                                                            onChange={e => setMinMonthlyPfAdmin(e.target.value.replace(/[^0-9]/g, ''))} 
-                                                                            disabled={!isEditingPf} 
-                                                                            className="w-full bg-transparent border-none p-0 text-sm font-bold text-slate-800 focus:outline-none disabled:opacity-70 disabled:bg-slate-50" 
-                                                                            placeholder="500"
-                                                                        />
-                                                                    </div>
-                                                                </div>
-
-                                                                <div className="space-y-2">
-                                                                    <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-2.5">
-                                                                        {userRole === 'HR_MANAGER' ? 'EDLI contribution (%) (Account 21)' : 'EDLI contribution (%)'} <span className="text-rose-500">*</span>
-                                                                    </label>
-                                                                    <div className="relative">
-                                                                        <input 
-                                                                            type="text" 
-                                                                            value={edliRate} 
-                                                                            onChange={e => {
-                                                                                const val = e.target.value;
-                                                                                if (/^\d*\.?\d{0,2}$/.test(val)) setEdliRate(val);
-                                                                            }} 
-                                                                            disabled={!isEditingPf} 
-                                                                            className="w-full px-5 py-3.5 bg-white border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 disabled:bg-slate-50 shadow-sm" 
-                                                                            placeholder="0.5"
-                                                                        />
-                                                                        <div className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">%</div>
-                                                                    </div>
-                                                                </div>
-
-                                                                <div className="space-y-2">
-                                                                    <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-2.5">
-                                                                        {userRole === 'HR_MANAGER' ? 'EDLI admin charges (%) (Account 22)' : 'EDLI admin charges (%)'} <span className="text-rose-500">*</span>
-                                                                    </label>
-                                                                    <div className="relative">
-                                                                        <input 
-                                                                            type="text" 
-                                                                            value={edliAdminRate} 
-                                                                            onChange={e => {
-                                                                                const val = e.target.value;
-                                                                                if (/^\d*\.?\d{0,2}$/.test(val)) setEdliAdminRate(val);
-                                                                            }} 
-                                                                            disabled={!isEditingPf} 
-                                                                            className="w-full px-5 py-3.5 bg-white border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 disabled:bg-slate-50 shadow-sm" 
-                                                                            placeholder="0"
-                                                                        />
-                                                                        <div className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">%</div>
-                                                                    </div>
-                                                                    <p className="text-[11px] text-slate-400 font-bold mt-1.5 block">
-                                                                        EDLI Admin charges are waived under current statutory mandates and must remain 0.
-                                                                    </p>
-                                                                </div>
-
-                                                                <div className="space-y-2">
-                                                                    <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-2.5">Minimum monthly EDLI admin charges <span className="text-rose-500">*</span></label>
-                                                                    <div className="flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden px-5 py-3.5 shadow-sm">
-                                                                        <span className="text-slate-400 font-bold text-sm mr-2">₹</span>
-                                                                        <input 
-                                                                            type="text" 
-                                                                            value={minMonthlyEdliAdmin} 
-                                                                            onChange={e => setMinMonthlyEdliAdmin(e.target.value.replace(/[^0-9]/g, ''))} 
-                                                                            disabled={!isEditingPf} 
-                                                                            className="w-full bg-transparent border-none p-0 text-sm font-bold text-slate-800 focus:outline-none disabled:opacity-70 disabled:bg-slate-50" 
-                                                                            placeholder="0"
-                                                                        />
-                                                                    </div>
-                                                                    <p className="text-[11px] text-slate-400 font-bold mt-1.5 block">
-                                                                        Monthly EDLI Admin charges are waived under current statutory mandates and must remain 0.
-                                                                    </p>
+                                                                        className="w-full h-10 pl-3 pr-9 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all appearance-none disabled:bg-slate-50/70 disabled:text-slate-600 disabled:cursor-not-allowed cursor-pointer"
+                                                                    >
+                                                                        <option value="pf">PF Wages</option>
+                                                                        <option value="pension">Pension Wages</option>
+                                                                        <option value="edli">EDLI Wages</option>
+                                                                    </select>
+                                                                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                                                                 </div>
                                                             </div>
                                                         </div>
 
+                                                        <div className="pt-2">
+                                                            <PfFieldLabel
+                                                                label="When generating the PF challan, what would you like to include in the Gross Wages?"
+                                                                tooltip="'Gross Earnings' is the standard for statutory ECR filing."
+                                                            />
+                                                            <div className="space-y-2 pt-1">
+                                                                <PfRadioOption
+                                                                    checked={pfChallanGrossBasis === 'rate'}
+                                                                    onSelect={() => setPfChallanGrossBasis('rate')}
+                                                                    disabled={!isEditingPf}
+                                                                    label="Gross Rate"
+                                                                />
+                                                                <PfRadioOption
+                                                                    checked={pfChallanGrossBasis === 'earning'}
+                                                                    onSelect={() => setPfChallanGrossBasis('earning')}
+                                                                    disabled={!isEditingPf}
+                                                                    label="Gross Earning"
+                                                                />
+                                                            </div>
+                                                        </div>
                                                     </div>
 
-                                                    {/* Additional Configurations */}
-                                                    <div className="space-y-6 pt-4">
-                                                        <label className="flex items-start gap-4 cursor-pointer group/item">
-                                                            <div 
-                                                                onClick={() => {
-                                                                    if (isEditingPf) {
-                                                                        const nextVal = !includeEmprContri;
-                                                                        setIncludeEmprContri(nextVal);
-                                                                        setIncludeEdliCtc(nextVal);
-                                                                        setIncludeEdliAdminCtc(nextVal);
-                                                                        setIncludePfAdminChargesInCtc(nextVal);
-                                                                    }
-                                                                }} 
-                                                                className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${includeEmprContri ? 'bg-sky-500 border-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover/item:border-sky-400'}`}
-                                                            >
-                                                                {includeEmprContri && <Check size={14} strokeWidth={4} />}
-                                                            </div>
-                                                            <div className="space-y-1">
-                                                                <span className="text-[13px] font-black text-slate-800 uppercase tracking-tight">Include employer's contribution (PF, EDLI, Admin charges) in employee's CTC</span>
-                                                            </div>
-                                                        </label>
-
-                                                        <label className="flex items-start gap-4 cursor-pointer group/item pt-2">
-                                                            <div 
-                                                                onClick={() => isEditingPf && setIncludeEmprContriInPayslip(!includeEmprContriInPayslip)} 
-                                                                className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${includeEmprContriInPayslip ? 'bg-sky-500 border-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover/item:border-sky-400'}`}
-                                                            >
-                                                                {includeEmprContriInPayslip && <Check size={14} strokeWidth={4} />}
-                                                            </div>
-                                                            <span className="text-[13px] font-black text-slate-800 uppercase tracking-tight">Include employer's PF contribution in payslip</span>
-                                                        </label>
-
-                                                        <label className="flex items-start gap-4 cursor-pointer group/item pt-2">
-                                                            <div 
-                                                                onClick={() => isEditingPf && setIncludeEdliAdminPayslip(!includeEdliAdminPayslip)} 
-                                                                className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${includeEdliAdminPayslip ? 'bg-sky-500 border-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover/item:border-sky-400'}`}
-                                                            >
-                                                                {includeEdliAdminPayslip && <Check size={14} strokeWidth={4} />}
-                                                            </div>
-                                                            <span className="text-[13px] font-black text-slate-800 uppercase tracking-tight">Include EDLI Admin charges in payslip</span>
-                                                        </label>
-
-                                                        <label className="flex items-start gap-4 cursor-pointer group/item pt-2">
-                                                            <div 
-                                                                onClick={() => isEditingPf && setIncludePfAdminChargesInPayslip(!includePfAdminChargesInPayslip)} 
-                                                                className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${includePfAdminChargesInPayslip ? 'bg-sky-500 border-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover/item:border-sky-400'}`}
-                                                            >
-                                                                {includePfAdminChargesInPayslip && <Check size={14} strokeWidth={4} />}
-                                                            </div>
-                                                            <span className="text-[13px] font-black text-slate-800 uppercase tracking-tight">Include PF Admin charges in payslip</span>
-                                                        </label>
-
-                                                        <label className="flex items-start gap-4 cursor-pointer group/item pt-2">
-                                                            <div onClick={() => isEditingPf && setOverrideRate(!overrideRate)} className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${overrideRate ? 'bg-sky-500 border-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover/item:border-sky-400'}`}>
-                                                                {overrideRate && <Check size={14} strokeWidth={4} />}
-                                                            </div>
-                                                            <span className="text-[13px] font-black text-slate-800 uppercase tracking-tight">Override PF contribution rate at employee level</span>
-                                                        </label>
-
-                                                        <label className="flex items-start gap-4 cursor-pointer group/item pt-2">
-                                                            <div onClick={() => isEditingPf && setIncludeNoPfInChallan(!includeNoPfInChallan)} className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${includeNoPfInChallan ? 'bg-sky-500 border-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover/item:border-sky-400'}`}>
-                                                                {includeNoPfInChallan && <Check size={14} strokeWidth={4} />}
-                                                            </div>
-                                                            <span className="text-[13px] font-black text-slate-800 uppercase tracking-tight">Include employees with no PF contribution in challan</span>
-                                                        </label>
-
-                                                        <div className="space-y-4 pt-2">
-                                                            <label className="flex items-start gap-4 cursor-pointer group/item">
-                                                                <div onClick={() => isEditingPf && setIsVpfApplicable(!isVpfApplicable)} className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${isVpfApplicable ? 'bg-sky-500 border-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover/item:border-sky-400'}`}>
-                                                                    {isVpfApplicable && <Check size={14} strokeWidth={4} />}
-                                                                </div>
-                                                                <span className="text-[13px] font-black text-slate-800 uppercase tracking-tight">Is Voluntary Provident Fund (VPF) applicable?</span>
-                                                            </label>
-
-                                                            {false && isVpfApplicable && (
-                                                                <div className="ml-10 space-y-4 pt-2 animate-in slide-in-from-left-4 duration-300">
-                                                                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Calculate VPF on:</h4>
-                                                                    <div className="flex flex-col sm:flex-row gap-6">
-                                                                        <label className="flex items-center gap-3 cursor-pointer group">
-                                                                            <div onClick={() => isEditingPf && setVpfCalculationBasis('gross')} className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${vpfCalculationBasis === 'gross' ? 'border-sky-500 bg-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover:border-sky-400'}`}>
-                                                                                {vpfCalculationBasis === 'gross' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                                                            </div>
-                                                                            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-widest">PF Gross earnings</span>
-                                                                        </label>
-                                                                        <label className="flex items-center gap-3 cursor-pointer group">
-                                                                            <div onClick={() => isEditingPf && setVpfCalculationBasis('basic')} className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${vpfCalculationBasis === 'basic' ? 'border-sky-500 bg-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover:border-sky-400'}`}>
-                                                                                {vpfCalculationBasis === 'basic' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                                                            </div>
-                                                                            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-widest">PF earnings</span>
-                                                                        </label>
-                                                                    </div>
-                                                                </div>
-                                                            )}
+                                                    {/* CTC & Payslip Inclusion */}
+                                                    <div className="space-y-3 pt-2 border-t border-slate-100">
+                                                        <h4 className="text-xs font-semibold text-slate-700 pb-2 border-b border-slate-100">CTC &amp; Payslip Inclusion</h4>
+                                                        <div className="space-y-2.5 pt-1">
+                                                            <PfCheckboxOption
+                                                                checked={includeEmprContri}
+                                                                onToggle={() => setIncludeEmprContri(!includeEmprContri)}
+                                                                disabled={!isEditingPf}
+                                                                label="Include employer's contribution in employee's CTC"
+                                                            />
+                                                            <PfCheckboxOption
+                                                                checked={includePfAdminChargesInCtc}
+                                                                onToggle={() => {
+                                                                    const nextVal = !includePfAdminChargesInCtc;
+                                                                    setIncludePfAdminChargesInCtc(nextVal);
+                                                                    setIncludeEdliCtc(nextVal);
+                                                                    setIncludeEdliAdminCtc(nextVal);
+                                                                }}
+                                                                disabled={!isEditingPf}
+                                                                label="Include PF & Admin charges in employee's CTC"
+                                                            />
+                                                            <PfCheckboxOption
+                                                                checked={includeEmprContriInPayslip}
+                                                                onToggle={() => setIncludeEmprContriInPayslip(!includeEmprContriInPayslip)}
+                                                                disabled={!isEditingPf}
+                                                                label="Include employer's contribution in payslip"
+                                                            />
+                                                            <PfCheckboxOption
+                                                                checked={includeEdliPayslip}
+                                                                onToggle={() => setIncludeEdliPayslip(!includeEdliPayslip)}
+                                                                disabled={!isEditingPf}
+                                                                label="Include employer's EDLI contribution in payslip"
+                                                            />
+                                                            <PfCheckboxOption
+                                                                checked={includeEdliAdminPayslip}
+                                                                onToggle={() => setIncludeEdliAdminPayslip(!includeEdliAdminPayslip)}
+                                                                disabled={!isEditingPf}
+                                                                label="Include EDLI Admin charges in payslip"
+                                                            />
+                                                            <PfCheckboxOption
+                                                                checked={includePfAdminChargesInPayslip}
+                                                                onToggle={() => setIncludePfAdminChargesInPayslip(!includePfAdminChargesInPayslip)}
+                                                                disabled={!isEditingPf}
+                                                                label="Include PF Admin charges in payslip"
+                                                            />
                                                         </div>
+                                                    </div>
 
-                                                        <div className="space-y-4 pt-2">
-                                                            <label className="flex items-start gap-4 cursor-pointer group/item">
-                                                                <div onClick={() => isEditingPf && setConsiderPfPerquisite(!considerPfPerquisite)} className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${considerPfPerquisite ? 'bg-sky-500 border-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover/item:border-sky-400'}`}>
-                                                                    {considerPfPerquisite && <Check size={14} strokeWidth={4} />}
-                                                                </div>
-                                                                <span className="text-[13px] font-black text-slate-800 uppercase tracking-tight">Consider PF Perquisite?</span>
-                                                            </label>
+                                                    {/* Additional Settings */}
+                                                    <div className="space-y-3 pt-2 border-t border-slate-100">
+                                                        <h4 className="text-xs font-semibold text-slate-700 pb-2 border-b border-slate-100">Additional Settings</h4>
+                                                        <div className="space-y-2.5 pt-1">
+                                                            <PfCheckboxOption
+                                                                checked={includeNoPfInChallan}
+                                                                onToggle={() => setIncludeNoPfInChallan(!includeNoPfInChallan)}
+                                                                disabled={!isEditingPf}
+                                                                label="Include employees with no PF contribution in challan"
+                                                            />
+                                                            <PfCheckboxOption
+                                                                checked={isVpfApplicable}
+                                                                onToggle={() => setIsVpfApplicable(!isVpfApplicable)}
+                                                                disabled={!isEditingPf}
+                                                                label="Is Voluntary Provident Fund (VPF) applicable?"
+                                                                tooltip="Allow employees to contribute voluntarily above the statutory PF rate."
+                                                            />
+                                                            <PfCheckboxOption
+                                                                checked={considerPfPerquisite}
+                                                                onToggle={() => setConsiderPfPerquisite(!considerPfPerquisite)}
+                                                                disabled={!isEditingPf}
+                                                                label="Consider PF Perquisite?"
+                                                                tooltip="Compute taxable perquisite when employer PF/VPF contributions exceed statutory limits."
+                                                            />
 
                                                             {considerPfPerquisite && (
-                                                                <div className="ml-10 grid grid-cols-1 md:grid-cols-2 gap-8 pt-2 animate-in slide-in-from-left-4 duration-300">
-                                                                    <div className="space-y-2">
-                                                                        <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-2.5">PF Perquisite Rate (%) <span className="text-rose-500">*</span></label>
-                                                                        <div className="relative">
-                                                                            <input 
-                                                                                type="text" 
-                                                                                value={pfPerquisiteRate} 
-                                                                                onChange={e => {
-                                                                                    const val = e.target.value;
-                                                                                    if (/^\d*\.?\d{0,2}$/.test(val)) setPfPerquisiteRate(val);
-                                                                                }} 
-                                                                                disabled={!isEditingPf} 
-                                                                                className="w-full px-5 py-3.5 bg-white border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 disabled:bg-slate-50 shadow-sm" 
-                                                                                placeholder="8.25"
-                                                                            />
-                                                                            <div className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">%</div>
-                                                                        </div>
+                                                                <div className="pl-6 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 pt-2 animate-in slide-in-from-top-2 duration-200">
+                                                                    <div>
+                                                                        <PfFieldLabel label="PF Perquisite Rate (%)" required />
+                                                                        <PfUnitInput
+                                                                            value={pfPerquisiteRate}
+                                                                            onChange={val => setPfPerquisiteRate(val)}
+                                                                            unit="%"
+                                                                            disabled={!isEditingPf}
+                                                                            placeholder="8.25"
+                                                                            allowDecimal
+                                                                        />
                                                                     </div>
-
-                                                                    <div className="space-y-2">
-                                                                        <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-2.5">PF Perquisite exemption limit (₹) <span className="text-rose-500">*</span></label>
-                                                                        <div className="flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden px-5 py-3.5 shadow-sm">
-                                                                            <span className="text-slate-400 font-bold text-sm mr-2">₹</span>
-                                                                            <input 
-                                                                                type="text" 
-                                                                                value={pfPerquisiteLimit} 
-                                                                                onChange={e => setPfPerquisiteLimit(e.target.value.replace(/[^0-9]/g, ''))} 
-                                                                                disabled={!isEditingPf} 
-                                                                                className="w-full bg-transparent border-none p-0 text-sm font-bold text-slate-800 focus:outline-none disabled:opacity-70 disabled:bg-slate-50" 
-                                                                                placeholder="250000"
-                                                                            />
-                                                                        </div>
+                                                                    <div>
+                                                                        <PfFieldLabel label="PF Perquisite Exemption Limit" required />
+                                                                        <PfUnitInput
+                                                                            value={pfPerquisiteLimit}
+                                                                            onChange={val => setPfPerquisiteLimit(val)}
+                                                                            unit="₹"
+                                                                            disabled={!isEditingPf}
+                                                                            placeholder="250000"
+                                                                        />
                                                                     </div>
                                                                 </div>
                                                             )}
                                                         </div>
                                                     </div>
-
-                                                    {/* LOP Configuration Section */}
-                                                    {false && (
-                                                        <div className="pt-10 border-t border-slate-300 space-y-6">
-                                                            <div className="flex items-center gap-2.5 text-slate-800 font-black text-[10px] uppercase tracking-[0.2em]">
-                                                                <AlertCircle size={16} className="text-sky-600" />
-                                                                PF Configuration when LOP Applied
-                                                            </div>
-
-                                                            <div className="space-y-6">
-                                                                <label className="flex items-start gap-4 cursor-pointer group/item">
-                                                                    <div onClick={() => isEditingPf && setProrateRestricted(!prorateRestricted)} className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${prorateRestricted ? 'bg-sky-500 border-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover/item:border-sky-400'}`}>
-                                                                        {prorateRestricted && <Check size={14} strokeWidth={4} />}
-                                                                    </div>
-                                                                    <div className="space-y-1">
-                                                                        <div className="flex items-center gap-2">
-                                                                            <span className="text-[13px] font-black text-slate-800 uppercase tracking-tight">Pro-rate Restricted PF Wage</span>
-                                                                            <div className="group/tip relative">
-                                                                                <Info size={14} className="text-slate-300 cursor-help" />
-                                                                                <div className="invisible group-hover/tip:visible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-72 p-4 bg-slate-900 text-white text-[10px] rounded-2xl shadow-xl z-50 text-center font-bold">
-                                                                                    PF contribution will be pro-rated based on the number of days worked by the employee.
-                                                                                    <div className="absolute top-full left-1/2 -translate-x-1/2 border-[6px] border-transparent border-t-slate-900"></div>
-                                                                                </div>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-                                                                </label>
-
-                                                                <label className="flex items-start gap-4 cursor-pointer group/item">
-                                                                    <div onClick={() => isEditingPf && setConsiderComponents(!considerComponents)} className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${considerComponents ? 'bg-sky-500 border-sky-500 text-white shadow-lg shadow-sky-100' : 'border-slate-300 bg-white group-hover/item:border-sky-400'}`}>
-                                                                        {considerComponents && <Check size={14} strokeWidth={4} />}
-                                                                    </div>
-                                                                        <div className="flex items-center gap-2">
-                                                                            <span className="text-[13px] font-black text-slate-800 uppercase tracking-tight block">Consider all applicable salary components if PF wage is less than ₹15,000 after Loss of Pay</span>
-                                                                            <div className="group/tip relative">
-                                                                                <Info size={14} className="text-slate-300 cursor-help" />
-                                                                                <div className="invisible group-hover/tip:visible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-72 p-4 bg-slate-900 text-white text-[10px] rounded-2xl shadow-xl z-50 text-center font-bold">
-                                                                                    PF wage will be computed using the salary earned in that month rather than the structure amount.
-                                                                                    <div className="absolute top-full left-1/2 -translate-x-1/2 border-[6px] border-transparent border-t-slate-900"></div>
-                                                                                </div>
-                                                                            </div>
-                                                                        </div>
-                                                                </label>
-                                                            </div>
-                                                        </div>
-                                                    )}
                                                 </div>
-                                            </div>
 
-                                            {/* Right Column: Sample Calculation */}
-                                            <div className="xl:col-span-4 space-y-6">
-                                                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden sticky top-32">
-                                                    <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex items-center gap-3">
-                                                        <Calculator className="text-sky-600" size={18} />
-                                                        <h3 className="text-xs font-bold text-slate-800 uppercase tracking-widest">Sample EPF Calculation</h3>
-                                                    </div>
-                                                    
-                                                    <div className="p-6 space-y-6">
-                                                        <div className="flex justify-between items-center">
-                                                            <span className="text-xs font-bold text-slate-500">Employee Share ({sampleEmployeeSharePct}%)</span>
-                                                            <span className="text-sm font-black text-slate-800">₹ {sampleEmployeeShareAmount.toLocaleString('en-IN')}</span>
+                                                {/* Right Column: Sample EPF Calculation */}
+                                                <div className="xl:col-span-4">
+                                                    <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-5 sticky top-6">
+                                                        <h4 className="text-xs font-semibold text-slate-800 pb-3 border-b border-slate-100">Sample EPF Calculation</h4>
+
+                                                        <div className="py-3.5 border-b border-slate-100 flex justify-between items-center">
+                                                            <span className="text-xs font-medium text-slate-700">Employee Share ({sampleEmployeeSharePct}%)</span>
+                                                            <span className="text-xs font-semibold text-slate-800 tabular-nums">₹ {sampleEmployeeShareAmount.toLocaleString('en-IN')}</span>
                                                         </div>
-                                                        <div className="h-px bg-amber-200/30 w-full" />
-                                                        <div className="space-y-3">
+
+                                                        <div className="py-3.5 space-y-2.5 border-b border-slate-100">
                                                             <div className="flex justify-between items-center">
-                                                                <span className="text-xs font-bold text-slate-500">EPS Share ({sampleEpsRate}%)</span>
-                                                                <span className="text-sm font-black text-slate-800">₹ {sampleEpsShareAmount.toLocaleString('en-IN')}</span>
+                                                                <span className="text-xs font-medium text-slate-700">EPS Share ({sampleEpsRate}%)</span>
+                                                                <span className="text-xs font-semibold text-slate-800 tabular-nums">₹ {sampleEpsShareAmount.toLocaleString('en-IN')}</span>
                                                             </div>
                                                             <div className="flex justify-between items-center">
-                                                                <span className="text-xs font-bold text-slate-500">EPF Share ({sampleEpfRatePct.toFixed(2).replace(/\.00$/, '')}%)</span>
-                                                                <span className="text-sm font-black text-slate-800">₹ {sampleEpfShareAmount.toLocaleString('en-IN')}</span>
+                                                                <span className="text-xs font-medium text-slate-700">EPF Share ({sampleEpfRatePct.toFixed(2).replace(/\.00$/, '')}%)</span>
+                                                                <span className="text-xs font-semibold text-slate-800 tabular-nums">₹ {sampleEpfShareAmount.toLocaleString('en-IN')}</span>
                                                             </div>
-                                                            {includeEdliCtc && (
-                                                                <div className="flex justify-between items-center text-[10px] text-indigo-500 font-bold">
-                                                                    <span>EDLI ({sampleEdliRateVal.toFixed(2)}%)</span>
-                                                                    <span>₹ {sampleEdliAmount.toLocaleString('en-IN')}</span>
+                                                            {showEdliAndAdminInSample && (
+                                                                <div className="flex justify-between items-center text-indigo-600">
+                                                                    <span className="text-xs font-medium">EDLI ({sampleEdliRateVal}%)</span>
+                                                                    <span className="text-xs font-semibold tabular-nums">₹ {sampleEdliAmount.toLocaleString('en-IN')}</span>
                                                                 </div>
                                                             )}
                                                             {includePfAdminChargesInCtc && (
-                                                                <div className="flex justify-between items-center text-[10px] text-indigo-500 font-bold">
-                                                                    <span>Admin Charges ({parseFloat(pfAdminRate) || 0.5}%)</span>
-                                                                    <span>₹ {sampleAdminChargesAmount.toLocaleString('en-IN')}</span>
+                                                                <div className="flex justify-between items-center text-indigo-600">
+                                                                    <span className="text-xs font-medium">PF Admin Charges ({parseFloat(pfAdminRate) || 0.5}%)</span>
+                                                                    <span className="text-xs font-semibold tabular-nums">₹ {sampleAdminChargesAmount.toLocaleString('en-IN')}</span>
                                                                 </div>
                                                             )}
                                                         </div>
-                                                        <div className="pt-4 border-t-2 border-dashed border-slate-100 flex justify-between items-end">
-                                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none">Total Remittance</span>
-                                                            <span className="text-2xl font-black text-sky-600 tracking-tighter leading-none">₹ {sampleTotalRemittance.toLocaleString('en-IN')}</span>
+
+                                                        <div className="pt-3.5 flex justify-between items-center">
+                                                            <span className="text-xs font-medium text-slate-600">Total Remittance</span>
+                                                            <span className="text-sm font-semibold text-indigo-600 tabular-nums">₹ {sampleTotalRemittance.toLocaleString('en-IN')}</span>
                                                         </div>
-                                                    </div>
-                                                    <div className="p-4 bg-slate-50 border-t border-slate-100">
-                                                        <button 
-                                                            onClick={() => {
-                                                                setInitialBelowLimitComponents([...belowLimitComponents]);
-                                                                setShowBelowLimitModal(true);
-                                                            }} 
-                                                            className="w-full py-2 bg-white border border-slate-200 text-slate-600 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-slate-50 transition-all flex items-center justify-center gap-2 shadow-sm"
-                                                        >
-                                                            <Calculator size={14} /> View wages below limit
-                                                        </button>
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
                                     )}
                                 </div>
-                            </div>
+                            )}
                         </div>
+                    </div>
+
 
                         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 delay-150">
                             {/* TDS Section */}

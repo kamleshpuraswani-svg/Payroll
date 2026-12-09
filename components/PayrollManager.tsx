@@ -1377,7 +1377,7 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
                             </button>
                             <button
                                 onClick={() => setShowForm16Modal(true)}
-                                className="px-4 py-2 bg-[#444CE7] hover:bg-[#444CE7] text-white rounded-lg text-sm font-bold shadow-sm flex items-center gap-2 cursor-pointer"
+                                className="hidden px-4 py-2 bg-[#444CE7] hover:bg-[#444CE7] text-white rounded-lg text-sm font-bold shadow-sm flex items-center gap-2 cursor-pointer"
                             >
                                 <FileText size={16} /> Distribute Form 16
                             </button>
