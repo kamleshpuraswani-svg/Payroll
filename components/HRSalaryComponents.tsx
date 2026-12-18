@@ -24,7 +24,10 @@ import {
     Clock,
     ArrowLeft,
     Filter,
-    Upload
+    Upload,
+    Settings,
+    GripVertical,
+    Save
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
@@ -239,6 +242,166 @@ const INITIAL_DATA: SalaryComponent[] = [
         lastModified: 'By Kamlesh P.\nAt 6:38 PM, Nov 17, 2025',
         created: 'By Kamlesh P.\nAt 5:38 PM, Nov 17, 2025'
     },
+    {
+        id: '17',
+        name: 'Dearness Allowance',
+        type: 'Fixed Pay',
+        calculation: '15% of Basic',
+        taxable: 'Fully Taxable',
+        status: true,
+        category: 'Earnings',
+        amountOrPercent: '15',
+        calcMethod: 'Percentage',
+        payslipName: 'DA',
+        considerEPF: true,
+        considerESI: true,
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 12, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 12, 2025'
+    },
+    {
+        id: '18',
+        name: 'Leave Travel Allowance',
+        type: 'Fixed Pay',
+        calculation: 'Flat ₹ 20,000 / year',
+        taxable: 'Partially Exempt',
+        status: true,
+        category: 'Earnings',
+        amountOrPercent: '20000',
+        calcMethod: 'Flat',
+        payslipName: 'LTA',
+        considerEPF: false,
+        considerESI: true,
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 12, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 12, 2025'
+    },
+    {
+        id: '19',
+        name: 'Performance Bonus',
+        type: 'Variable Pay',
+        calculation: 'As per performance rating',
+        taxable: 'Fully Taxable',
+        status: true,
+        category: 'Earnings',
+        amountOrPercent: '0',
+        calcMethod: 'Flat',
+        payslipName: 'Perf Bonus',
+        considerEPF: true,
+        considerESI: true,
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 12, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 12, 2025'
+    },
+    {
+        id: '20',
+        name: 'Overtime Allowance',
+        type: 'Variable Pay',
+        calculation: 'As per OT hours',
+        taxable: 'Fully Taxable',
+        status: true,
+        category: 'Earnings',
+        amountOrPercent: '0',
+        calcMethod: 'Flat',
+        payslipName: 'OT Allow',
+        considerEPF: true,
+        considerESI: true,
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 12, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 12, 2025'
+    },
+    {
+        id: '21',
+        name: 'Night Shift Allowance',
+        type: 'Fixed Pay',
+        calculation: 'Flat ₹ 500 / shift',
+        taxable: 'Fully Taxable',
+        status: true,
+        category: 'Earnings',
+        amountOrPercent: '500',
+        calcMethod: 'Flat',
+        payslipName: 'Night Shift',
+        considerEPF: false,
+        considerESI: true,
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 12, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 12, 2025'
+    },
+    {
+        id: '22',
+        name: 'Children Education Allowance',
+        type: 'Fixed Pay',
+        calculation: '₹ 100 / month per child',
+        taxable: 'Partially Exempt',
+        status: true,
+        category: 'Earnings',
+        amountOrPercent: '100',
+        calcMethod: 'Flat',
+        payslipName: 'CEA',
+        considerEPF: false,
+        considerESI: true,
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 12, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 12, 2025'
+    },
+    {
+        id: '23',
+        name: 'Hostel Allowance',
+        type: 'Fixed Pay',
+        calculation: '₹ 300 / month per child',
+        taxable: 'Partially Exempt',
+        status: true,
+        category: 'Earnings',
+        amountOrPercent: '300',
+        calcMethod: 'Flat',
+        payslipName: 'Hostel',
+        considerEPF: false,
+        considerESI: true,
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 12, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 12, 2025'
+    },
+    {
+        id: '24',
+        name: 'Telephone Allowance',
+        type: 'Fixed Pay',
+        calculation: 'Flat ₹ 500 / month',
+        taxable: 'Partially Exempt',
+        status: true,
+        category: 'Earnings',
+        amountOrPercent: '500',
+        calcMethod: 'Flat',
+        payslipName: 'Telephone',
+        considerEPF: false,
+        considerESI: true,
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 12, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 12, 2025'
+    },
+    {
+        id: '25',
+        name: 'Internet Allowance',
+        type: 'Fixed Pay',
+        calculation: 'Flat ₹ 1,000 / month',
+        taxable: 'Partially Exempt',
+        status: true,
+        category: 'Earnings',
+        amountOrPercent: '1000',
+        calcMethod: 'Flat',
+        payslipName: 'Internet',
+        considerEPF: false,
+        considerESI: true,
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 12, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 12, 2025'
+    },
+    {
+        id: '26',
+        name: 'Uniform Allowance',
+        type: 'Fixed Pay',
+        calculation: 'Flat ₹ 2,000 / year',
+        taxable: 'Partially Exempt',
+        status: true,
+        category: 'Earnings',
+        amountOrPercent: '2000',
+        calcMethod: 'Flat',
+        payslipName: 'Uniform',
+        considerEPF: false,
+        considerESI: true,
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 12, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 12, 2025'
+    },
 
     // Deductions
     {
@@ -297,10 +460,154 @@ const INITIAL_DATA: SalaryComponent[] = [
         lastModified: 'By Admin\nAt 10:00 AM, Nov 15, 2025',
         created: 'By Admin\nAt 09:00 AM, Nov 15, 2025'
     },
+    {
+        id: '27',
+        name: 'Provident Fund (Employer)',
+        type: 'Fixed Deduction',
+        calculation: '12% of Basic',
+        taxable: 'Tax Deductible Sec 80C',
+        status: true,
+        category: 'Deductions',
+        amountOrPercent: '12',
+        calcMethod: 'Percentage',
+        payslipName: 'EPF Employer',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 15, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 15, 2025'
+    },
+    {
+        id: '28',
+        name: 'Employee State Insurance (Employer)',
+        type: 'Statutory Deduction',
+        calculation: '3.25% of Gross Pay',
+        taxable: 'Tax Exempt',
+        status: true,
+        category: 'Deductions',
+        amountOrPercent: '3.25',
+        calcMethod: 'Percentage',
+        payslipName: 'ESI Employer',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 15, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 15, 2025'
+    },
+    {
+        id: '29',
+        name: 'Labour Welfare Fund',
+        type: 'Statutory Deduction',
+        calculation: 'State Slabs',
+        taxable: 'Tax Exempt',
+        status: true,
+        category: 'Deductions',
+        amountOrPercent: '12',
+        calcMethod: 'Flat',
+        payslipName: 'LWF',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 15, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 15, 2025'
+    },
+    {
+        id: '30',
+        name: 'Gratuity',
+        type: 'Fixed Deduction',
+        calculation: '4.81% of Basic',
+        taxable: 'Tax Exempt',
+        status: true,
+        category: 'Deductions',
+        amountOrPercent: '4.81',
+        calcMethod: 'Percentage',
+        payslipName: 'Gratuity',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 15, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 15, 2025'
+    },
+    {
+        id: '31',
+        name: 'NPS (Employee)',
+        type: 'Fixed Deduction',
+        calculation: '10% of Basic',
+        taxable: 'Tax Deductible Sec 80CCD',
+        status: true,
+        category: 'Deductions',
+        amountOrPercent: '10',
+        calcMethod: 'Percentage',
+        payslipName: 'NPS',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 15, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 15, 2025'
+    },
+    {
+        id: '32',
+        name: 'Health Insurance Premium',
+        type: 'Fixed Deduction',
+        calculation: 'As per policy',
+        taxable: 'Tax Deductible Sec 80D',
+        status: true,
+        category: 'Deductions',
+        amountOrPercent: '0',
+        calcMethod: 'Flat',
+        payslipName: 'Health Ins',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 15, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 15, 2025'
+    },
+    {
+        id: '33',
+        name: 'Loan Recovery',
+        type: 'Variable Deduction',
+        calculation: 'As per loan schedule',
+        taxable: 'Tax Exempt',
+        status: true,
+        category: 'Deductions',
+        amountOrPercent: '0',
+        calcMethod: 'Flat',
+        payslipName: 'Loan Recov',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 15, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 15, 2025'
+    },
+    {
+        id: '34',
+        name: 'Advance Recovery',
+        type: 'Variable Deduction',
+        calculation: 'As per advance schedule',
+        taxable: 'Tax Exempt',
+        status: true,
+        category: 'Deductions',
+        amountOrPercent: '0',
+        calcMethod: 'Flat',
+        payslipName: 'Adv Recov',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 15, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 15, 2025'
+    },
+    {
+        id: '35',
+        name: 'Uniform Allowance Recovery',
+        type: 'Fixed Deduction',
+        calculation: 'Flat ₹ 100 / month',
+        taxable: 'Tax Exempt',
+        status: true,
+        category: 'Deductions',
+        amountOrPercent: '100',
+        calcMethod: 'Flat',
+        payslipName: 'Uniform Rec',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 15, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 15, 2025'
+    },
+    {
+        id: '36',
+        name: 'Food Coupon Recovery',
+        type: 'Fixed Deduction',
+        calculation: 'As per coupon value',
+        taxable: 'Tax Exempt',
+        status: true,
+        category: 'Deductions',
+        amountOrPercent: '0',
+        calcMethod: 'Flat',
+        payslipName: 'Food Coupon',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 15, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 15, 2025'
+    },
 
 
     // Benefits (Data kept for future use, tab hidden)
     { id: '11', name: 'Provident Fund (Employer)', type: 'Variable Pay', calculation: '12% of Basic', taxable: 'Fully Exempt', status: true, category: 'Benefits' },
+    { id: '37', name: 'Employee State Insurance (Employer)', type: 'Variable Pay', calculation: '3.25% of Gross', taxable: 'Fully Exempt', status: true, category: 'Benefits' },
+    { id: '38', name: 'Gratuity', type: 'Variable Pay', calculation: '4.81% of Basic', taxable: 'Fully Exempt', status: true, category: 'Benefits' },
+    { id: '39', name: 'NPS (Employer)', type: 'Variable Pay', calculation: '10% of Basic', taxable: 'Fully Exempt', status: true, category: 'Benefits' },
+    { id: '40', name: 'Superannuation', type: 'Variable Pay', calculation: '15% of Basic', taxable: 'Fully Exempt', status: true, category: 'Benefits' },
 
     // Reimbursements
     { 
@@ -341,6 +648,62 @@ const INITIAL_DATA: SalaryComponent[] = [
         category: 'Reimbursements', 
         amountOrPercent: '1000', 
         payslipName: 'Books', 
+        calcMethod: 'Flat',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 11, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 11, 2025'
+    },
+    { 
+        id: '41', 
+        name: 'Telephone Reimbursement', 
+        type: 'Fixed Pay', 
+        calculation: 'Up to ₹ 1,000 / month', 
+        taxable: 'Partially Exempt', 
+        status: true, 
+        category: 'Reimbursements', 
+        amountOrPercent: '1000', 
+        payslipName: 'Telephone Reimb', 
+        calcMethod: 'Flat',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 11, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 11, 2025'
+    },
+    { 
+        id: '42', 
+        name: 'Internet Reimbursement', 
+        type: 'Fixed Pay', 
+        calculation: 'Up to ₹ 1,500 / month', 
+        taxable: 'Partially Exempt', 
+        status: true, 
+        category: 'Reimbursements', 
+        amountOrPercent: '1500', 
+        payslipName: 'Internet Reimb', 
+        calcMethod: 'Flat',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 11, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 11, 2025'
+    },
+    { 
+        id: '43', 
+        name: 'Driver Salary Reimbursement', 
+        type: 'Fixed Pay', 
+        calculation: 'As per actuals', 
+        taxable: 'Partially Exempt', 
+        status: true, 
+        category: 'Reimbursements', 
+        amountOrPercent: '0', 
+        payslipName: 'Driver Salary', 
+        calcMethod: 'Flat',
+        lastModified: 'By Admin\nAt 10:00 AM, Nov 11, 2025',
+        created: 'By Admin\nAt 09:00 AM, Nov 11, 2025'
+    },
+    { 
+        id: '44', 
+        name: 'Club Membership Reimbursement', 
+        type: 'Fixed Pay', 
+        calculation: 'As per actuals', 
+        taxable: 'Fully Taxable', 
+        status: true, 
+        category: 'Reimbursements', 
+        amountOrPercent: '0', 
+        payslipName: 'Club Member', 
         calcMethod: 'Flat',
         lastModified: 'By Admin\nAt 10:00 AM, Nov 11, 2025',
         created: 'By Admin\nAt 09:00 AM, Nov 11, 2025'
@@ -2410,6 +2773,10 @@ const HRSalaryComponents: React.FC = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const ITEMS_PER_PAGE = 10;
     const [searchQuery, setSearchQuery] = useState('');
+    const [showConfigureOrderPanel, setShowConfigureOrderPanel] = useState(false);
+    const [configuredOrder, setConfiguredOrder] = useState<string[]>([]);
+    const [draggedItem, setDraggedItem] = useState<string | null>(null);
+    const [panelComponents, setPanelComponents] = useState<SalaryComponent[]>([]);
 
     useEffect(() => {
         setCurrentPage(1);
@@ -2837,21 +3204,48 @@ const HRSalaryComponents: React.FC = () => {
             </div>
 
             {/* Main Content */}
-            <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden min-h-[500px]">
+            <div className="bg-white border border-slate-200 rounded-xl shadow-sm min-h-[500px]">
                     {/* Tabs */}
-                    <div className="flex border-b border-slate-100">
-                        {tabs.map((tab) => (
+                    <div className="flex items-center justify-between border-b border-slate-100 overflow-visible">
+                        <div className="flex">
+                            {tabs.map((tab) => (
+                                <button
+                                    key={tab}
+                                    onClick={() => { setActiveTab(tab); setCurrentPage(1); }}
+                                    className={`px-8 py-4 text-sm font-medium border-b-2 transition-colors ${activeTab === tab
+                                        ? 'border-purple-600 text-purple-700 bg-purple-50/50'
+                                        : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                >
+                                    {tab}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="flex items-center gap-2 relative">
+                            <div className="group relative flex items-center">
+                                <Info size={16} className="text-slate-400 hover:text-indigo-600 cursor-help transition-colors" />
+                                <span className="invisible group-hover:visible absolute right-full top-1/2 -translate-y-1/2 mr-2 w-80 p-2.5 bg-slate-800 text-white text-[11px] font-normal leading-relaxed rounded-lg shadow-xl z-[100] whitespace-normal">
+                                    Set the display order of earning and deduction components. The configured order will apply to import templates, payroll processing, salary registers, completed payroll details, payslips, salary history, and other relevant payroll views and exports.
+                                    <span className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-full border-[6px] border-transparent border-l-slate-800" />
+                                </span>
+                            </div>
                             <button
-                                key={tab}
-                                onClick={() => { setActiveTab(tab); setCurrentPage(1); }}
-                                className={`px-8 py-4 text-sm font-medium border-b-2 transition-colors ${activeTab === tab
-                                    ? 'border-purple-600 text-purple-700 bg-purple-50/50'
-                                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50'
-                                    }`}
+                                onClick={() => {
+                                    const filtered = components
+                                        .filter(c => c.status && (c.category === 'Earnings' || c.category === 'Deductions'))
+                                        .sort((a, b) => {
+                                            if (a.category === 'Earnings' && b.category === 'Deductions') return -1;
+                                            if (a.category === 'Deductions' && b.category === 'Earnings') return 1;
+                                            return 0;
+                                        });
+                                    setPanelComponents(filtered);
+                                    setShowConfigureOrderPanel(true);
+                                }}
+                                className="px-4 py-2 border border-indigo-600 text-indigo-600 hover:bg-indigo-50 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
                             >
-                                {tab}
+                                <Settings size={16} /> Configure Component Order
                             </button>
-                        ))}
+                        </div>
                     </div>
 
                     {/* Toolbar */}
@@ -3265,6 +3659,122 @@ const HRSalaryComponents: React.FC = () => {
                 category={activeTab as 'Earnings' | 'Deductions'}
             />
 
+            {/* Configure Component Order Panel */}
+            {showConfigureOrderPanel && (
+                <div className="fixed inset-0 z-[100] flex justify-end">
+                    <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300" onClick={() => setShowConfigureOrderPanel(false)}></div>
+                    <div className="relative w-full max-w-3xl bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-500 ease-out">
+                        <div className="bg-slate-50 border-b border-slate-200 p-6 flex justify-between items-center">
+                            <h2 className="text-xl font-bold text-slate-800">Configure Component Order</h2>
+                            <button
+                                onClick={() => setShowConfigureOrderPanel(false)}
+                                className="p-2 hover:bg-slate-200 rounded-full transition-colors group"
+                            >
+                                <X size={20} className="text-slate-400 group-hover:text-slate-600" />
+                            </button>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-6">
+                            {/* Info Note */}
+                            <div className="mb-6 p-4 bg-indigo-50 border border-indigo-100 rounded-xl flex gap-3">
+                                <div className="flex-shrink-0 mt-0.5">
+                                    <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center">
+                                        <Info size={16} className="text-indigo-600" />
+                                    </div>
+                                </div>
+                                <div className="flex-1">
+                                    <p className="text-sm font-medium text-indigo-800 mb-1">How Component Order Works</p>
+                                    <p className="text-sm text-indigo-700 leading-relaxed">
+                                        Drag and drop to reorder components. The sequence determines the display order in payslips, salary registers, and payroll reports. Earnings appear first (green), followed by Deductions (rose). Changes are saved per Business Unit/Paygroup.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                                <table className="w-full text-sm">
+                                    <thead className="bg-slate-50 border-b border-slate-200">
+                                        <tr>
+                                            <th className="px-4 py-3 w-12 text-center text-[10px] font-bold text-slate-500 uppercase">Order</th>
+                                            <th className="px-4 py-3 text-left text-[10px] font-bold text-slate-500 uppercase">Category</th>
+                                            <th className="px-4 py-3 text-left text-[10px] font-bold text-slate-500 uppercase">Component Name</th>
+                                            <th className="px-4 py-3 text-left text-[10px] font-bold text-slate-500 uppercase">Payslip Name</th>
+                                            <th className="px-4 py-3 w-12 text-center text-[10px] font-bold text-slate-500 uppercase">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {panelComponents
+                                            .map((component, index) => (
+                                                <tr 
+                                                    key={component.id} 
+                                                    className={`hover:bg-slate-50 ${component.category === 'Earnings' ? 'bg-emerald-50/30' : 'bg-rose-50/30'} ${draggedItem === component.id ? 'opacity-50' : ''}`}
+                                                    draggable
+                                                    onDragStart={(e) => {
+                                                        setDraggedItem(component.id);
+                                                        e.dataTransfer.effectAllowed = 'move';
+                                                    }}
+                                                    onDragOver={(e) => {
+                                                        e.preventDefault();
+                                                        e.dataTransfer.dropEffect = 'move';
+                                                    }}
+                                                    onDragEnd={() => setDraggedItem(null)}
+onDrop={(e) => {
+                                                        e.preventDefault();
+                                                        if (draggedItem && draggedItem !== component.id) {
+                                                            setPanelComponents(prevPanelComponents => {
+                                                                const fromIndex = prevPanelComponents.findIndex(c => c.id === draggedItem);
+                                                                const toIndex = prevPanelComponents.findIndex(c => c.id === component.id);
+                                                                const newPanelComponents = [...prevPanelComponents];
+                                                                const [removed] = newPanelComponents.splice(fromIndex, 1);
+                                                                newPanelComponents.splice(toIndex, 0, removed);
+                                                                return newPanelComponents;
+                                                            });
+                                                        }
+                                                        setDraggedItem(null);
+                                                    }}
+                                                >
+                                                    <td className="px-4 py-3 text-center text-slate-600 font-medium">
+                                                        <span className="w-8 h-8 bg-slate-100 rounded-lg flex items-center justify-center text-slate-600 font-bold text-sm mx-auto">
+                                                            {index + 1}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 font-medium">
+                                                        <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${component.category === 'Earnings' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+                                                            {component.category}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 font-medium text-slate-800">{component.name}</td>
+                                                    <td className="px-4 py-3 text-slate-500">{component.payslipName || component.name}</td>
+                                                    <td className="px-4 py-3 text-center">
+                                                        <GripVertical size={20} className="text-slate-300 hover:text-slate-500 cursor-grab active:cursor-grabbing mx-auto" />
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div className="p-6 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
+                            <button
+                                onClick={() => setShowConfigureOrderPanel(false)}
+                                className="px-6 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl font-bold text-sm hover:bg-slate-50 shadow-sm transition-all"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={() => {
+                                    // Save the configured order
+                                    console.log('Saving order:', configuredOrder);
+                                    setShowConfigureOrderPanel(false);
+                                }}
+                                className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:bg-indigo-700 shadow-sm transition-all"
+                            >
+                                Save
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

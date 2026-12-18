@@ -2878,18 +2878,18 @@ export const RunPayrollModal: React.FC<{
                               className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all shadow-sm"
                            />
                         </div>
-                        <div className="flex items-center gap-3">
-                           {payrollType !== 'On-hold Payroll' && !isImportedPayroll && (
-                              <>
-                                 <button className="flex items-center gap-2 px-4 py-2 bg-[#444CE7] text-white rounded-lg text-sm font-bold hover:bg-[#3538CD] transition-all shadow-sm">
-                                    <Download size={16} /> Export
-                                 </button>
-                                 <button onClick={() => setShowImportEmployeesModal(true)} className="flex items-center gap-2 px-4 py-2 bg-[#444CE7] text-white rounded-lg text-sm font-bold hover:bg-[#3538CD] transition-all shadow-sm">
-                                    <Upload size={16} /> Import
-                                 </button>
-                              </>
-                           )}
-                        </div>
+<div className="flex items-center gap-3">
+                            {payrollType !== 'On-hold Payroll' && !isImportedPayroll && (
+                               <>
+                                  <button className="hidden flex items-center gap-2 px-4 py-2 bg-[#444CE7] text-white rounded-lg text-sm font-bold hover:bg-[#3538CD] transition-all shadow-sm">
+                                     <Download size={16} /> Export
+                                  </button>
+                                  <button onClick={() => setShowImportEmployeesModal(true)} className="flex items-center gap-2 px-4 py-2 bg-[#444CE7] text-white rounded-lg text-sm font-bold hover:bg-[#3538CD] transition-all shadow-sm">
+                                     <Upload size={16} /> Import
+                                  </button>
+                               </>
+                            )}
+                         </div>
                      </div>
 
                      {selectedStep3RowIds.length > 0 && (
