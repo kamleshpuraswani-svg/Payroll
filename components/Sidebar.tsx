@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
   Settings,
@@ -22,7 +22,8 @@ import {
   FileCheck,
   MessageSquare,
   Database,
-  UploadCloud
+  UploadCloud,
+  X
 } from 'lucide-react';
 import { ViewState, UserRole } from '../types';
 
@@ -41,11 +42,20 @@ type MenuItem = {
   viewState?: ViewState;
   subItems?: MenuItem[];
   hidden?: boolean;
+  flyout?: boolean; // sub-items open in a side panel next to the sidebar instead of inline
 };
 
 const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, setIsOpen, userRole }) => {
   // State to manage expanded groups. Default 'payroll-config' to open for better UX.
   const [expandedGroups, setExpandedGroups] = useState<string[]>(['payroll-config', 'configuration', 'payroll-corner']);
+  const [openFlyoutId, setOpenFlyoutId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openFlyoutId) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpenFlyoutId(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [openFlyoutId]);
 
   const toggleGroup = (id: string) => {
     setExpandedGroups(prev =>
@@ -123,7 +133,11 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
       id: 'hr-tax',
       label: 'Tax Declarations',
       icon: <ShieldAlert size={20} />,
-      viewState: ViewState.TAX_DECLARATIONS
+      flyout: true,
+      subItems: [
+        { id: 'hr-tax-declarations', label: 'Tax Declarations', viewState: ViewState.TAX_DECLARATIONS },
+        { id: 'hr-tax-summary', label: 'Tax Summary', viewState: ViewState.HR_TAX_SUMMARY },
+      ]
     },
     {
       id: 'hr-expenses',
@@ -243,7 +257,9 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
   const menuItems = userRole === 'SUPER_ADMIN' ? adminMenuItems : userRole === 'HR_MANAGER' ? hrMenuItems : employeeMenuItems;
 
   const handleItemClick = (item: MenuItem) => {
-    if (item.subItems) {
+    if (item.flyout) {
+      setOpenFlyoutId(prev => (prev === item.id ? null : item.id));
+    } else if (item.subItems) {
       toggleGroup(item.id);
     } else if (item.viewState) {
       onChangeView(item.viewState);
@@ -286,7 +302,8 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
           <div className="space-y-1">
             {menuItems.filter(item => !item.hidden).map((item) => {
               const isActive = item.viewState === currentView || (item.viewState === ViewState.SETTINGS && currentView === ViewState.HR_SALARY_COMPONENTS);
-              const isExpanded = expandedGroups.includes(item.id);
+              const isFlyoutOpen = !!item.flyout && openFlyoutId === item.id;
+              const isExpanded = !item.flyout && expandedGroups.includes(item.id);
               const groupActive = isGroupActive(item);
 
               return (
@@ -297,18 +314,22 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
                       w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap
                       ${isActive || (groupActive && !isExpanded)
                         ? 'bg-white text-blue-600 font-bold'
-                        : 'text-blue-100 hover:bg-white/10 hover:text-white'}
+                        : isFlyoutOpen
+                          ? 'bg-white/15 text-white'
+                          : 'text-blue-100 hover:bg-white/10 hover:text-white'}
                     `}
                   >
                     <div className="flex items-center space-x-3">
-                      <span className={(isActive || groupActive) ? 'text-blue-600' : 'text-blue-200'}>
+                      <span className={(isActive || groupActive) ? 'text-blue-600' : isFlyoutOpen ? 'text-white' : 'text-blue-200'}>
                         {item.icon}
                       </span>
                       <span>{item.label}</span>
                     </div>
                     {item.subItems && (
-                      <span className={(isActive || groupActive) ? 'text-blue-500' : 'text-blue-200'}>
-                        {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                      <span className={(isActive || groupActive) ? 'text-blue-500' : isFlyoutOpen ? 'text-white' : 'text-blue-200'}>
+                        {item.flyout
+                          ? (isFlyoutOpen ? <X size={16} /> : <ChevronRight size={16} />)
+                          : (isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />)}
                       </span>
                     )}
                   </button>
@@ -374,6 +395,47 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
           </div>
         </div>
       </aside>
+
+      {/* Flyout panel for menu items with flyout: true */}
+      {(() => {
+        const flyoutItem = menuItems.find(m => m.flyout && m.id === openFlyoutId);
+        if (!flyoutItem) return null;
+        return (
+          <>
+            <div className="fixed inset-0 left-64 z-[35]" onClick={() => setOpenFlyoutId(null)} />
+            <div className="fixed top-0 left-64 z-40 h-full w-60 bg-slate-50 border-r border-slate-200 shadow-xl animate-in slide-in-from-left-2 fade-in duration-150">
+              <div className="h-16 flex items-center justify-between px-5 border-b border-slate-200">
+                <span className="text-base font-bold text-slate-800">{flyoutItem.label}</span>
+                <button
+                  onClick={() => setOpenFlyoutId(null)}
+                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+                  aria-label="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="p-3 space-y-1">
+                {(flyoutItem.subItems || []).filter(s => !s.hidden).map(sub => {
+                  const active = sub.viewState === currentView;
+                  return (
+                    <button
+                      key={sub.id}
+                      onClick={() => {
+                        if (sub.viewState) onChangeView(sub.viewState);
+                        setOpenFlyoutId(null);
+                        if (window.innerWidth < 1024) setIsOpen(false);
+                      }}
+                      className={`w-full text-left px-3 py-2.5 rounded-lg text-sm transition-colors ${active ? 'bg-white text-blue-600 font-bold shadow-sm border border-slate-200' : 'text-slate-600 font-medium hover:bg-white hover:text-slate-900'}`}
+                    >
+                      {sub.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        );
+      })()}
     </>
   );
 };
