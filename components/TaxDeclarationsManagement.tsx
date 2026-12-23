@@ -54,6 +54,7 @@ import {
 import { supabase } from '../services/supabaseClient';
 import { MOCK_TAX_DECLARATIONS } from '../constants';
 import { TaxDeclaration } from '../types';
+import TaxDataImport, { TdsRecord, TaxImportResult, TaxImportType } from './TaxDataImport';
 
 // --- Modals Interfaces ---
 
@@ -80,7 +81,10 @@ interface ViewModalProps extends ModalProps {
     onApprove: (decision: 'Approved' | 'Rejected') => void;
     allDeclarations: TaxDeclaration[];
     onSwitchDoc: (id: string) => void;
+    tdsRecords?: TdsRecord[];
 }
+
+const SHOW_GENERATE_FORM16 = false;
 
 const SECTION_LIMITS: Record<string, string> = {
     '80C': '₹1,50,000',
@@ -1045,7 +1049,10 @@ const AddCommentModal: React.FC<CommentModalProps> = ({ doc, onClose, onComment 
 
 // --- View Declaration Modal (Updated) ---
 
-const ViewDeclarationDetail: React.FC<ViewModalProps> = ({ doc, onClose, onEdit, onApprove, allDeclarations, onSwitchDoc }) => {
+const ViewDeclarationDetail: React.FC<ViewModalProps> = ({ doc, onClose, onEdit, onApprove, allDeclarations, onSwitchDoc, tdsRecords = [] }) => {
+    const sortedTds = [...tdsRecords].sort((a, b) => a.month.localeCompare(b.month) || a.source.localeCompare(b.source));
+    const totalTds = sortedTds.reduce((sum, t) => sum + (t.tds_amount || 0), 0);
+    const tdsYears = Array.from(new Set(sortedTds.map(t => t.financial_year)));
     const getStatusStyle = (status: string) => {
         switch (status) {
             case 'Approved': return 'bg-emerald-50 text-emerald-700 border-emerald-100';
@@ -1323,6 +1330,45 @@ const ViewDeclarationDetail: React.FC<ViewModalProps> = ({ doc, onClose, onEdit,
                         </table>
                     </div>
                 </div>
+
+                {/* TDS already deducted (from the import) */}
+                {sortedTds.length > 0 && (
+                    <div>
+                        <div className="flex items-center justify-between mb-4">
+                            <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest">
+                                TDS Deducted So Far {tdsYears.length === 1 ? `(FY ${tdsYears[0]})` : ''}
+                            </h4>
+                            <span className="text-xs font-bold text-slate-500">Total: <span className="text-slate-900">₹{totalTds.toLocaleString('en-IN')}</span></span>
+                        </div>
+                        <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                            <table className="w-full text-sm text-left">
+                                <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                    <tr>
+                                        <th className="px-6 py-3 border-b border-slate-200">Month</th>
+                                        <th className="px-6 py-3 border-b border-slate-200">Source</th>
+                                        <th className="px-6 py-3 border-b border-slate-200 text-right">Gross Salary</th>
+                                        <th className="px-6 py-3 border-b border-slate-200 text-right">TDS Deducted</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {sortedTds.map(t => (
+                                        <tr key={t.id} className="hover:bg-slate-50 transition-colors">
+                                            <td className="px-6 py-3 text-slate-700 font-medium">{t.month_label}</td>
+                                            <td className="px-6 py-3 text-slate-600">
+                                                {t.source}
+                                                {t.source === 'Previous Employer' && t.employer_name && (
+                                                    <span className="block text-[11px] text-slate-400">{t.employer_name}{t.employer_tan ? ` · ${t.employer_tan}` : ''}</span>
+                                                )}
+                                            </td>
+                                            <td className="px-6 py-3 text-right text-slate-600">{t.gross_salary !== null && t.gross_salary !== undefined ? `₹${t.gross_salary.toLocaleString('en-IN')}` : '—'}</td>
+                                            <td className="px-6 py-3 text-right font-bold text-slate-900">₹{(t.tds_amount || 0).toLocaleString('en-IN')}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                )}
 
                 {/* Attached Proofs */}
                 <div className="pb-4">
@@ -1630,6 +1676,13 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
     const [showTaxLiabilityRSP, setShowTaxLiabilityRSP] = useState(false);
     const [editDeclDocId, setEditDeclDocId] = useState<string | null>(null);
 
+    // Import Declarations & TDS
+    // Import button first asks what to import, then opens that import flow
+    const [showImportOptions, setShowImportOptions] = useState(false);
+    const [importType, setImportType] = useState<TaxImportType | null>(null);
+    const [tdsRecords, setTdsRecords] = useState<TdsRecord[]>([]);
+    const canImport = userRole === 'HR_MANAGER' || userRole === 'SUPER_ADMIN';
+
     // FIELDS configuration for Lookup Filter
     const FIELDS = [
         { name: 'Employee', icon: User },
@@ -1754,11 +1807,22 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
             .order('submitted_date', { ascending: false });
 
         if (!error && data && data.length > 0) {
-            const mappedData = data.map((d: any) => ({
-                ...d,
-                employee_name: d.employee?.name || d.employee_name,
-                avatar_url: d.employee?.avatar_url || d.avatar_url
-            }));
+            const mappedData = data.map((d: any) => {
+                // Imported rows keep their extra details in declaration_data
+                const extra = d.declaration_data || {};
+                return {
+                    ...d,
+                    employee_name: d.employee?.name || d.employee_name,
+                    avatar_url: d.employee?.avatar_url || d.avatar_url,
+                    type_label: d.type_label || extra.type_label || d.type,
+                    breakdown: d.breakdown || extra.breakdown || [],
+                    proofs: d.proofs || [],
+                    created_by: d.created_by || extra.created_by,
+                    created_at: d.created_at_label || extra.created_at || d.created_at,
+                    source: extra.source,
+                    hra_details: extra.hra_details
+                };
+            });
             setDeclarations(mappedData);
         } else {
             setDeclarations(MOCK_TAX_DECLARATIONS);
@@ -1766,9 +1830,76 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
         setIsLoading(false);
     };
 
+    const fetchTdsRecords = async () => {
+        try {
+            const { data, error } = await supabase.from('employee_tds_history').select('*').order('month', { ascending: true });
+            if (!error && data) setTdsRecords(data as TdsRecord[]);
+        } catch { /* table not created yet or database not reachable */ }
+    };
+
     useEffect(() => {
         fetchDeclarations();
+        fetchTdsRecords();
     }, []);
+
+    // Employees known on this screen, for the import template and ID checks
+    const importEmployees = useMemo(() => {
+        const map = new Map<string, { id: string; name: string }>();
+        MOCK_EMPLOYEES_DECL.forEach(e => map.set(e.id, { id: e.id, name: e.name }));
+        declarations.forEach(d => { if (d.employee_id && !map.has(d.employee_id)) map.set(d.employee_id, { id: d.employee_id, name: d.employee_name }); });
+        return Array.from(map.values());
+    }, [declarations]);
+
+    const importSections = useMemo(() => HR_DECL_SECTIONS.map(s => ({ code: s.code, name: s.name, options: getSectionOpts(s.code) })), []);
+
+    const handleImportData = async ({ declarations: imported, tdsRecords: importedTds }: TaxImportResult) => {
+        // Show the data right away; the database save below is best-effort
+        if (imported.length > 0) {
+            const ids = new Set(imported.map(d => d.id));
+            setDeclarations(prev => [...imported.filter(d => !prev.some(p => p.id === d.id)), ...prev.map(p => ids.has(p.id) ? imported.find(d => d.id === p.id)! : p)]);
+        }
+        if (importedTds.length > 0) {
+            const ids = new Set(importedTds.map(t => t.id));
+            setTdsRecords(prev => [...prev.filter(t => !ids.has(t.id)), ...importedTds]);
+        }
+
+        let declarationsSaved = true;
+        let tdsSaved = true;
+        if (imported.length > 0) {
+            try {
+                const { error } = await supabase.from('tax_declarations').upsert(imported.map(d => ({
+                    id: d.id,
+                    employee_id: d.employee_id,
+                    employee_name: d.employee_name,
+                    type: d.type,
+                    amount: d.amount,
+                    approved_amount: d.approved_amount ?? null,
+                    submitted_date: d.submitted_date,
+                    status: d.status,
+                    notes: d.notes,
+                    last_modified_by: d.last_modified_by,
+                    regime: d.regime,
+                    financial_year: d.financial_year,
+                    declaration_data: {
+                        source: d.source,
+                        type_label: d.type_label,
+                        breakdown: d.breakdown,
+                        created_by: d.created_by,
+                        created_at: d.created_at,
+                        hra_details: d.hra_details
+                    }
+                })));
+                if (error) { declarationsSaved = false; console.error('Error saving imported declarations:', error); }
+            } catch (err) { declarationsSaved = false; console.error('Error saving imported declarations:', err); }
+        }
+        if (importedTds.length > 0) {
+            try {
+                const { error } = await supabase.from('employee_tds_history').upsert(importedTds);
+                if (error) { tdsSaved = false; console.error('Error saving imported TDS:', error); }
+            } catch (err) { tdsSaved = false; console.error('Error saving imported TDS:', err); }
+        }
+        return { declarationsSaved, tdsSaved };
+    };
 
     const selectedDoc = declarations.find(d => d.id === selectedDocId);
 
@@ -1916,8 +2047,53 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
 
     return (
         <div className="flex flex-col h-full bg-slate-50 overflow-hidden animate-in fade-in duration-300">
+            {/* Import: choose what to import (same style as Employee List's "Import data") */}
+            {showImportOptions && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
+                    <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden flex flex-col">
+                        <div className="flex items-center justify-between p-6 border-b border-slate-100 bg-white">
+                            <h2 className="text-xl font-bold text-slate-800 tracking-tight">Import data</h2>
+                            <button onClick={() => setShowImportOptions(false)} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors" title="Close">
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div className="p-6">
+                            <div className="flex items-center gap-3 p-4 mb-6 bg-[#EEF2FF] border border-[#C7D2FE] rounded-lg text-[#4338CA]">
+                                <Info size={20} className="shrink-0" />
+                                <p className="text-[15px] font-medium">Choose the appropriate option to proceed.</p>
+                            </div>
+                            <div className="flex gap-4">
+                                <button
+                                    onClick={() => { setImportType('DECL'); setShowImportOptions(false); }}
+                                    className="flex-1 py-3 px-4 bg-[#4F46E5] hover:bg-[#4338CA] text-white font-bold rounded-lg text-[15px] transition-colors shadow-sm"
+                                >
+                                    Import Declarations
+                                </button>
+                                <button
+                                    onClick={() => { setImportType('TDS'); setShowImportOptions(false); }}
+                                    className="flex-1 py-3 px-4 bg-[#4F46E5] hover:bg-[#4338CA] text-white font-bold rounded-lg text-[15px] transition-colors shadow-sm"
+                                >
+                                    Import TDS Deducted
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* HR Declaration inline flow */}
-            {hrDeclView === 'FORM' && hrDeclEmpId ? (
+            {importType ? (
+                <TaxDataImport
+                    key={importType}
+                    importType={importType}
+                    employees={importEmployees}
+                    declarations={declarations}
+                    tdsRecords={tdsRecords}
+                    sections={importSections}
+                    onImport={handleImportData}
+                    onClose={() => setImportType(null)}
+                />
+            ) : hrDeclView === 'FORM' && hrDeclEmpId ? (
                 <HRDeclarationForm
                     employeeName={hrDeclEmp?.name || ''}
                     employeeId={hrDeclEmpId}
@@ -2007,6 +2183,7 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
                     onApprove={handleOpenApprove}
                     allDeclarations={declarations}
                     onSwitchDoc={(id) => setSelectedDocId(id)}
+                    tdsRecords={tdsRecords.filter(t => t.employee_id === selectedDoc.employee_id)}
                 />
             ) : (
                 <>
@@ -2023,12 +2200,24 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
                                 </div>
                             </div>
                             <div className="flex items-center gap-3">
+                                {canImport && (
+                                    <button
+                                        onClick={() => setShowImportOptions(true)}
+                                        title="Import investment declarations or TDS already deducted from an Excel file"
+                                        className="flex items-center gap-2 px-5 py-2.5 bg-white border border-[#444CE7] text-[#444CE7] font-black text-xs uppercase tracking-widest rounded-lg hover:bg-indigo-50 transition-all transform active:scale-95"
+                                    >
+                                        <Upload size={18} /> Import
+                                    </button>
+                                )}
                                 <button onClick={() => { setHrDeclView('SELECT'); setHrDeclEmpId(''); setHrDeclOption('use_last'); }} className="flex items-center gap-2 px-6 py-2.5 bg-[#444CE7] text-white font-black text-xs uppercase tracking-widest rounded-lg hover:bg-[#3538CD] shadow-lg shadow-indigo-100 transition-all transform active:scale-95">
                                     <Plus size={18} /> Add Declarations for Employee
                                 </button>
-                                <button onClick={() => setIsForm16ModalOpen(true)} className="flex items-center gap-2 px-6 py-2.5 bg-[#444CE7] text-white font-black text-xs uppercase tracking-widest rounded-lg hover:bg-[#3538CD] shadow-lg shadow-indigo-100 transition-all transform active:scale-95">
-                                    <FileText size={18} /> Generate Form 16
-                                </button>
+                                {/* Generate Form 16 is hidden for now; set SHOW_GENERATE_FORM16 to true to bring it back */}
+                                {SHOW_GENERATE_FORM16 && (
+                                    <button onClick={() => setIsForm16ModalOpen(true)} className="flex items-center gap-2 px-6 py-2.5 bg-[#444CE7] text-white font-black text-xs uppercase tracking-widest rounded-lg hover:bg-[#3538CD] shadow-lg shadow-indigo-100 transition-all transform active:scale-95">
+                                        <FileText size={18} /> Generate Form 16
+                                    </button>
+                                )}
                             </div>
                         </div>
 
@@ -2387,8 +2576,13 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
                                                         })()}
                                                     </td>
                                                     <td className="px-6 py-4">
-                                                        <div className="text-[11px] font-bold text-slate-700">
+                                                        <div className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
                                                             {doc?.created_by || 'Employee'}
+                                                            {doc?.source === 'Excel Import' && (
+                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-100" title="Added through Excel import">
+                                                                    <FileSpreadsheet size={10} /> Imported
+                                                                </span>
+                                                            )}
                                                         </div>
                                                         <div className="text-[10px] text-slate-400 mt-0.5">
                                                             {doc?.created_at || '10 Dec 2025, 09:00 AM'}

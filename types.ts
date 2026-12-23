@@ -170,6 +170,9 @@ export interface TaxDeclaration {
   ctc: string;
   regime: 'Old' | 'New';
   breakdown: { label: string; amount: number; approved_amount?: number }[];
+  source?: string; // 'Excel Import' when created by the Tax Data import
+  financial_year?: string;
+  hra_details?: { monthlyRent: number | null; landlordPan: string; metro: string };
 }
 
 export enum AppStep {
