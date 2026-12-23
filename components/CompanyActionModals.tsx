@@ -730,6 +730,7 @@ export const RunPayrollModal: React.FC<{
       useEffect(() => {
          if (showWizardOnHoldPanel) {
             setWizardOnHoldListIds(payrollEmployees.filter(e => e.payrollStatus === 'On Hold').map(e => e.id));
+            setSelectedOnHoldIds([]);
          }
       }, [showWizardOnHoldPanel]);
       const [selectedPayrollMonth, setSelectedPayrollMonth] = useState('July 2026');
@@ -1654,8 +1655,44 @@ export const RunPayrollModal: React.FC<{
       const availableBUs = ["Mindinventory", "300 Minds", "CollabCRM", "Dots & Boxes"];
 
       const eligibleCount = payrollEmployees.filter(e => e.payrollStatus === 'Eligible').length;
-      const onHoldCount = payrollEmployees.filter(e => e.payrollStatus === 'On Hold').length;
-      const currentMonthOnHoldCount = adjustments.filter(a => a.isOnHold || (payrollEmployees.find(e => e.id === a.id)?.payrollStatus === 'On Hold')).length;
+      // A hold made in this payroll run carries the run's month; anything else is from a previous payroll.
+      const isCurrentMonthHold = (emp: any) => (emp?.holdMonth || '') === selectedPayrollMonth;
+      const onHoldEmployeesAll = payrollEmployees.filter(e => e.payrollStatus === 'On Hold');
+      const currentMonthOnHoldCount = onHoldEmployeesAll.filter(isCurrentMonthHold).length;
+      const previousOnHoldCount = onHoldEmployeesAll.length - currentMonthOnHoldCount;
+      const totalOnHoldCount = onHoldEmployeesAll.length;
+      // Rows in the details panel: everyone on hold when it was opened, plus anyone held since.
+      const onHoldPanelRows = payrollEmployees.filter(e => wizardOnHoldListIds.includes(e.id) || e.payrollStatus === 'On Hold');
+      const openOnHoldPanel = () => setShowWizardOnHoldPanel(true);
+
+      // Undo a hold placed in this payroll run: the employee goes back into this run as normal.
+      // holdMonth is kept so the row stays under "This month" in the details panel.
+      const undoCurrentMonthHold = (id: string) => {
+         const emp = payrollEmployees.find(e => String(e.id) === String(id));
+         if (!emp) return;
+         setPayrollEmployees(prev => prev.map(e =>
+            String(e.id) === String(id) ? { ...e, payrollStatus: 'Eligible', holdReason: '' } : e
+         ));
+         setExitEmployees(prev => prev.map(e => String(e.id) === String(id) ? { ...e, isOnHold: false } : e));
+         setSelectedEmpIds(prev => prev.includes(id) ? prev : [...prev, id]);
+         supabase.from('employees').update({ payroll_status: 'Eligible', hold_reason: '' }).eq('eid', emp.employee_id)
+            .then(({ error }) => { if (error) console.error('Error undoing hold:', error); });
+      };
+
+      // Release action in the details panel; the row stays in the panel with status "Released".
+      const releaseFromPanel = async (id: string) => {
+         const emp = payrollEmployees.find(e => String(e.id) === String(id));
+         if (!emp || emp.payrollStatus !== 'On Hold') return;
+         if (isCurrentMonthHold(emp)) undoCurrentMonthHold(id);
+         else await toggleHold(id);
+      };
+
+      // Stored separately so the main status update still works if the hold_month column is missing.
+      const saveHoldMonth = (eid: string, month: string | null) => {
+         if (!eid) return;
+         supabase.from('employees').update({ hold_month: month }).eq('eid', eid)
+            .then(({ error }) => { if (error) console.warn('hold_month not saved:', error.message); });
+      };
 
       const toggleHold = async (id: string) => {
          const emp = payrollEmployees.find(e => e.id === id);
@@ -1685,7 +1722,7 @@ export const RunPayrollModal: React.FC<{
                   payroll_run_id: currentRunId,
                   employee_id: id,
                   gross: 0,
-               }, { onConflict: 'payroll_run_id,employee_id' });
+               }, { onConflict: 'payroll_run_id,employee_id', ignoreDuplicates: true });
 
                // Refresh adjustments to show the newly released employee in Step 4
                await fetchAdjustments();
@@ -1714,7 +1751,7 @@ export const RunPayrollModal: React.FC<{
          setHoldCategory('');
          setIsHoldLocked(false);
          setPayrollEmployees(prev => prev.map(e =>
-            String(e.id) === String(currentId) ? { ...e, payrollStatus: 'On Hold', holdReason: currentReason } : e
+            String(e.id) === String(currentId) ? { ...e, payrollStatus: 'On Hold', holdReason: currentReason, holdMonth: selectedPayrollMonth } : e
          ));
          setExitEmployees(prev => prev.map(e =>
             String(e.id) === String(currentId) ? { ...e, isOnHold: true } : e
@@ -1724,6 +1761,7 @@ export const RunPayrollModal: React.FC<{
          if (emp) {
             supabase.from('employees').update({ payroll_status: 'On Hold', hold_reason: currentReason }).eq('eid', emp.employee_id)
                .then(({ error }) => { if (error) console.error('Error confirming hold:', error); });
+            saveHoldMonth(emp.employee_id, selectedPayrollMonth);
          }
       };
 
@@ -2818,37 +2856,33 @@ export const RunPayrollModal: React.FC<{
 
 <div className="grid grid-cols-1 md:grid-cols-4 xl:grid-cols-8 gap-3">
                          {payrollType !== 'On-hold Payroll' && (
-                            <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between transition-all hover:shadow-md group relative overflow-hidden xl:col-span-2 min-w-[240px]">
+                            <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between transition-all hover:shadow-md group relative overflow-hidden">
                                <div className="absolute top-0 right-0 w-16 h-16 bg-amber-50 rounded-bl-full -mr-8 -mt-8 transition-all group-hover:scale-110"></div>
-                               <div className="flex items-center justify-between w-full">
-                                  <div className="flex flex-col items-start flex-1 min-w-0">
-                                     <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5 leading-tight">On-hold Employees</p>
-                                     <div className="flex items-center gap-1.5">
-                                        <p className="text-xl font-black text-amber-600">{onHoldCount}</p>
-                                        <button
-                                           onClick={() => setShowWizardOnHoldPanel(true)}
-                                           className="p-1 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded transition-colors"
-                                           title="View Previous Payrolls On-Hold Details"
-                                        >
-                                           <Eye size={16} />
-                                        </button>
-                                     </div>
-                                     <p className="text-[10px] text-slate-400 mt-0">(Previous payrolls)</p>
+                               <div className="flex flex-col items-start w-full relative z-10">
+                                  <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5 leading-tight">On-hold Employees</p>
+                                  <div className="flex items-center gap-1.5">
+                                     <p className="text-xl font-black text-amber-600">{totalOnHoldCount}</p>
+                                     <button
+                                        onClick={openOnHoldPanel}
+                                        className="p-1 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded transition-colors"
+                                        title="View On-hold Details"
+                                     >
+                                        <Eye size={16} />
+                                     </button>
                                   </div>
-                                  <span className="text-amber-300 mx-2">|</span>
-                                  <div className="flex flex-col items-end flex-1 min-w-0">
-                                     <div className="flex items-center gap-1.5">
-                                        <p className="text-xl font-black text-amber-600">{currentMonthOnHoldCount}</p>
-                                        <button
-                                           onClick={() => setShowWizardOnHoldPanel(true)}
-                                           className="p-1 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded transition-colors"
-                                           title="View Current Month On-Hold Details"
-                                        >
-                                           <Eye size={18} />
-                                        </button>
-                                     </div>
-                                     <p className="text-[10px] text-slate-400 mt-0 text-right">(Current month)</p>
-                                  </div>
+                                  {totalOnHoldCount === 0 ? (
+                                     <p className="text-[10px] text-slate-400 mt-0">No employees on hold</p>
+                                  ) : (
+                                     <p className="text-[10px] text-slate-500 mt-0 font-medium">
+                                        {previousOnHoldCount > 0 && (
+                                           <span><span className="font-bold text-slate-700">{previousOnHoldCount}</span> previous payrolls</span>
+                                        )}
+                                        {previousOnHoldCount > 0 && currentMonthOnHoldCount > 0 && <span className="mx-1 text-slate-300">·</span>}
+                                        {currentMonthOnHoldCount > 0 && (
+                                           <span><span className="font-bold text-slate-700">{currentMonthOnHoldCount}</span> this month</span>
+                                        )}
+                                     </p>
+                                  )}
                                </div>
                             </div>
                          )}
@@ -2914,7 +2948,7 @@ export const RunPayrollModal: React.FC<{
                            </button>
                            <button
                               onClick={() => {
-                                 setPayrollEmployees(prev => prev.map(emp => selectedStep3RowIds.includes(emp.id) ? { ...emp, payrollStatus: 'On Hold', holdReason: emp.holdReason || 'Exit Process' } : emp));
+                                 setPayrollEmployees(prev => prev.map(emp => selectedStep3RowIds.includes(emp.id) && emp.payrollStatus !== 'On Hold' ? { ...emp, payrollStatus: 'On Hold', holdReason: emp.holdReason || 'Exit Process', holdMonth: selectedPayrollMonth } : emp));
                               }}
                               className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1 shadow-sm"
                            >
@@ -2922,7 +2956,7 @@ export const RunPayrollModal: React.FC<{
                            </button>
                            <button
                               onClick={() => {
-                                 setPayrollEmployees(prev => prev.map(emp => selectedStep3RowIds.includes(emp.id) ? { ...emp, payrollStatus: 'Eligible', holdReason: '' } : emp));
+                                 setPayrollEmployees(prev => prev.map(emp => selectedStep3RowIds.includes(emp.id) ? { ...emp, payrollStatus: 'Eligible', holdReason: '', holdMonth: isCurrentMonthHold(emp) ? '' : (emp as any).holdMonth } : emp));
                               }}
                               className="px-3 py-1 bg-white hover:bg-slate-50 border border-purple-200 text-purple-700 rounded-lg text-xs font-bold transition-all flex items-center gap-1"
                            >
@@ -3192,7 +3226,7 @@ export const RunPayrollModal: React.FC<{
                      {showWizardOnHoldPanel && (
                         <div className="fixed inset-0 z-[150] flex justify-end">
                            <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300" onClick={() => setShowWizardOnHoldPanel(false)}></div>
-                           <div className="relative w-full max-w-[82vw] bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-500 ease-out">
+                           <div className="relative w-auto min-w-[640px] max-w-[92vw] bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-500 ease-out">
                               <div className="bg-slate-50 border-b border-slate-200 p-6 flex flex-col gap-4">
                                  <div className="flex justify-between items-center">
                                     <div className="flex items-center gap-3">
@@ -3201,6 +3235,7 @@ export const RunPayrollModal: React.FC<{
                                        </div>
                                        <div>
                                           <h2 className="text-xl font-black text-slate-800 tracking-tight">On-hold Employees</h2>
+                                          <p className="text-xs text-slate-500 font-medium mt-0.5">Holds from previous payrolls and from this payroll ({selectedPayrollMonth})</p>
                                        </div>
                                     </div>
                                     <button
@@ -3210,19 +3245,25 @@ export const RunPayrollModal: React.FC<{
                                        <X size={20} className="text-slate-400 group-hover:text-slate-600" />
                                     </button>
                                  </div>
+                                 <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-500">
+                                       <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-sky-500"></span>Current payroll</span>
+                                       <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500"></span>Previous payroll</span>
+                                    </div>
+                                 </div>
                               </div>
 
                               <div className="flex-1 overflow-y-auto">
-                                 <table className="w-full text-left text-sm border-collapse table-auto">
+                                 <table className="w-full text-left text-sm border-collapse table-auto whitespace-nowrap">
                                     <thead className="bg-slate-50 text-[10px] uppercase font-black text-slate-400 sticky top-0 z-10 border-b border-slate-200 tracking-wider">
                                        <tr>
-                                          <th className="px-3 py-3 w-10">
+                                          <th className="px-2.5 py-3 w-10">
                                              <input
                                                 type="checkbox"
-                                                checked={selectedOnHoldIds.length === wizardOnHoldListIds.length && wizardOnHoldListIds.length > 0}
+                                                checked={selectedOnHoldIds.length === onHoldPanelRows.length && onHoldPanelRows.length > 0}
                                                 onChange={(e) => {
                                                    if (e.target.checked) {
-                                                      setSelectedOnHoldIds(wizardOnHoldListIds);
+                                                      setSelectedOnHoldIds(onHoldPanelRows.map(r => r.id));
                                                    } else {
                                                       setSelectedOnHoldIds([]);
                                                    }
@@ -3230,22 +3271,22 @@ export const RunPayrollModal: React.FC<{
                                                 className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                                              />
                                           </th>
-                                          <th className="px-3 py-3">Employee ID</th>
-                                          <th className="px-3 py-3">Employee Name</th>
-                                          <th className="px-3 py-3">Department</th>
-                                          <th className="px-3 py-3">Designation</th>
-                                          <th className="px-3 py-3">Last Working Date</th>
-                                          <th className="px-3 py-3">Hold Reason</th>
-                                          <th className="px-3 py-3">Hold Month</th>
-                                          <th className="px-3 py-3">Hold Amount</th>
-                                          <th className="px-3 py-3">Status</th>
-                                          <th className="px-3 py-3 text-center">Action</th>
+                                          <th className="px-2.5 py-3">Employee ID</th>
+                                          <th className="px-2.5 py-3">Employee Name</th>
+                                          <th className="px-2.5 py-3">Department</th>
+                                          <th className="px-2.5 py-3">Designation</th>
+                                          <th className="px-2.5 py-3">Last Working Date</th>
+                                          <th className="px-2.5 py-3">Hold Reason</th>
+                                          <th className="px-2.5 py-3">Hold Month</th>
+                                          <th className="px-2.5 py-3">Hold Amount</th>
+                                          <th className="px-2.5 py-3">Status</th>
+                                          <th className="px-2.5 py-3 text-center">Action</th>
                                        </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
-                                       {payrollEmployees.filter(e => wizardOnHoldListIds.includes(e.id)).map(emp => (
+                                       {onHoldPanelRows.map(emp => (
                                           <tr key={emp.id} className={`hover:bg-slate-50 transition-colors ${selectedOnHoldIds.includes(emp.id) ? 'bg-indigo-50/50' : ''}`}>
-                                             <td className="px-3 py-3">
+                                             <td className="px-2.5 py-3">
                                                 <input
                                                    type="checkbox"
                                                    checked={selectedOnHoldIds.includes(emp.id)}
@@ -3259,8 +3300,8 @@ export const RunPayrollModal: React.FC<{
                                                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                                                 />
                                              </td>
-                                             <td className="px-3 py-3 font-bold text-slate-400">{emp.employee_id}</td>
-                                             <td className="px-3 py-3">
+                                             <td className="px-2.5 py-3 font-bold text-slate-400">{emp.employee_id}</td>
+                                             <td className="px-2.5 py-3">
                                                 <div className="flex items-center gap-2">
                                                    <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-400 overflow-hidden ring-2 ring-white">
                                                       <img src={emp.avatar_url} alt="" className="w-full h-full object-cover" />
@@ -3268,14 +3309,19 @@ export const RunPayrollModal: React.FC<{
                                                    <div className="font-bold text-slate-700">{emp.first_name} {emp.last_name}</div>
                                                 </div>
                                              </td>
-                                             <td className="px-3 py-3 text-slate-500 font-medium">{emp.department}</td>
-                                             <td className="px-3 py-3 text-slate-500 font-medium">{emp.designation}</td>
-                                             <td className="px-3 py-3 text-slate-500 font-bold whitespace-nowrap">30/11/2025</td>
-                                             <td className="px-3 py-3 font-medium text-slate-600 truncate max-w-[120px]" title={emp.holdReason}>
+                                             <td className="px-2.5 py-3 text-slate-500 font-medium">{emp.department}</td>
+                                             <td className="px-2.5 py-3 text-slate-500 font-medium">{emp.designation}</td>
+                                             <td className="px-2.5 py-3 text-slate-500 font-bold whitespace-nowrap">30/11/2025</td>
+                                             <td className="px-2.5 py-3 font-medium text-slate-600 truncate max-w-[120px]" title={emp.holdReason}>
                                                 {emp.holdReason || 'No reason provided'}
                                              </td>
-                                             <td className="px-3 py-3 text-slate-500 font-bold uppercase text-[10px] tracking-tight whitespace-nowrap">Nov 2025</td>
-                                             <td className="px-3 py-3 text-slate-700 font-bold whitespace-nowrap">
+                                             <td className="px-2.5 py-3 whitespace-nowrap">
+                                                <div className="flex items-center gap-1.5" title={isCurrentMonthHold(emp) ? 'Held in current payroll' : 'Held in a previous payroll'}>
+                                                   <span className={`w-2 h-2 rounded-full shrink-0 ${isCurrentMonthHold(emp) ? 'bg-sky-500' : 'bg-amber-500'}`}></span>
+                                                   <span className="text-slate-500 font-bold uppercase text-[10px] tracking-tight">{(emp as any).holdMonth || '-'}</span>
+                                                </div>
+                                             </td>
+                                             <td className="px-2.5 py-3 text-slate-700 font-bold whitespace-nowrap">
                                                 {(() => {
                                                    const row = adjustments.find(r => r.id === emp.id);
                                                    if (!row) return '-';
@@ -3285,7 +3331,7 @@ export const RunPayrollModal: React.FC<{
                                                    return `₹${holdAmt.toLocaleString()}`;
                                                 })()}
                                              </td>
-                                             <td className="px-3 py-3">
+                                             <td className="px-2.5 py-3">
                                                 {emp.payrollStatus === 'On Hold' ? (
                                                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-50 text-amber-700 text-[10px] font-bold uppercase tracking-wider border border-amber-100">
                                                       <PauseCircle size={10} /> On-hold
@@ -3296,21 +3342,21 @@ export const RunPayrollModal: React.FC<{
                                                    </span>
                                                 )}
                                              </td>
-                                             <td className="px-3 py-3">
+                                             <td className="px-2.5 py-3">
                                                 <div className="flex items-center justify-center gap-2">
                                                    {emp.payrollStatus === 'On Hold' ? (
                                                       <button
-                                                         onClick={() => toggleHold(emp.id)}
-                                                         disabled
-                                                         title="Release"
+                                                         onClick={() => releaseFromPanel(emp.id)}
+                                                         disabled={readOnly}
+                                                         title="Release: include this employee in this payroll"
                                                          className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 border border-emerald-100 transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-50"
                                                       >
                                                          <PlayCircle size={16} />
                                                       </button>
                                                    ) : (
                                                       <button
-                                                         onClick={() => handleHoldAgain(emp.id)}
-                                                         disabled
+                                                         onClick={() => isCurrentMonthHold(emp) ? toggleHold(emp.id) : handleHoldAgain(emp.id)}
+                                                         disabled={readOnly}
                                                          title="Hold Again"
                                                          className="p-1.5 bg-amber-50 text-amber-600 rounded-lg hover:bg-amber-100 border border-amber-100 transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-amber-50"
                                                       >
@@ -3321,7 +3367,7 @@ export const RunPayrollModal: React.FC<{
                                              </td>
                                           </tr>
                                        ))}
-                                       {wizardOnHoldListIds.length === 0 && (
+                                       {onHoldPanelRows.length === 0 && (
                                           <tr>
                                              <td colSpan={11} className="px-5 py-12 text-center text-slate-400 font-medium italic">
                                                 No employees currently on hold for this cycle.
@@ -3341,7 +3387,7 @@ export const RunPayrollModal: React.FC<{
                                           <button
                                              onClick={async () => {
                                                 for (const id of selectedOnHoldIds) {
-                                                   await toggleHold(id);
+                                                   await releaseFromPanel(id);
                                                 }
                                                 setSelectedOnHoldIds([]);
                                              }}
