@@ -81,7 +81,7 @@ const LoanAdvancesTypes: React.FC = () => {
     const [isLoading, setIsLoading] = useState(true);
 
     const fetchPaygroups = async () => {
-        const { data } = await supabase.from('payroll_paygroups').select('id, name');
+        const { data } = await supabase.from('paygroups').select('id, name');
         if (data) setPaygroups(data);
     };
 

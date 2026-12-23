@@ -450,7 +450,7 @@ const HRSalaryStructure: React.FC<SalaryStructureProps> = ({ embedded, initialVi
 
     useEffect(() => {
         const fetchPaygroups = async () => {
-            const { data, error } = await supabase.from('payroll_paygroups').select('*');
+            const { data, error } = await supabase.from('paygroups').select('*');
             if (error) {
                 console.error('Error fetching paygroups:', error);
             } else {
@@ -653,7 +653,7 @@ const HRSalaryStructure: React.FC<SalaryStructureProps> = ({ embedded, initialVi
                     await supabase
                         .from('employees')
                         .update({ salary_structure_id: savedId })
-                        .in('employee_id', directEmployeeIds);
+                        .in('eid', directEmployeeIds);
                 }
             } catch (err) {
                 console.error("Error propagating structure assignments:", err);

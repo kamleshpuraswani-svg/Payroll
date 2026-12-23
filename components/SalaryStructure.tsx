@@ -516,7 +516,7 @@ const SalaryStructure: React.FC<SalaryStructureProps> = ({ embedded, initialView
                     await supabase.from('employees').update({ salary_structure_id: savedId }).in('designation', selectedDesignations);
                 }
                 if (directEmployeeIds.length > 0) {
-                    await supabase.from('employees').update({ salary_structure_id: savedId }).in('employee_id', directEmployeeIds);
+                    await supabase.from('employees').update({ salary_structure_id: savedId }).in('eid', directEmployeeIds);
                 }
             }
 

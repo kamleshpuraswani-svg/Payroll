@@ -252,11 +252,11 @@ const TaxDataImport: React.FC<TaxDataImportProps> = ({ importType, employees, de
         let cancelled = false;
         (async () => {
             try {
-                const { data } = await supabase.from('employees').select('eid, first_name, last_name, status');
+                const { data } = await supabase.from('employees').select('eid, name, status');
                 if (!cancelled && data) {
                     setDbEmployees(data.filter((e: any) => e.eid).map((e: any) => ({
                         id: String(e.eid),
-                        name: [e.first_name, e.last_name].filter(Boolean).join(' '),
+                        name: e.name || '',
                         status: e.status || ''
                     })));
                 }
