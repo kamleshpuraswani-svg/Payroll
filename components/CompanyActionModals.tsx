@@ -896,6 +896,8 @@ export const RunPayrollModal: React.FC<{
       // Attendance inline editing state
       const [editingAttendanceId, setEditingAttendanceId] = useState<string | null>(null);
       const [editingPayableDays, setEditingPayableDays] = useState(0);
+      // HR-edited payable days per employee id for this run (stored in payroll_adjustments.payable_days)
+      const [payableDaysOverrides, setPayableDaysOverrides] = useState<Record<string, number>>({});
 
       const handleEditPayableDays = (id: string, currentValue: number) => {
          setEditingAttendanceId(id);
@@ -903,10 +905,15 @@ export const RunPayrollModal: React.FC<{
       };
 
       const handleSavePayableDays = (id: string) => {
-         // Here you would typically update the attendance data in state or call an API
-         // For now, just close the edit mode
+         const days = editingPayableDays;
+         setPayableDaysOverrides(prev => ({ ...prev, [id]: days }));
          setEditingAttendanceId(null);
          setEditingPayableDays(0);
+         if (currentRunId && realEmployeeIds.has(id)) {
+            supabase.from('payroll_adjustments')
+               .upsert({ payroll_run_id: currentRunId, employee_id: id, payable_days: days }, { onConflict: 'payroll_run_id,employee_id' })
+               .then(({ error }) => { if (error) console.error('Error saving payable days:', error); });
+         }
       };
 
       const handleCancelEditPayableDays = () => {
@@ -914,30 +921,23 @@ export const RunPayrollModal: React.FC<{
          setEditingPayableDays(0);
       };
 
+      // Recalculating drops HR's payable-days edits so the system value applies again.
+      const clearPayableDaysOverrides = (ids: string[] | 'all') => {
+         setPayableDaysOverrides(prev => {
+            if (ids === 'all') return {};
+            const next = { ...prev };
+            ids.forEach(id => delete next[id]);
+            return next;
+         });
+         if (!currentRunId) return;
+         let query = supabase.from('payroll_adjustments').update({ payable_days: null }).eq('payroll_run_id', currentRunId);
+         if (ids !== 'all') query = query.in('employee_id', ids.filter(id => realEmployeeIds.has(id)));
+         query.then(({ error }) => { if (error) console.error('Error resetting payable days:', error); });
+      };
+
       const handleRecalculateAttendance = (id: string) => {
-         // Recalculate attendance for a single employee
-         const row = attendanceData.find(r => r.id === id);
-         if (!row) return;
-         
-         // Simulate recalculation - in real app, this would call an API
-         // For now, just show a toast or update the row
-         console.log('Recalculating attendance for employee:', id);
-         
-         // Example: update the row with recalculated values
-         setAttendanceData(prev => prev.map(r => {
-            if (r.id === id) {
-               // Simulate recalculation logic
-               return {
-                  ...r,
-                  days: Math.floor(Math.random() * 5) + 22, // Random present days 22-26
-                  leaves: Math.floor(Math.random() * 3), // Random leaves 0-2
-                  pendingLeaves: 0
-               };
-            }
-            return r;
-         }));
-         
-         showToast(`Attendance recalculated for ${row.name}`);
+         if (!attendanceData.some(r => r.id === id)) return;
+         clearPayableDaysOverrides([id]);
       };
 
       // Adjustments pagination (step 3)
@@ -1099,11 +1099,15 @@ export const RunPayrollModal: React.FC<{
                   proposedTds: adj.proposed_tds || 0,
                   actualTds: adj.actual_tds || 0,
                   is_exit: adj.is_exit,
+                  customComponents: Array.isArray(adj.custom_components) ? adj.custom_components : row.customComponents,
                   salaryComponents: computeSalaryComponents(gross),
                };
             });
 
             setAdjustments(mapped);
+            const days: Record<string, number> = {};
+            (data || []).forEach(adj => { if (adj.payable_days !== null && adj.payable_days !== undefined) days[adj.employee_id] = Number(adj.payable_days); });
+            setPayableDaysOverrides(days);
          } catch (err) {
             console.error('Error fetching adjustments:', err);
             setAdjustments(buildMockAdjustments(getAdjustmentBaseEmployees()));
@@ -1111,14 +1115,14 @@ export const RunPayrollModal: React.FC<{
       };
 
       const saveAdjustmentToDb = async (adjustment: any) => {
-         if (!currentRunId) return;
+         // payroll_adjustments.employee_id references employees.id, so demo employees can't be stored.
+         if (!currentRunId || !realEmployeeIds.has(adjustment.id)) return;
          try {
             const { error } = await supabase
                .from('payroll_adjustments')
                .upsert({
-                  id: adjustment.db_id,
                   payroll_run_id: currentRunId,
-                  employee_id: adjustment.employee_id,
+                  employee_id: adjustment.id,
                   gross: adjustment.gross,
                   bonus: adjustment.bonus,
                   arrears: adjustment.arrears,
@@ -1130,8 +1134,9 @@ export const RunPayrollModal: React.FC<{
                   other: adjustment.other,
                   proposed_tds: adjustment.proposedTds,
                   actual_tds: adjustment.actualTds,
-                  is_exit: adjustment.is_exit
-               });
+                  is_exit: adjustment.is_exit,
+                  custom_components: adjustment.customComponents || [],
+               }, { onConflict: 'payroll_run_id,employee_id' });
             if (error) throw error;
          } catch (err) {
             console.error('Error saving adjustment:', err);
@@ -1456,9 +1461,12 @@ export const RunPayrollModal: React.FC<{
             if (emp) {
                const daysNum = parseFloat(rowLopDays) || 0;
                const amount = Math.round((emp.gross / 30) * daysNum);
-               setAdjustments(prev => prev.map(row =>
-                  row.id === rowLopTargetId ? { ...row, lopReversal: row.lopReversal + amount } : row
-               ));
+               setAdjustments(prev => prev.map(row => {
+                  if (row.id !== rowLopTargetId) return row;
+                  const updatedRow = { ...row, lopReversal: row.lopReversal + amount };
+                  saveAdjustmentToDb(updatedRow);
+                  return updatedRow;
+               }));
             }
             setShowRowLopModal(false);
             setRowLopTargetId(null);
@@ -1690,6 +1698,29 @@ export const RunPayrollModal: React.FC<{
          if (!eid) return;
          supabase.from('employees').update({ hold_month: month }).eq('eid', eid)
             .then(({ error }) => { if (error) console.warn('hold_month not saved:', error.message); });
+      };
+
+      // Step 3 bulk "Hold Selected" / "Unhold Selected", saved to the employees table.
+      const bulkSetHold = (ids: string[], hold: boolean) => {
+         const targets = payrollEmployees.filter(e => ids.includes(e.id) && (hold ? e.payrollStatus !== 'On Hold' : e.payrollStatus === 'On Hold'));
+         if (targets.length === 0) return;
+         const targetIds = targets.map(e => e.id);
+         setPayrollEmployees(prev => prev.map(emp => {
+            if (!targetIds.includes(emp.id)) return emp;
+            return hold
+               ? { ...emp, payrollStatus: 'On Hold', holdReason: emp.holdReason || 'Exit Process', holdMonth: selectedPayrollMonth }
+               : { ...emp, payrollStatus: 'Eligible', holdReason: '', holdMonth: isCurrentMonthHold(emp) ? '' : (emp as any).holdMonth };
+         }));
+         setExitEmployees(prev => prev.map(e => targetIds.includes(e.id) ? { ...e, isOnHold: hold } : e));
+         targets.forEach(emp => {
+            if (!emp.employee_id) return;
+            supabase.from('employees')
+               .update({ payroll_status: hold ? 'On Hold' : 'Eligible', hold_reason: hold ? (emp.holdReason || 'Exit Process') : '' })
+               .eq('eid', emp.employee_id)
+               .then(({ error }) => { if (error) console.error('Error saving bulk hold:', error); });
+            if (hold) saveHoldMonth(emp.employee_id, selectedPayrollMonth);
+            else if (isCurrentMonthHold(emp)) saveHoldMonth(emp.employee_id, null);
+         });
       };
 
       const toggleHold = async (id: string) => {
@@ -2700,6 +2731,7 @@ export const RunPayrollModal: React.FC<{
                            <button
                               onClick={() => {
                                  if (window.confirm('This will recalculate attendance and override the existing attendance data. Are you sure you want to proceed?')) {
+                                    clearPayableDaysOverrides('all');
                                     alert('Attendance data has been recalculated successfully.');
                                  }
                               }}
@@ -2729,7 +2761,7 @@ export const RunPayrollModal: React.FC<{
                             </thead>
 <tbody className="divide-y divide-slate-100">
                                {attendanceData.slice((attPage - 1) * attRowsPerPage, attPage * attRowsPerPage).map((row) => {
-                                  const payableDays = row.days + (row.leaves || 0);
+                                  const payableDays = payableDaysOverrides[row.id] ?? (row.days + (row.leaves || 0));
                                   const isEditing = editingAttendanceId === row.id;
                                   return (
                                      <tr key={row.id} className={`hover:bg-slate-50 transition-colors ${row.pendingLeaves > 0 ? 'bg-amber-50/50' : ''}`}>
@@ -2932,17 +2964,13 @@ export const RunPayrollModal: React.FC<{
                               <CheckCircle size={12} /> Save Selected
                            </button>
                            <button
-                              onClick={() => {
-                                 setPayrollEmployees(prev => prev.map(emp => selectedStep3RowIds.includes(emp.id) && emp.payrollStatus !== 'On Hold' ? { ...emp, payrollStatus: 'On Hold', holdReason: emp.holdReason || 'Exit Process', holdMonth: selectedPayrollMonth } : emp));
-                              }}
+                              onClick={() => bulkSetHold(selectedStep3RowIds, true)}
                               className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1 shadow-sm"
                            >
                               <PauseCircle size={12} /> Hold Selected
                            </button>
                            <button
-                              onClick={() => {
-                                 setPayrollEmployees(prev => prev.map(emp => selectedStep3RowIds.includes(emp.id) ? { ...emp, payrollStatus: 'Eligible', holdReason: '', holdMonth: isCurrentMonthHold(emp) ? '' : (emp as any).holdMonth } : emp));
-                              }}
+                              onClick={() => bulkSetHold(selectedStep3RowIds, false)}
                               className="px-3 py-1 bg-white hover:bg-slate-50 border border-purple-200 text-purple-700 rounded-lg text-xs font-bold transition-all flex items-center gap-1"
                            >
                                <PlayCircle size={12} /> Unhold Selected
