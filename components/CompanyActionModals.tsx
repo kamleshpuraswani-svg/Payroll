@@ -1658,8 +1658,6 @@ export const RunPayrollModal: React.FC<{
       // A hold made in this payroll run carries the run's month; anything else is from a previous payroll.
       const isCurrentMonthHold = (emp: any) => (emp?.holdMonth || '') === selectedPayrollMonth;
       const onHoldEmployeesAll = payrollEmployees.filter(e => e.payrollStatus === 'On Hold');
-      const currentMonthOnHoldCount = onHoldEmployeesAll.filter(isCurrentMonthHold).length;
-      const previousOnHoldCount = onHoldEmployeesAll.length - currentMonthOnHoldCount;
       const totalOnHoldCount = onHoldEmployeesAll.length;
       // Rows in the details panel: everyone on hold when it was opened, plus anyone held since.
       const onHoldPanelRows = payrollEmployees.filter(e => wizardOnHoldListIds.includes(e.id) || e.payrollStatus === 'On Hold');
@@ -2870,19 +2868,6 @@ export const RunPayrollModal: React.FC<{
                                         <Eye size={16} />
                                      </button>
                                   </div>
-                                  {totalOnHoldCount === 0 ? (
-                                     <p className="text-[10px] text-slate-400 mt-0">No employees on hold</p>
-                                  ) : (
-                                     <p className="text-[10px] text-slate-500 mt-0 font-medium">
-                                        {previousOnHoldCount > 0 && (
-                                           <span><span className="font-bold text-slate-700">{previousOnHoldCount}</span> previous payrolls</span>
-                                        )}
-                                        {previousOnHoldCount > 0 && currentMonthOnHoldCount > 0 && <span className="mx-1 text-slate-300">·</span>}
-                                        {currentMonthOnHoldCount > 0 && (
-                                           <span><span className="font-bold text-slate-700">{currentMonthOnHoldCount}</span> this month</span>
-                                        )}
-                                     </p>
-                                  )}
                                </div>
                             </div>
                          )}
