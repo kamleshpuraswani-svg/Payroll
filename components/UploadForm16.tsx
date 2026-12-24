@@ -34,6 +34,7 @@ import {
   downloadForm16PartB,
   downloadForm16BothZip
 } from './form16PdfGenerator';
+import { supabase } from '../services/supabaseClient';
 
 interface Form16Record {
   id: string;
@@ -55,6 +56,57 @@ interface Form16Record {
 }
 
 const BUSINESS_UNITS_LIST = ['CollabCRM', '300 Minds', 'MindInventory', 'BlueWhale Tech'];
+
+// ---------------------------------------------------------------------------
+// Persistence (form16_records): DB rows replace the demo row with the same id
+// ---------------------------------------------------------------------------
+
+/** Same label format as the demo data, e.g. "23 Dec 2026, 04:30 PM". */
+const nowLabel = () => {
+  const d = new Date();
+  const date = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const time = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+  return `${date}, ${time}`;
+};
+
+const toForm16Row = (r: Form16Record) => ({
+  id: r.id,
+  emp_id: r.empId,
+  emp_name: r.empName,
+  department: r.department,
+  pan: r.pan,
+  financial_year: r.financialYear,
+  assessment_year: r.assessmentYear,
+  status: r.status,
+  failure_reason: r.failureReason ?? null,
+  part_a_file_name: r.partAFileName ?? null,
+  part_b_file_name: r.partBFileName ?? null,
+  gross_salary: r.grossSalary,
+  tds_deducted: r.tdsDeducted,
+  uploaded_at: r.uploadedAt,
+  uploaded_by: r.uploadedBy,
+  business_unit: r.businessUnit ?? null,
+  updated_at: new Date().toISOString(),
+});
+
+const fromForm16Row = (row: any): Form16Record => ({
+  id: row.id,
+  empId: row.emp_id,
+  empName: row.emp_name || '',
+  department: row.department || '',
+  pan: row.pan || '',
+  financialYear: row.financial_year,
+  assessmentYear: row.assessment_year || '',
+  status: row.status,
+  failureReason: row.failure_reason || undefined,
+  partAFileName: row.part_a_file_name || undefined,
+  partBFileName: row.part_b_file_name || undefined,
+  grossSalary: Number(row.gross_salary) || 0,
+  tdsDeducted: Number(row.tds_deducted) || 0,
+  uploadedAt: row.uploaded_at || '',
+  uploadedBy: row.uploaded_by || '',
+  businessUnit: row.business_unit || undefined,
+});
 
 const INITIAL_RECORDS: Form16Record[] = [
   // FY 2024-25 Records (Top 6 rows contain Ready to Publish, Pending, Published, and all 3 Failed reasons)
@@ -719,6 +771,46 @@ export const UploadForm16: React.FC = () => {
     };
   }, []);
 
+  // Saved uploads / publishes from the database override the demo rows.
+  useEffect(() => {
+    let cancelled = false;
+    supabase.from('form16_records').select('*').then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) { console.error('Error loading Form-16 records:', error); return; }
+      if (!data || data.length === 0) return;
+      const saved = new Map(data.map((row: any) => [row.id, fromForm16Row(row)]));
+      setRecords(prev => {
+        const merged = prev.map(r => saved.get(r.id) || r);
+        const known = new Set(prev.map(r => r.id));
+        return [...merged, ...Array.from(saved.values()).filter(r => !known.has(r.id))];
+      });
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const recordsRef = useRef(records);
+  recordsRef.current = records;
+
+  /** Apply a change to the records and save the rows it changed. */
+  const commitRecords = (mapper: (r: Form16Record) => Form16Record) => {
+    const changed: Form16Record[] = [];
+    const next = recordsRef.current.map(r => {
+      const n = mapper(r);
+      if (n !== r) changed.push(n);
+      return n;
+    });
+    recordsRef.current = next;
+    setRecords(next);
+    if (changed.length === 0) return;
+    supabase.from('form16_records').upsert(changed.map(toForm16Row), { onConflict: 'id' })
+      .then(({ error }) => {
+        if (error) {
+          console.error('Error saving Form-16 records:', error);
+          showToast('Could not save the change. Please try again.');
+        }
+      });
+  };
+
   // Mapping Preview State (Step 2)
   const [mappingRecords, setMappingRecords] = useState<Form16MappingItem[]>(MOCK_MAPPING_DATA);
   const [mappingFilter, setMappingFilter] = useState<'ALL' | 'MATCHED' | 'ERRORS'>('ALL');
@@ -728,6 +820,8 @@ export const UploadForm16: React.FC = () => {
 
   // Single Upload State
   const [singleEmpId, setSingleEmpId] = useState('');
+  // Row (employee + FY) the single upload was opened from
+  const [singleRecordId, setSingleRecordId] = useState('');
   const [singlePartAFile, setSinglePartAFile] = useState<File | null>(null);
   const [singlePartBFile, setSinglePartBFile] = useState<File | null>(null);
   const [singleZipFile, setSingleZipFile] = useState<File | null>(null);
@@ -1141,8 +1235,7 @@ export const UploadForm16: React.FC = () => {
     setBulkModalStep(1);
     setBulkFile(null);
 
-    setRecords((prev) =>
-      prev.map((r) => {
+    commitRecords((r) => {
         if (r.financialYear !== currentBulkFY) return r;
 
         const mappedItem = mappingRecords.find((m) => m.empCode === r.empId);
@@ -1157,7 +1250,7 @@ export const UploadForm16: React.FC = () => {
               return {
                 ...r,
                 status: 'Published' as const,
-                uploadedAt: 'Just now',
+                uploadedAt: nowLabel(),
                 uploadedBy: 'HR Admin (Published)'
               };
             }
@@ -1174,14 +1267,13 @@ export const UploadForm16: React.FC = () => {
               ...r,
               status: 'Failed' as const,
               failureReason: reason,
-              uploadedAt: 'Just now',
+              uploadedAt: nowLabel(),
               uploadedBy: 'System'
             };
           }
         }
         return r;
-      })
-    );
+      });
 
     const successCount = mappingRecords.filter((m) => m.status === 'MATCHED').length;
     showToast(`Form-16 successfully published to ${successCount} employees' accounts!`);
@@ -1189,8 +1281,8 @@ export const UploadForm16: React.FC = () => {
 
   // Single Upload Helpers & Handlers
   const singleCurrentEmp = useMemo(() => {
-    return records.find((r) => r.empId === singleEmpId);
-  }, [records, singleEmpId]);
+    return records.find((r) => r.id === singleRecordId);
+  }, [records, singleRecordId]);
 
   const handleSingleUploadSubmit = () => {
     if (!singleEmpId) return;
@@ -1205,34 +1297,30 @@ export const UploadForm16: React.FC = () => {
 
       if (singleSimulateFail) {
         setSingleUploadStatus('FAILED');
-        setRecords((prev) =>
-          prev.map((r) =>
-            r.empId === singleEmpId
+        commitRecords((r) =>
+            r.id === singleRecordId
               ? {
                   ...r,
                   status: 'Failed' as const,
                   failureReason: 'Part B missing for this PAN number',
-                  uploadedAt: 'Just now',
+                  uploadedAt: nowLabel(),
                   uploadedBy: 'System'
                 }
-              : r
-          )
-        );
+              : r);
       } else {
         setSingleUploadStatus('SUCCESS');
-        setRecords((prev) =>
-          prev.map((r) =>
-            r.empId === singleEmpId
+        commitRecords((r) =>
+            r.id === singleRecordId
               ? {
                   ...r,
                   status: 'Ready to Publish' as const,
-                  uploadedAt: 'Just now',
+                  uploadedAt: nowLabel(),
                   uploadedBy: 'HR Admin',
-                  failureReason: undefined
+                  failureReason: undefined,
+                  partAFileName: singlePartAFile?.name || singleZipFile?.name || r.partAFileName,
+                  partBFileName: singlePartBFile?.name || singleZipFile?.name || r.partBFileName
                 }
-              : r
-          )
-        );
+              : r);
       }
     }, 2000);
 
@@ -1241,20 +1329,17 @@ export const UploadForm16: React.FC = () => {
 
   const handleSinglePublishSubmit = () => {
     if (!singleEmpId) return;
-    const emp = records.find((r) => r.empId === singleEmpId);
-    setRecords((prev) =>
-      prev.map((r) =>
-        r.empId === singleEmpId
+    const emp = records.find((r) => r.id === singleRecordId);
+    commitRecords((r) =>
+        r.id === singleRecordId
           ? {
               ...r,
               status: 'Published' as const,
-              uploadedAt: 'Just now',
+              uploadedAt: nowLabel(),
               uploadedBy: 'HR Admin (Published)',
               failureReason: undefined
             }
-          : r
-      )
-    );
+          : r);
     setIsSingleUploadModalOpen(false);
     setSingleUploadStep(1);
     setSinglePartAFile(null);
@@ -1320,18 +1405,15 @@ export const UploadForm16: React.FC = () => {
     if (selectedForPublish.length === 0) return;
     const count = selectedForPublish.length;
 
-    setRecords((prev) =>
-      prev.map((r) =>
+    commitRecords((r) =>
         selectedForPublish.includes(r.id)
           ? {
               ...r,
               status: 'Published' as const,
-              uploadedAt: 'Just now',
+              uploadedAt: nowLabel(),
               uploadedBy: 'HR Admin (Published)'
             }
-          : r
-      )
-    );
+          : r);
 
     setIsPublishModalOpen(false);
     showToast(`Form-16 published successfully for ${count} employee${count > 1 ? 's' : ''}!`);
@@ -2196,6 +2278,7 @@ export const UploadForm16: React.FC = () => {
                           <button
                             onClick={() => {
                               setSingleEmpId(row.empId);
+                              setSingleRecordId(row.id);
                               setSinglePartAFile(null);
                               setSinglePartBFile(null);
                               setSingleUploadStep(1);
@@ -3741,18 +3824,15 @@ export const UploadForm16: React.FC = () => {
                   if (publishConfirmTarget.type === 'bulk') {
                     const idsToPublish = publishConfirmTarget.ids;
                     const count = publishConfirmTarget.count;
-                    setRecords((prev) =>
-                      prev.map((r) =>
+                    commitRecords((r) =>
                         idsToPublish.includes(r.id)
                           ? {
                               ...r,
                               status: 'Published' as const,
-                              uploadedAt: 'Just now',
+                              uploadedAt: nowLabel(),
                               uploadedBy: 'HR Admin (Published)'
                             }
-                          : r
-                      )
-                    );
+                          : r);
                     showToast(
                       `Form-16 published successfully for ${count} employee${count > 1 ? 's' : ''}!`
                     );
@@ -3760,18 +3840,15 @@ export const UploadForm16: React.FC = () => {
                     setIsSelectionMode(false);
                   } else {
                     const rec = publishConfirmTarget.record;
-                    setRecords((prev) =>
-                      prev.map((r) =>
+                    commitRecords((r) =>
                         r.id === rec.id
                           ? {
                               ...r,
                               status: 'Published' as const,
-                              uploadedAt: 'Just now',
+                              uploadedAt: nowLabel(),
                               uploadedBy: 'HR Admin (Published)'
                             }
-                          : r
-                      )
-                    );
+                          : r);
                     showToast(`Form-16 published successfully to employee (${rec.empName})!`);
                   }
                   setPublishConfirmTarget(null);
