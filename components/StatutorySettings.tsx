@@ -888,15 +888,17 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                             </td>
                                             <td className="px-6 py-4 text-right">
                                                 <div className="inline-flex items-center justify-end gap-1">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openAuditHistory(row.key)}
-                                                        title={`Audit History - ${row.label}`}
-                                                        aria-label={`Audit History ${row.label}`}
-                                                        className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors inline-flex items-center justify-center"
-                                                    >
-                                                        <AuditHistoryIcon size={16} />
-                                                    </button>
+                                                    {row.key !== 'tds' && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openAuditHistory(row.key)}
+                                                            title={`Audit History - ${row.label}`}
+                                                            aria-label={`Audit History ${row.label}`}
+                                                            className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors inline-flex items-center justify-center"
+                                                        >
+                                                            <AuditHistoryIcon size={16} />
+                                                        </button>
+                                                    )}
                                                     <button
                                                         type="button"
                                                         onClick={() => {
