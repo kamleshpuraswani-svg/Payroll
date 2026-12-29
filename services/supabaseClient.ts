@@ -5,6 +5,10 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'placeholder-a
 
 const rawSupabase = createClient(supabaseUrl, supabaseAnonKey);
 
+const isSupabaseConfigured =
+    Boolean(supabaseUrl && !supabaseUrl.includes('placeholder.supabase.co')) &&
+    Boolean(supabaseAnonKey && supabaseAnonKey !== 'placeholder-anon-key');
+
 // Comprehensive mock data repository for application-wide resilience
 const MOCK_DATA: Record<string, any[]> = {
     companies: [
@@ -223,6 +227,13 @@ function wrapQueryBuilder(builder: any, tableName: string, state: { configKey?: 
             if (prop === 'then') {
                 return (onFulfilled?: Function, onRejected?: Function) => {
                     return target.then((res: any) => {
+                        if (isSupabaseConfigured) {
+                            if (res?.error && res.error.code !== 'PGRST116') {
+                                console.error(`[Supabase] ${tableName} ${state.writeType || 'read'} error:`, res.error);
+                            }
+                            return onFulfilled ? onFulfilled(res) : Promise.resolve(res);
+                        }
+
                         const hasError = !!res.error;
                         const isEmptyArray = Array.isArray(res.data) && res.data.length === 0;
                         const isNullData = res.data === null;
@@ -238,6 +249,12 @@ function wrapQueryBuilder(builder: any, tableName: string, state: { configKey?: 
                         }
                         return onFulfilled ? onFulfilled(res) : Promise.resolve(res);
                     }).catch((err: any) => {
+                        if (isSupabaseConfigured) {
+                            console.error(`[Supabase] ${tableName} ${state.writeType || 'read'} exception:`, err);
+                            const errRes = { data: null, error: err };
+                            return onFulfilled ? onFulfilled(errRes) : Promise.resolve(errRes);
+                        }
+
                         if (state.isWrite) {
                             const mutatedData = handleInMemoryMutation(tableName, state);
                             return onFulfilled ? onFulfilled({ data: mutatedData, error: null }) : Promise.resolve({ data: mutatedData, error: null });

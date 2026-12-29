@@ -40,7 +40,7 @@ const ChallanSettings: React.FC = () => {
     const [selectedEmployees, setSelectedEmployees] = useState<number[]>([]);
     const [showGenerateDropdown, setShowGenerateDropdown] = useState(false);
 
-    const [tdsForm, setTdsForm] = useState({
+    const emptyTdsForm = {
         challanAlias: '',
         natureOfPayment: 'Select Option',
         challanNumber: '',
@@ -50,7 +50,18 @@ const ChallanSettings: React.FC = () => {
         bsrCode: '',
         challanDate: '',
         penaltyPaid: '0'
-    });
+    };
+
+    const [tdsForm, setTdsForm] = useState(emptyTdsForm);
+
+    const [generatedChallans, setGeneratedChallans] = useState<Record<string, {
+        status: string;
+        lastActionBy: string;
+        lastActionDate: string;
+        subscribers?: number;
+        selectedEmployees?: number[];
+        tdsForm?: typeof emptyTdsForm;
+    }>>({});
     
     const autoFillTdsForm = () => {
         setTdsForm({
@@ -301,6 +312,19 @@ const ChallanSettings: React.FC = () => {
                 setPtAccountNumber('');
             }
 
+            // Fetch persisted challan generation history & TDS forms for this business unit
+            const { data: historyData, error: historyError } = await supabase
+                .from('operational_config')
+                .select('config_value')
+                .eq('config_key', `challan_history:${selectedTarget}`)
+                .maybeSingle();
+
+            if (!historyError && historyData?.config_value && typeof historyData.config_value === 'object') {
+                setGeneratedChallans(historyData.config_value);
+            } else {
+                setGeneratedChallans({});
+            }
+
             // Fetch pre-fill data for read-only fields
             try {
                 // Fetch pfNumber
@@ -396,6 +420,63 @@ const ChallanSettings: React.FC = () => {
         setActiveTab(tab);
     };
 
+    const persistGeneratedChallan = async (
+        tab: string,
+        periodName: string,
+        options?: { subscribers?: number; selectedEmployees?: number[]; tdsForm?: typeof emptyTdsForm }
+    ) => {
+        if (!periodName) return;
+        const key = `${tab}|${periodName}`;
+        const nowLabel = new Date().toLocaleString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+        }).replace(',', '');
+        const entry = {
+            status: 'Generated',
+            lastActionBy: 'HR Manager',
+            lastActionDate: nowLabel,
+            ...(options?.subscribers !== undefined ? { subscribers: options.subscribers } : {}),
+            ...(options?.selectedEmployees ? { selectedEmployees: options.selectedEmployees } : {}),
+            ...(options?.tdsForm ? { tdsForm: options.tdsForm } : {})
+        };
+        const updated = { ...generatedChallans, [key]: entry };
+        setGeneratedChallans(updated);
+        try {
+            const { error } = await supabase
+                .from('operational_config')
+                .upsert({
+                    config_key: `challan_history:${selectedTarget}`,
+                    config_value: updated,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'config_key' });
+            if (error) throw error;
+        } catch (err) {
+            console.error('Error saving challan generation record:', err);
+        }
+    };
+
+    const openRspForPeriod = (periodName: string) => {
+        setSelectedMonthForRsp(periodName);
+        const saved = generatedChallans[`${activeTab}|${periodName}`];
+        if (saved?.tdsForm) {
+            setTdsForm({ ...emptyTdsForm, ...saved.tdsForm });
+        } else {
+            setTdsForm({ ...emptyTdsForm });
+        }
+        if (saved?.selectedEmployees) {
+            setSelectedEmployees(saved.selectedEmployees);
+        } else {
+            setSelectedEmployees([]);
+        }
+        setTdsStep(1);
+        setShowGenerateDropdown(false);
+        setIsRspOpen(true);
+    };
+
     const downloadExcel = () => {
         const headers = ['Employee Code', 'Employee Name', 'Designation', 'Father Name', 'Date of Joining', 'Date of Leaving', 'Professional Tax', 'Gross Amount'];
         const dummyData = [
@@ -408,6 +489,7 @@ const ChallanSettings: React.FC = () => {
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Professional Tax");
         XLSX.writeFile(wb, "Professional_Tax_Report.xlsx");
+        persistGeneratedChallan('Professional Tax', selectedMonthForRsp, { subscribers: 150 });
         setShowGenerateDropdown(false);
     };
 
@@ -431,6 +513,7 @@ const ChallanSettings: React.FC = () => {
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "ESI Return");
         XLSX.writeFile(wb, "ESI_Return_Report.xlsx");
+        persistGeneratedChallan('ESI', selectedMonthForRsp, { subscribers: 120 });
         setIsRspOpen(false);
     };
 
@@ -450,6 +533,7 @@ const ChallanSettings: React.FC = () => {
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Provident Fund");
         XLSX.writeFile(wb, "Provident_Fund_Report.xlsx");
+        persistGeneratedChallan('Provident Fund', selectedMonthForRsp, { subscribers: 135 });
         setShowGenerateDropdown(false);
     };
 
@@ -466,6 +550,7 @@ const ChallanSettings: React.FC = () => {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        persistGeneratedChallan('Provident Fund', selectedMonthForRsp, { subscribers: 135 });
         setShowGenerateDropdown(false);
     };
 
@@ -523,6 +608,11 @@ const ChallanSettings: React.FC = () => {
             ? `TDS_Return_${selectedMonthForRsp.replace(/\s+/g, '_')}.xlsx`
             : "TDS_Return_Report.xlsx";
         XLSX.writeFile(wb, fileName);
+        persistGeneratedChallan('TDS', selectedMonthForRsp, {
+            subscribers: selectedEmployees.length,
+            selectedEmployees: [...selectedEmployees],
+            tdsForm: { ...tdsForm }
+        });
         setIsRspOpen(false);
         setTdsStep(1);
         setSelectedEmployees([]);
@@ -663,6 +753,7 @@ const ChallanSettings: React.FC = () => {
         doc.text("Authorized Signature", 14, finalY + 110);
         
         doc.save("Form_5_Professional_Tax.pdf");
+        persistGeneratedChallan('Professional Tax', selectedMonthForRsp, { subscribers: 150 });
         setShowGenerateDropdown(false);
     };
 
@@ -806,6 +897,7 @@ const ChallanSettings: React.FC = () => {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        persistGeneratedChallan('Professional Tax', selectedMonthForRsp, { subscribers: 150 });
         setShowGenerateDropdown(false);
     };
 
@@ -951,7 +1043,10 @@ const ChallanSettings: React.FC = () => {
                         </thead>
                         <tbody className="divide-y divide-slate-100 bg-white">
                             {activeTab === 'TDS' && tdsPeriodType === 'Quarterly' ? (
-                                dummyQuartersData.map((item, index) => (
+                                dummyQuartersData.map((rawItem, index) => {
+                                    const saved = generatedChallans[`${activeTab}|${rawItem.name}`];
+                                    const item = saved ? { ...rawItem, ...saved } : rawItem;
+                                    return (
                                     <tr key={item.name} className="hover:bg-slate-50/60 transition-colors">
                                         <td className="px-6 py-4 text-slate-600 font-normal">{index + 1}</td>
                                         <td className="px-6 py-4">
@@ -964,7 +1059,11 @@ const ChallanSettings: React.FC = () => {
                                         </td>
                                         <td className="px-6 py-4 text-slate-700 font-normal text-sm">{item.subscribers}</td>
                                         <td className="px-6 py-4">
-                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/80">
+                                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                                                item.status === 'Generated'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                                                    : 'bg-amber-50 text-amber-700 border-amber-200/80'
+                                            }`}>
                                                 {item.status}
                                             </span>
                                         </td>
@@ -977,10 +1076,7 @@ const ChallanSettings: React.FC = () => {
                                         <td className="px-6 py-4 text-right">
                                             <button
                                                 type="button"
-                                                onClick={() => {
-                                                    setSelectedMonthForRsp(item.name);
-                                                    setIsRspOpen(true);
-                                                }}
+                                                onClick={() => openRspForPeriod(item.name)}
                                                 className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer inline-flex items-center justify-center"
                                                 title="Generate Challan"
                                             >
@@ -988,15 +1084,23 @@ const ChallanSettings: React.FC = () => {
                                             </button>
                                         </td>
                                     </tr>
-                                ))
+                                    );
+                                })
                             ) : (
-                                dummyMonthsData.map((item, index) => (
+                                dummyMonthsData.map((rawItem, index) => {
+                                    const saved = generatedChallans[`${activeTab}|${rawItem.month}`];
+                                    const item = saved ? { ...rawItem, ...saved } : rawItem;
+                                    return (
                                     <tr key={item.month} className="hover:bg-slate-50/60 transition-colors">
                                         <td className="px-6 py-4 text-slate-600 font-normal">{index + 1}</td>
                                         <td className="px-6 py-4 font-normal text-slate-800 text-sm">{item.month}</td>
                                         <td className="px-6 py-4 text-slate-700 font-normal text-sm">{item.subscribers}</td>
                                         <td className="px-6 py-4">
-                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/80">
+                                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                                                item.status === 'Generated'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                                                    : 'bg-amber-50 text-amber-700 border-amber-200/80'
+                                            }`}>
                                                 {item.status}
                                             </span>
                                         </td>
@@ -1009,10 +1113,7 @@ const ChallanSettings: React.FC = () => {
                                         <td className="px-6 py-4 text-right">
                                             <button
                                                 type="button"
-                                                onClick={() => {
-                                                    setSelectedMonthForRsp(item.month);
-                                                    setIsRspOpen(true);
-                                                }}
+                                                onClick={() => openRspForPeriod(item.month)}
                                                 className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer inline-flex items-center justify-center"
                                                 title="Generate Challan"
                                             >
@@ -1020,7 +1121,8 @@ const ChallanSettings: React.FC = () => {
                                             </button>
                                         </td>
                                     </tr>
-                                ))
+                                    );
+                                })
                             )}
                         </tbody>
                     </table>
@@ -1260,7 +1362,7 @@ const ChallanSettings: React.FC = () => {
                                                     </div>
                                                     <div className="space-y-1.5 col-span-2 sm:col-span-1">
                                                         <label className="text-sm font-semibold text-slate-700">Challan Date</label>
-                                                        <input type="date" className="w-full px-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-sky-500" />
+                                                        <input type="date" value={tdsForm.challanDate} onChange={(e) => setTdsForm({...tdsForm, challanDate: e.target.value})} className="w-full px-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-sky-500" />
                                                     </div>
                                                 </div>
 
@@ -1279,7 +1381,7 @@ const ChallanSettings: React.FC = () => {
                                                     </div>
                                                     <div className="space-y-1.5 col-span-2 sm:col-span-1">
                                                         <label className="text-sm font-semibold text-slate-700">Penalty Paid</label>
-                                                        <input type="number" className="w-full px-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-sky-500" placeholder="₹ 0.00" defaultValue="0" />
+                                                        <input type="number" value={tdsForm.penaltyPaid} onChange={(e) => setTdsForm({...tdsForm, penaltyPaid: e.target.value})} className="w-full px-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-sky-500" placeholder="₹ 0.00" />
                                                     </div>
                                                     <div className="space-y-1.5 col-span-2 sm:col-span-1">
                                                         <label className="text-sm font-semibold text-slate-700">Total Amount</label>

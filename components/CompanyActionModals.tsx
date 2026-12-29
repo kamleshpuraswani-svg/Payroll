@@ -1395,7 +1395,7 @@ export const RunPayrollModal: React.FC<{
             if (payslipRecords.length > 0) {
                const { error: payslipError } = await supabase
                   .from('payslips')
-                  .insert(payslipRecords);
+                  .upsert(payslipRecords, { onConflict: 'employee_id,month,year' });
 
                if (payslipError) throw payslipError;
             }

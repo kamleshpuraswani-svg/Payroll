@@ -1,7 +1,8 @@
 // COPIED from insights.html and pay_dashboard_full.html (Insights page header, sub-heading, Business Unit filter, 12-column dashboard grid, widget cards, and single-BU message).
 // Embedded in the payroll app's "Insights" screen: the app supplies the sidebar and header,
 // so the original AppShell / Breadcrumb wrapper (and react-router) are not used here.
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { supabase } from '../../services/supabaseClient.ts'
 import InfoTip from '../components/cc/InfoTip.jsx'
 import Button from '../components/cc/Button.jsx'
 import { PeopleMultiSelect } from '../components/Select.jsx'
@@ -14,6 +15,8 @@ import { widgets } from '../data/widgetCatalog.js'
 
 const DEFAULT_MONTH_RANGE = { startMonth: '2026-04', endMonth: '2027-03' }
 const DEFAULT_YEAR = { year: 2026 }
+const INSIGHTS_CONFIG_KEY = 'insights_widget_selection'
+const VALID_WIDGET_IDS = new Set(widgets.map(w => w.id))
 
 const FULL_WIDGETS = new Set([5, 14, 18, 19])
 const THIRD_WIDGETS = new Set([26, 27])
@@ -33,6 +36,54 @@ export default function PayrollInsights() {
   const [panelOpen, setPanelOpen] = useState(false)
   const [logicWidget, setLogicWidget] = useState(null)
 
+  useEffect(() => {
+    let cancelled = false
+    supabase
+      .from('operational_config')
+      .select('config_value')
+      .eq('config_key', INSIGHTS_CONFIG_KEY)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled || error || !data?.config_value) return
+        const cfg = data.config_value
+        if (Array.isArray(cfg.selectedIds)) {
+          const valid = cfg.selectedIds.filter(id => VALID_WIDGET_IDS.has(id))
+          if (valid.length > 0 || cfg.selectedIds.length === 0) {
+            setSelectedIds(valid)
+          }
+        }
+        if (Array.isArray(cfg.selectedUnitNames)) {
+          setSelectedUnitNames(cfg.selectedUnitNames)
+        }
+        if (cfg.globalRange?.startMonth && cfg.globalRange?.endMonth) {
+          setGlobalRange(cfg.globalRange)
+        }
+      })
+    return () => { cancelled = true }
+  }, [])
+
+  function persistInsightsConfig(patch) {
+    const nextConfig = {
+      selectedIds,
+      selectedUnitNames,
+      globalRange,
+      ...patch
+    }
+    supabase
+      .from('operational_config')
+      .upsert(
+        {
+          config_key: INSIGHTS_CONFIG_KEY,
+          config_value: nextConfig,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'config_key' }
+      )
+      .then(({ error }) => {
+        if (error) console.error('Error saving Insights preferences:', error)
+      })
+  }
+
   const activeUnits = selectedUnitNames.length
     ? BUSINESS_UNITS.filter(u => selectedUnitNames.includes(u.name))
     : BUSINESS_UNITS
@@ -40,11 +91,13 @@ export default function PayrollInsights() {
 
   function handleUnitsChange(names) {
     setSelectedUnitNames(names)
+    persistInsightsConfig({ selectedUnitNames: names })
   }
 
   function handleGlobalRangeChange(range) {
     setGlobalRange(range)
     setMonthRanges({})
+    persistInsightsConfig({ globalRange: range })
   }
 
   const getMonthRange = (id) => monthRanges[id] || globalRange
@@ -218,6 +271,7 @@ export default function PayrollInsights() {
           onSave={(next) => {
             setSelectedIds(next)
             setPanelOpen(false)
+            persistInsightsConfig({ selectedIds: next })
           }}
         />
       )}
