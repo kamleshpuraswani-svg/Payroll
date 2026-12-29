@@ -43,13 +43,17 @@ interface ComponentChangeHistory {
     newValue: string;
 }
 
-// Generate months from April 2026 onwards (24 months)
+// Generate months spanning past, current, and upcoming years (unrestricted)
 const generateEffectiveMonths = (): string[] => {
     const months: string[] = [];
-    const start = new Date(2026, 3, 1); // April 2026
-    for (let i = 0; i < 24; i++) {
-        const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
-        months.push(d.toLocaleString('en-IN', { month: 'long', year: 'numeric' }));
+    const now = new Date();
+    const startYear = Math.min(2024, now.getFullYear() - 2);
+    const endYear = Math.max(2028, now.getFullYear() + 2);
+    for (let y = startYear; y <= endYear; y++) {
+        for (let m = 0; m < 12; m++) {
+            const d = new Date(y, m, 1);
+            months.push(d.toLocaleString('en-IN', { month: 'long', year: 'numeric' }));
+        }
     }
     return months;
 };
@@ -64,6 +68,21 @@ const toISOEffectiveDate = (monthStr: string): string | null => {
     const year = d.getFullYear();
     const month = String(d.getMonth() + 1).padStart(2, '0');
     return `${year}-${month}-01`;
+};
+
+// Converts ISO date like "2026-04-01" back to display string "April 2026"
+const fromISOEffectiveDate = (dateStr?: string | null, fallback?: string): string => {
+    const defaultVal = fallback || new Date().toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+    if (!dateStr) return defaultVal;
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? new Date(`${dateStr}T00:00:00`) : new Date(`1 ${dateStr}`);
+    if (isNaN(d.getTime())) return defaultVal;
+    return d.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+};
+
+const isProtectedSalaryComponent = (item?: { name?: string; isSystem?: boolean } | null): boolean => {
+    if (!item) return false;
+    const normalized = (item.name || '').trim().toLowerCase();
+    return Boolean(item.isSystem || normalized === 'basic' || normalized === 'basic salary' || normalized === 'leave encashment');
 };
 
 interface SalaryComponent {
@@ -157,9 +176,34 @@ const INITIAL_DATA: SalaryComponent[] = [
         payslipName: 'Basic',
         considerEPF: true,
         considerESI: true,
+        isSystem: true,
         lastModified: 'By Kamlesh P.\nAt 6:38 PM, Nov 17, 2025',
         created: 'By Kamlesh P.\nAt 5:38 PM, Nov 17, 2025',
         effectiveDate: '2025-04-01'
+    },
+    {
+        id: 'leave-encashment',
+        name: 'Leave Encashment',
+        type: 'Variable Pay',
+        calculation: 'As per encashment rules',
+        taxable: 'Partially Exempt',
+        status: true,
+        category: 'Earnings',
+        amountOrPercent: '0',
+        calcMethod: 'Flat',
+        payslipName: 'Leave Encashment',
+        frequency: 'One-time',
+        considerEPF: false,
+        considerESI: false,
+        isSystem: true,
+        includeInCTC: false,
+        includeInGross: true,
+        includeInPayout: true,
+        showInPayslip: true,
+        showOnSalaryRegister: true,
+        lastModified: 'By System',
+        created: 'By System',
+        effectiveDate: '2026-04-01'
     },
     {
         id: '2',
@@ -748,7 +792,9 @@ const AddEarningComponentForm: React.FC<AddEarningFormProps> = ({ onCancel, onSa
     const [name, setName] = useState(initialData?.name || '');
     const [payslipName, setPayslipName] = useState(initialData?.payslipName || '');
     const currentMonthStrEarning = new Date().toLocaleString('en-IN', { month: 'long', year: 'numeric' });
-    const [effectiveDate, setEffectiveDate] = useState(initialData ? currentMonthStrEarning : EFFECTIVE_MONTHS[0]);
+    const [effectiveDate, setEffectiveDate] = useState(() =>
+        initialData ? fromISOEffectiveDate(initialData.effectiveDate, currentMonthStrEarning) : currentMonthStrEarning
+    );
     const [activeTab, setActiveTab] = useState<'Configuration' | 'History'>('Configuration');
     const [history] = useState<ComponentChangeHistory[]>((initialData as any)?.history || []);
     const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
@@ -1157,11 +1203,7 @@ const AddEarningComponentForm: React.FC<AddEarningFormProps> = ({ onCancel, onSa
                                 <label className="block text-xs font-bold text-slate-500 mb-1.5">Effective Month <span className="text-rose-500">*</span></label>
                                 <div className="relative w-44">
                                     <select value={effectiveDate} onChange={e => setEffectiveDate(e.target.value)} className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 text-slate-600 appearance-none bg-white">
-                                        {EFFECTIVE_MONTHS.filter(m => {
-                                            const mDate = new Date(`1 ${m}`);
-                                            const now = new Date();
-                                            return mDate >= new Date(now.getFullYear(), now.getMonth(), 1);
-                                        }).map(m => (
+                                        {Array.from(new Set([...EFFECTIVE_MONTHS, ...(effectiveDate ? [effectiveDate] : [])])).map(m => (
                                             <option key={m} value={m}>{m}</option>
                                         ))}
                                     </select>
@@ -1698,7 +1740,9 @@ const AddDeductionComponentForm: React.FC<AddEarningFormProps> = ({ onCancel, on
     const [customTaxSection, setCustomTaxSection] = useState('');
     const [isSectionDropdownOpen, setIsSectionDropdownOpen] = useState(false);
     const currentMonthStrDeduction = new Date().toLocaleString('en-IN', { month: 'long', year: 'numeric' });
-    const [effectiveDate, setEffectiveDate] = useState(initialData ? currentMonthStrDeduction : EFFECTIVE_MONTHS[0]);
+    const [effectiveDate, setEffectiveDate] = useState(() =>
+        initialData ? fromISOEffectiveDate(initialData.effectiveDate, currentMonthStrDeduction) : currentMonthStrDeduction
+    );
     const [activeTab, setActiveTab] = useState<'Configuration' | 'History'>('Configuration');
     const [history] = useState<ComponentChangeHistory[]>((initialData as any)?.history || []);
     const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
@@ -2031,11 +2075,7 @@ const AddDeductionComponentForm: React.FC<AddEarningFormProps> = ({ onCancel, on
                                 <label className="block text-sm font-semibold text-slate-700 mb-1.5">Effective Month <span className="text-rose-500">*</span></label>
                                 <div className="relative w-44">
                                     <select value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 text-slate-600 appearance-none bg-white">
-                                        {EFFECTIVE_MONTHS.filter(m => {
-                                            const mDate = new Date(`1 ${m}`);
-                                            const now = new Date();
-                                            return mDate >= new Date(now.getFullYear(), now.getMonth(), 1);
-                                        }).map(m => (
+                                        {Array.from(new Set([...EFFECTIVE_MONTHS, ...(effectiveDate ? [effectiveDate] : [])])).map(m => (
                                             <option key={m} value={m}>{m}</option>
                                         ))}
                                     </select>
@@ -2826,7 +2866,7 @@ const HRSalaryComponents: React.FC = () => {
                 lastModified: item.last_updated_by,
                 createdAt: item.created_at,
                 updatedAt: item.updated_at,
-                isSystem: item.is_system,
+                isSystem: isProtectedSalaryComponent({ name: item.name, isSystem: item.is_system }),
                 targetId: item.target_id,
                 targetType: item.target_type,
                 considerGratuity: item.consider_gratuity,
@@ -2996,9 +3036,10 @@ const HRSalaryComponents: React.FC = () => {
 
     const confirmDelete = async () => {
         if (deleteConfirmation.id) {
+            const targetComp = components.find(c => c.id === deleteConfirmation.id) || filteredData.find(c => c.id === deleteConfirmation.id);
             const isMock = deleteConfirmation.id.startsWith('mock-');
-            if (isMock) {
-                alert("Default components cannot be deleted.");
+            if (isMock || isProtectedSalaryComponent(targetComp)) {
+                alert("System defined components cannot be deleted.");
                 setDeleteConfirmation({ isOpen: false, id: null });
                 return;
             }
@@ -3119,6 +3160,7 @@ const HRSalaryComponents: React.FC = () => {
             consider_nps: data.considerNPS,
             show_on_salary_register: data.showOnSalaryRegister,
             show_rate_on_salary_slip: data.showRateOnSalarySlip,
+            is_system: editingComponent?.isSystem || isProtectedSalaryComponent({ name: data.name }),
             last_updated_by: 'Admin'
         } as any;
 
@@ -3148,7 +3190,13 @@ const HRSalaryComponents: React.FC = () => {
                 setComponents(prev => [updatedComp, ...prev]);
             }
 
-            await supabase.from('salary_components').upsert([payload]);
+            if (editingComponent && !editingComponent.id.startsWith('mock-')) {
+                const { error } = await supabase.from('salary_components').update(payload).eq('id', editingComponent.id);
+                if (error) throw error;
+            } else {
+                const { error } = await supabase.from('salary_components').insert([payload]);
+                if (error) throw error;
+            }
         } catch (err: any) {
             console.error('Error saving component to db:', err);
         } finally {
@@ -3551,19 +3599,17 @@ const HRSalaryComponents: React.FC = () => {
                                                     </div>
                                                     <button
                                                         onClick={() => {
-                                                            const isBasic = item.name?.trim().toLowerCase() === 'basic';
-                                                            const isRestricted = isBasic || item.isSystem;
-                                                            if (!isRestricted) {
+                                                            if (!isProtectedSalaryComponent(item)) {
                                                                 handleDeleteClick(item.id);
                                                             }
                                                         }}
-                                                        disabled={item.name?.trim().toLowerCase() === 'basic' || item.isSystem}
+                                                        disabled={isProtectedSalaryComponent(item)}
                                                         className={`p-1.5 rounded-md transition-colors ${
-                                                            (item.name?.trim().toLowerCase() === 'basic' || item.isSystem)
+                                                            isProtectedSalaryComponent(item)
                                                                 ? 'text-slate-200 cursor-not-allowed bg-slate-50/50' 
                                                                 : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
                                                         }`}
-                                                        title={(item.name?.trim().toLowerCase() === 'basic' || item.isSystem) ? "System defined components cannot be deleted." : "Delete"}
+                                                        title={isProtectedSalaryComponent(item) ? "System defined components cannot be deleted." : "Delete"}
                                                     >
                                                         <Trash2 size={16} />
                                                     </button>
