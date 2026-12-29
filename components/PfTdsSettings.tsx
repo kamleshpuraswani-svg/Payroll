@@ -154,22 +154,40 @@ const PfCheckboxOption: React.FC<{
     </label>
 );
 
-const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
+interface PfTdsSettingsProps {
+    userRole?: string;
+    drawerSection?: 'pf' | 'tds';
+    target?: string;
+    onClose?: () => void;
+    onSaved?: (section: 'pf' | 'tds', updatedAtIso: string) => void;
+}
+
+const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, target, onClose, onSaved }) => {
     // Selection State
-    const [selectedTarget, setSelectedTarget] = useState('bu:MindInventory');
+    const [selectedTarget, setSelectedTarget] = useState(target || 'bu:MindInventory');
     const [paygroups, setPaygroups] = useState<any[]>([]);
     const [isPfExpanded, setIsPfExpanded] = useState(true);
     const [pfLastUpdated, setPfLastUpdated] = useState('Last updated by Gurpreetsingh Dhillon (BL-001) on 06-Oct-2026, 11:07 AM');
 
     // Editing State per section
-    const [isEditingPf, setIsEditingPf] = useState(false);
-    const [isEditingTds, setIsEditingTds] = useState(false);
+    const [isEditingPf, setIsEditingPf] = useState(drawerSection === 'pf');
+    const [isEditingTds, setIsEditingTds] = useState(drawerSection === 'tds');
+
+    useEffect(() => {
+        if (target) setSelectedTarget(target);
+    }, [target]);
+
+    useEffect(() => {
+        if (drawerSection === 'pf') setIsEditingPf(true);
+        if (drawerSection === 'tds') setIsEditingTds(true);
+    }, [drawerSection]);
 
     // PF Data State
     const [enablePf, setEnablePf] = useState(true);
     const [pfNumber, setPfNumber] = useState('AA/AAA/1234567/000');
     const [establishmentName, setEstablishmentName] = useState('TechFlow Systems Pvt Ltd');
     const [epfJoiningDate, setEpfJoiningDate] = useState('2023-01-12');
+    const [pfEffectiveFrom, setPfEffectiveFrom] = useState('2023-01-01');
     const [empRate, setEmpRate] = useState('12');
     const [emprRate, setEmprRate] = useState('8.33');
     const [pensionWageLimit, setPensionWageLimit] = useState('15000');
@@ -325,6 +343,7 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                 setPfNumber(config.pfNumber ?? 'AA/AAA/1234567/000');
                 setEstablishmentName(config.establishmentName ?? 'TechFlow Systems Pvt Ltd');
                 setEpfJoiningDate(config.epfJoiningDate ?? '2023-01-12');
+                setPfEffectiveFrom(config.pfEffectiveFrom ?? '2023-01-01');
                 setEmpRate(config.empRate ?? '12');
                 let rawEmprRate = config.emprRate ?? '8.33';
                 if (typeof rawEmprRate === 'string' && rawEmprRate.includes('%')) {
@@ -420,7 +439,7 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
 
     const handleEditPf = () => {
         setBackupPf({
-            enablePf, pfNumber, establishmentName, epfJoiningDate, empRate, emprRate, empLimit, emprLimit,
+            enablePf, pfNumber, establishmentName, epfJoiningDate, pfEffectiveFrom, empRate, emprRate, empLimit, emprLimit,
             includeEmprContri, includeEmprContriInPayslip, includeEdli, includeEdliCtc, includeEdliPayslip, includeEdliAdminCtc, includeEdliAdminPayslip, includeAdminCharges, employerPensionRate, pensionWageLimit, overrideRate, prorateRestricted,
             considerComponents, belowLimitComponents: [...belowLimitComponents],
             pfContributionBasis, pfWageCeiling,
@@ -437,7 +456,7 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
         try {
             const nowIso = new Date().toISOString();
             const configValue = {
-                enablePf, pfNumber, establishmentName, epfJoiningDate, empRate, emprRate, empLimit, emprLimit,
+                enablePf, pfNumber, establishmentName, epfJoiningDate, pfEffectiveFrom, empRate, emprRate, empLimit, emprLimit,
                 includeEmprContri, includeEmprContriInPayslip, includeEdli, includeEdliCtc, includeEdliPayslip, includeEdliAdminCtc, includeEdliAdminPayslip, includeAdminCharges, employerPensionRate, pensionWageLimit, overrideRate, prorateRestricted,
                 considerComponents, belowLimitComponents,
                 pfContributionBasis, pfWageCeiling,
@@ -452,12 +471,13 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
             const formatted = new Date(nowIso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }).replace(',', '');
             setPfLastUpdated(`Last updated by Gurpreetsingh Dhillon (BL-001) on ${formatted}`);
             setIsEditingPf(false);
+            if (drawerSection === 'pf') onSaved?.('pf', nowIso);
         } catch (err) { console.error('Error saving PF settings:', err); }
     };
     
         const handleCancelPf = () => {
             if (backupPf) {
-                setEnablePf(backupPf.enablePf); setPfNumber(backupPf.pfNumber); setEstablishmentName(backupPf.establishmentName); setEpfJoiningDate(backupPf.epfJoiningDate); setEmpRate(backupPf.empRate); setEmprRate(backupPf.emprRate); setEmpLimit(backupPf.empLimit); setEmprLimit(backupPf.emprLimit);            setIncludeEmprContri(backupPf.includeEmprContri); setIncludeEmprContriInPayslip(backupPf.includeEmprContriInPayslip || false); setIncludeEdli(backupPf.includeEdli); setIncludeEdliCtc(backupPf.includeEdliCtc || false); setIncludeEdliPayslip(backupPf.includeEdliPayslip || false); setIncludeEdliAdminCtc(backupPf.includeEdliAdminCtc || false); setIncludeEdliAdminPayslip(backupPf.includeEdliAdminPayslip || false); setIncludeAdminCharges(backupPf.includeAdminCharges); setEmployerPensionRate(backupPf.employerPensionRate || '8.33'); setPensionWageLimit(backupPf.pensionWageLimit || '15000'); setOverrideRate(backupPf.overrideRate); setProrateRestricted(backupPf.prorateRestricted); setConsiderComponents(backupPf.considerComponents); setBelowLimitComponents(backupPf.belowLimitComponents);
+                setEnablePf(backupPf.enablePf); setPfNumber(backupPf.pfNumber); setEstablishmentName(backupPf.establishmentName); setEpfJoiningDate(backupPf.epfJoiningDate); setPfEffectiveFrom(backupPf.pfEffectiveFrom || '2023-01-01'); setEmpRate(backupPf.empRate); setEmprRate(backupPf.emprRate); setEmpLimit(backupPf.empLimit); setEmprLimit(backupPf.emprLimit);            setIncludeEmprContri(backupPf.includeEmprContri); setIncludeEmprContriInPayslip(backupPf.includeEmprContriInPayslip || false); setIncludeEdli(backupPf.includeEdli); setIncludeEdliCtc(backupPf.includeEdliCtc || false); setIncludeEdliPayslip(backupPf.includeEdliPayslip || false); setIncludeEdliAdminCtc(backupPf.includeEdliAdminCtc || false); setIncludeEdliAdminPayslip(backupPf.includeEdliAdminPayslip || false); setIncludeAdminCharges(backupPf.includeAdminCharges); setEmployerPensionRate(backupPf.employerPensionRate || '8.33'); setPensionWageLimit(backupPf.pensionWageLimit || '15000'); setOverrideRate(backupPf.overrideRate); setProrateRestricted(backupPf.prorateRestricted); setConsiderComponents(backupPf.considerComponents); setBelowLimitComponents(backupPf.belowLimitComponents);
                 setPfContributionBasis(backupPf.pfContributionBasis); setPfWageCeiling(backupPf.pfWageCeiling);
                 setEmprPfContributionBasis(backupPf.emprPfContributionBasis || 'limit'); setEmprPfWageCeiling(backupPf.emprPfWageCeiling || '15000');
                 setPfAdminBasis(backupPf.pfAdminBasis); setPfAdminContributionBasis(backupPf.pfAdminContributionBasis); setPfChallanGrossBasis(backupPf.pfChallanGrossBasis);
@@ -468,6 +488,7 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                 setIsVpfApplicable(backupPf.isVpfApplicable || false); setVpfCalculationBasis(backupPf.vpfCalculationBasis || 'basic'); setConsiderPfPerquisite(backupPf.considerPfPerquisite || false); setPfPerquisiteRate(backupPf.pfPerquisiteRate || '8.25'); setPfPerquisiteLimit(backupPf.pfPerquisiteLimit || '250000');
             }
             setIsEditingPf(false);
+            if (drawerSection === 'pf') onClose?.();
         };
 
     const handleEditTds = () => {
@@ -477,13 +498,15 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
 
     const handleSaveTds = async () => {
         try {
+            const nowIso = new Date().toISOString();
             const configValue = {
                 enableTds, financialYear, defaultRegime, respName, respDesg, respFatherName, respEmail, respMobile, respPan,
                 address: tdsAddress, country: tdsCountry, state: tdsState, townCity: tdsTownCity, zipCode: tdsZipCode
             };
-            const { error } = await supabase.from('operational_config').upsert({ config_key: `tds_settings:${selectedTarget}`, config_value: configValue, updated_at: new Date().toISOString() }, { onConflict: 'config_key' });
+            const { error } = await supabase.from('operational_config').upsert({ config_key: `tds_settings:${selectedTarget}`, config_value: configValue, updated_at: nowIso }, { onConflict: 'config_key' });
             if (error) throw error;
             setIsEditingTds(false);
+            if (drawerSection === 'tds') onSaved?.('tds', nowIso);
         } catch (err) { console.error('Error saving TDS settings:', err); }
     };
 
@@ -494,6 +517,7 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
             setTdsAddress(backupTds.tdsAddress); setTdsCountry(backupTds.tdsCountry); setTdsState(backupTds.tdsState); setTdsTownCity(backupTds.tdsTownCity); setTdsZipCode(backupTds.tdsZipCode);
         }
         setIsEditingTds(false);
+        if (drawerSection === 'tds') onClose?.();
     };
 
     const toggleBelowLimitComponent = (item: string) => {
@@ -541,9 +565,37 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
         (showEdliAndAdminInSample ? sampleEdliAmount : 0) + (includePfAdminChargesInCtc ? sampleAdminChargesAmount : 0);
 
     return (
-        <div className="h-full overflow-y-auto bg-[#F8FAFC]">
-            <div className="p-4 lg:p-8 w-full space-y-8 animate-in fade-in duration-300 pb-20">
+        <div className={drawerSection ? "flex flex-col h-full bg-white" : "h-full overflow-y-auto bg-[#F8FAFC]"}>
+            {drawerSection && (
+                <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
+                    <div className="flex items-center gap-3">
+                        {drawerSection === 'pf' ? <Shield size={18} className="text-indigo-600" /> : <Calculator size={18} className="text-indigo-600" />}
+                        <h3 className="text-base font-bold text-slate-800">
+                            {drawerSection === 'pf' ? 'Provident Fund (PF)' : 'TDS Configuration'}
+                        </h3>
+                    </div>
+                    <div className="flex items-center gap-4">
+                        {drawerSection === 'pf' && (
+                            <label className="flex items-center gap-2.5 cursor-pointer">
+                                <span className="text-xs font-medium text-slate-600">Enable PF</span>
+                                <input type="checkbox" checked={enablePf} onChange={() => setEnablePf(!enablePf)} className="sr-only peer" />
+                                <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-4 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] relative after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
+                            </label>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => (drawerSection === 'pf' ? handleCancelPf() : handleCancelTds())}
+                            className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                            aria-label="Close drawer"
+                        >
+                            <X size={18} />
+                        </button>
+                    </div>
+                </div>
+            )}
+            <div className={drawerSection ? "flex-1 overflow-y-auto overflow-x-hidden p-6 space-y-6" : "p-4 lg:p-8 w-full space-y-8 animate-in fade-in duration-300 pb-20"}>
                 {/* Top Header Bar */}
+                {!drawerSection && (
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white px-5 py-3.5 rounded-xl border border-slate-200 shadow-sm">
                     <div className="flex flex-wrap items-center gap-3">
                         <div className="flex items-center gap-1.5">
@@ -572,12 +624,15 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                         <span className="text-[11px] text-slate-400 italic">({pfLastUpdated})</span>
                     </div>
                 </div>
+                )}
 
                 <div className="space-y-8">
+                    {(!drawerSection || drawerSection === 'pf') && (
                     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
                         {/* PF Section */}
-                        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div className={drawerSection ? "bg-white space-y-4" : "bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden"}>
                             {/* PF Card Header */}
+                            {!drawerSection && (
                             <div className="px-6 py-3.5 border-b border-slate-200/80 flex items-center justify-between">
                                 <h3 className="text-sm font-semibold text-slate-800">Provident Fund (PF)</h3>
                                 <div className="flex items-center gap-3">
@@ -601,10 +656,12 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                                     </button>
                                 </div>
                             </div>
+                            )}
 
-                            {isPfExpanded && (
+                            {(drawerSection === 'pf' || isPfExpanded) && (
                                 <div className="divide-y divide-slate-100">
                                     {/* Enable PF Toggle Row */}
+                                    {!drawerSection && (
                                     <div className="px-6 py-3.5 flex items-center justify-between">
                                         <span className="text-xs font-medium text-slate-700">Enable Provident Fund (PF)</span>
                                         <label className={`relative inline-flex items-center ${isEditingPf ? 'cursor-pointer' : 'cursor-default opacity-80'}`}>
@@ -612,12 +669,19 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                                             <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-4 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
                                         </label>
                                     </div>
+                                    )}
+
+                                    {!enablePf && drawerSection === 'pf' && (
+                                        <div className="p-6 text-center text-sm text-slate-500 bg-slate-50 rounded-xl border border-slate-200">
+                                            Provident Fund (PF) is currently disabled. Toggle &quot;Enable PF&quot; above to configure settings.
+                                        </div>
+                                    )}
 
                                     {enablePf && (
-                                        <div className="p-6 animate-in fade-in slide-in-from-top-2 duration-300">
-                                            <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-                                                {/* Left Column: Form Fields */}
-                                                <div className="xl:col-span-8 space-y-6">
+                                        <div className={`${drawerSection ? 'pt-2' : 'p-6'} animate-in fade-in slide-in-from-top-2 duration-300`}>
+                                            <div className={drawerSection ? "space-y-6" : "grid grid-cols-1 xl:grid-cols-12 gap-8 items-start"}>
+                                                {/* Form Fields */}
+                                                <div className={drawerSection ? "space-y-6" : "xl:col-span-8 space-y-6"}>
                                                     {/* General PF Details */}
                                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
                                                         <div>
@@ -752,6 +816,17 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                                                                 />
                                                             </div>
                                                         )}
+
+                                                        <div>
+                                                            <PfFieldLabel label="Effective From" required />
+                                                            <input
+                                                                type="date"
+                                                                value={pfEffectiveFrom}
+                                                                onChange={e => setPfEffectiveFrom(e.target.value)}
+                                                                disabled={!isEditingPf}
+                                                                className="w-full h-10 px-3 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all disabled:bg-slate-50/70 disabled:text-slate-600 disabled:cursor-not-allowed"
+                                                            />
+                                                        </div>
                                                     </div>
 
                                                     {/* Employee Contribution Settings */}
@@ -1112,7 +1187,8 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                                                     </div>
                                                 </div>
 
-                                                {/* Right Column: Sample EPF Calculation */}
+                                                {/* Right Column: Sample EPF Calculation (hidden in side panel) */}
+                                                {!drawerSection && (
                                                 <div className="xl:col-span-4">
                                                     <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-5 sticky top-6">
                                                         <h4 className="text-xs font-semibold text-slate-800 pb-3 border-b border-slate-100">Sample EPF Calculation</h4>
@@ -1151,6 +1227,7 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                                                         </div>
                                                     </div>
                                                 </div>
+                                                )}
                                             </div>
                                         </div>
                                     )}
@@ -1158,11 +1235,13 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                             )}
                         </div>
                     </div>
+                    )}
 
-
+                    {(!drawerSection || drawerSection === 'tds') && (
                         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 delay-150">
                             {/* TDS Section */}
-                            <div className="bg-white rounded-xl border border-slate-200 shadow-sm space-y-8 p-8">
+                            <div className={drawerSection ? "bg-white space-y-6" : "bg-white rounded-xl border border-slate-200 shadow-sm space-y-8 p-8"}>
+                                {!drawerSection && (
                                 <div className="flex justify-between items-center pb-6 border-b border-slate-300">
                                     <div className="flex items-center gap-3">
                                         <Calculator size={20} className="text-indigo-600" />
@@ -1183,6 +1262,7 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                                         </div>
                                     </div>
                                 </div>
+                                )}
 
                                 <div className="space-y-10">
 
@@ -1383,6 +1463,7 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                                 </div>
                             </div>
                     </div>
+                    )}
                 </div>
 
                 {/* PF Splitup Modal */}
@@ -1624,6 +1705,24 @@ const PfTdsSettings: React.FC<{ userRole?: string }> = ({ userRole }) => {
                     </>
                 )}
             </div>
+            {drawerSection && (
+                <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-3 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => (drawerSection === 'pf' ? handleCancelPf() : handleCancelTds())}
+                        className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-100 font-medium text-xs transition-colors"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => (drawerSection === 'pf' ? handleSavePf() : handleSaveTds())}
+                        className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium text-xs flex items-center gap-1.5 shadow-sm transition-all"
+                    >
+                        <Save size={14} /> Save
+                    </button>
+                </div>
+            )}
         </div>
 );
 };

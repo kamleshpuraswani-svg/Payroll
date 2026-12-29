@@ -10,6 +10,15 @@ export default defineConfig(({ mode }) => {
       host: true,
     },
     plugins: [react()],
+    build: {
+      rollupOptions: {
+        // insights.html is a separate page (own styles), shown inside the app's Insights screen
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          insights: path.resolve(__dirname, 'insights.html'),
+        },
+      },
+    },
     define: {
       'process.env.VITE_GEMINI_API_KEY': JSON.stringify(env.VITE_GEMINI_API_KEY),
       'process.env.GEMINI_API_KEY': JSON.stringify(env.VITE_GEMINI_API_KEY)

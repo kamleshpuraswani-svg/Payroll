@@ -1,6 +1,34 @@
 import React, { useState } from 'react';
-import { Edit2, Save, Activity, Shield, Briefcase, ChevronDown, Info, AlertCircle, Check, Calendar, X, Award, Trash2, Calculator, Building2 } from 'lucide-react';
+import { Edit2, Save, Activity, Shield, Briefcase, ChevronDown, Info, AlertCircle, Check, Calendar, X, Award, Trash2, Calculator, Building2, Landmark } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
+import PfTdsSettings from './PfTdsSettings';
+
+const DEFAULT_UPDATED_BY = 'Gurpreetsingh Dhillon (BL-001)';
+const DEFAULT_UPDATED_ON = '04-Dec-2026, 05:09 PM';
+
+const STATUTORY_ROWS = [
+    { key: 'pt', label: 'Professional Tax' },
+    { key: 'esi', label: 'Employee State Insurance (ESI)' },
+    { key: 'gratuity', label: 'Gratuity' },
+    { key: 'lwf', label: 'Labour Welfare Fund (LWF)' },
+    { key: 'nps', label: 'National Pension System (NPS)' },
+    { key: 'pf', label: 'Provident Fund (PF)' },
+    { key: 'tds', label: 'TDS Configuration' },
+] as const;
+
+const formatAuditTimestamp = (iso?: string | null) => {
+    if (!iso) return DEFAULT_UPDATED_ON;
+    try {
+        const d = new Date(iso);
+        const day = String(d.getDate()).padStart(2, '0');
+        const month = d.toLocaleString('en-US', { month: 'short' });
+        const year = d.getFullYear();
+        const time = d.toLocaleString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+        return `${day}-${month}-${year}, ${time}`;
+    } catch {
+        return DEFAULT_UPDATED_ON;
+    }
+};
 
 const BUSINESS_UNITS = [
     "MindInventory",
@@ -52,6 +80,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
     const [showGratuityFormulaModal, setShowGratuityFormulaModal] = useState(false);
     const [paygroups, setPaygroups] = useState<any[]>([]);
     const [selectedTarget, setSelectedTarget] = useState('bu:MindInventory');
+    const [sectionMeta, setSectionMeta] = useState<Record<string, { updatedBy: string; updatedOn: string }>>({});
 
     const fetchPaygroups = async () => {
         try {
@@ -90,14 +119,38 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
 
     const fetchSettings = async () => {
         try {
-            const { data, error } = await supabase
-                .from('operational_config')
-                .select('config_value')
-                .eq('config_key', `statutory_settings:${selectedTarget}`)
-                .single();
+            const [{ data, error }, { data: pfMeta }, { data: tdsMeta }] = await Promise.all([
+                supabase
+                    .from('operational_config')
+                    .select('config_value, updated_at')
+                    .eq('config_key', `statutory_settings:${selectedTarget}`)
+                    .single(),
+                supabase
+                    .from('operational_config')
+                    .select('updated_at')
+                    .eq('config_key', `pf_settings:${selectedTarget}`)
+                    .single(),
+                supabase
+                    .from('operational_config')
+                    .select('updated_at')
+                    .eq('config_key', `tds_settings:${selectedTarget}`)
+                    .single(),
+            ]);
 
             if (error && error.code !== 'PGRST116') throw error;
-            
+
+            const savedMeta = data?.config_value?.sectionMeta || {};
+            const baseStatUpdatedOn = data?.updated_at ? formatAuditTimestamp(data.updated_at) : DEFAULT_UPDATED_ON;
+            setSectionMeta({
+                pt: savedMeta.pt || { updatedBy: DEFAULT_UPDATED_BY, updatedOn: baseStatUpdatedOn },
+                esi: savedMeta.esi || { updatedBy: DEFAULT_UPDATED_BY, updatedOn: baseStatUpdatedOn },
+                gratuity: savedMeta.gratuity || { updatedBy: DEFAULT_UPDATED_BY, updatedOn: baseStatUpdatedOn },
+                lwf: savedMeta.lwf || { updatedBy: DEFAULT_UPDATED_BY, updatedOn: baseStatUpdatedOn },
+                nps: savedMeta.nps || { updatedBy: DEFAULT_UPDATED_BY, updatedOn: baseStatUpdatedOn },
+                pf: { updatedBy: DEFAULT_UPDATED_BY, updatedOn: pfMeta?.updated_at ? formatAuditTimestamp(pfMeta.updated_at) : DEFAULT_UPDATED_ON },
+                tds: { updatedBy: DEFAULT_UPDATED_BY, updatedOn: tdsMeta?.updated_at ? formatAuditTimestamp(tdsMeta.updated_at) : DEFAULT_UPDATED_ON },
+            });
+
             if (data?.config_value) {
                 const config = data.config_value;
                 setEnableEsi(config.enableEsi ?? true);
@@ -192,6 +245,8 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 setGratuityProrationIncompleteYear(config.gratuityProrationIncompleteYear ?? true);
                 setGratuityWaiveMinServiceDeathDisablement(config.gratuityWaiveMinServiceDeathDisablement ?? true);
                 setGratuityPaymentReminder(config.gratuityPaymentReminder ?? true);
+                setGratuityCalculateProRata(config.gratuityCalculateProRata ?? false);
+                setIncludeGratuityInProcessedCtc(config.includeGratuityInProcessedCtc ?? false);
                 setPtProcessArrear(config.ptProcessArrear ?? false);
                 setPtExemptionDisabled(config.ptExemptionDisabled ?? true);
                 setPtExemptionSenior(config.ptExemptionSenior ?? false);
@@ -238,6 +293,8 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 setGratuityProrationIncompleteYear(true);
                 setGratuityWaiveMinServiceDeathDisablement(true);
                 setGratuityPaymentReminder(true);
+                setGratuityCalculateProRata(false);
+                setIncludeGratuityInProcessedCtc(false);
                 setGratuityEffectiveFrom('2023-01-01');
                 setPtProcessArrear(false);
                 setPtExemptionDisabled(true);
@@ -328,6 +385,8 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
     const [gratuityProrationIncompleteYear, setGratuityProrationIncompleteYear] = useState(true);
     const [gratuityWaiveMinServiceDeathDisablement, setGratuityWaiveMinServiceDeathDisablement] = useState(true);
     const [gratuityPaymentReminder, setGratuityPaymentReminder] = useState(true);
+    const [gratuityCalculateProRata, setGratuityCalculateProRata] = useState(false);
+    const [includeGratuityInProcessedCtc, setIncludeGratuityInProcessedCtc] = useState(false);
     const [gratuityEffectiveFrom, setGratuityEffectiveFrom] = useState('2023-01-01');
 
     const [yearsCalculationMode, setYearsCalculationMode] = useState<'completed' | 'nearest' | 'sixMonths'>('completed');
@@ -423,6 +482,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
             maxGratuityType, customMaxGratuityAmount,
             gratuityProvisionRate, gratuityTenureYears, gratuityTenureMonths, gratuityTaxFreeLimit, gratuityEmployeeEligibility: [...gratuityEmployeeEligibility], gratuityRoundOff,
             gratuityProrationIncompleteYear, gratuityWaiveMinServiceDeathDisablement, gratuityPaymentReminder,
+            gratuityCalculateProRata, includeGratuityInProcessedCtc,
             gratuityEffectiveFrom,
             nominationMandatory, nominationChangeRule, nomineeCountType, maxNominees, noNominationRule,
             enableLwf, lwfState, lwfEstablishmentId, lwfRegistrationDate,
@@ -440,7 +500,18 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
 
     const handleSave = async () => {
         try {
+            const nowIso = new Date().toISOString();
+            const nextSectionMeta = editingSection
+                ? {
+                    ...sectionMeta,
+                    [editingSection]: {
+                        updatedBy: DEFAULT_UPDATED_BY,
+                        updatedOn: formatAuditTimestamp(nowIso),
+                    },
+                }
+                : sectionMeta;
             const configValue = {
+                sectionMeta: nextSectionMeta,
                 enableEsi, esiNumber, esiEstablishmentName, esiCoverageDate, esiEffectiveFrom, esiEmpRate, esiEmprRate, includeEmprContriEsi, esiMappedComponents, esiMaxMonthlySalary, allowEsiOverride, esiRoundOff, esiNegativeArrearImpact, esiProvisionInCtc, esiProcessOvertime, esiProcessArrear,
                 enableGratuity, includeInCtcGratuity, includeGratuityInPayslip, gratuityMode, gratuityCriteria,
                 selectedGratuityDepts, gratuityCalculationComponents,
@@ -451,6 +522,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 maxGratuityType, customMaxGratuityAmount,
                 gratuityProvisionRate, gratuityTenureYears, gratuityTenureMonths, gratuityTaxFreeLimit, gratuityEmployeeEligibility, gratuityRoundOff,
                 gratuityProrationIncompleteYear, gratuityWaiveMinServiceDeathDisablement, gratuityPaymentReminder,
+                gratuityCalculateProRata, includeGratuityInProcessedCtc,
                 gratuityEffectiveFrom,
                 enableLwf, lwfState, lwfEstablishmentId, lwfRegistrationDate,
                 lwfProcessBasis, lwfProcessBasisType, lwfProcessArrear, lwfProcessSettlement, lwfProvisionEmployerCtc, lwfProvisionCtc,
@@ -468,10 +540,11 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 .upsert({
                     config_key: `statutory_settings:${selectedTarget}`,
                     config_value: configValue,
-                    updated_at: new Date().toISOString()
+                    updated_at: nowIso
                 }, { onConflict: 'config_key' });
 
             if (error) throw error;
+            setSectionMeta(nextSectionMeta);
             setIsEditing(false);
         } catch (err) {
             console.error('Error saving statutory settings:', err);
@@ -521,6 +594,8 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
             setGratuityProrationIncompleteYear(backupState.gratuityProrationIncompleteYear);
             setGratuityWaiveMinServiceDeathDisablement(backupState.gratuityWaiveMinServiceDeathDisablement);
             setGratuityPaymentReminder(backupState.gratuityPaymentReminder);
+            setGratuityCalculateProRata(backupState.gratuityCalculateProRata ?? false);
+            setIncludeGratuityInProcessedCtc(backupState.includeGratuityInProcessedCtc ?? false);
             setGratuityEffectiveFrom(backupState.gratuityEffectiveFrom);
 
             setYearsCalculationMode(backupState.yearsCalculationMode);
@@ -612,57 +687,157 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
 
     const showDeathDisablementFields = gratuityExceptions.includes('Death of employee') || gratuityExceptions.includes('Permanent disablement due to accident/disease');
 
-    return (
-        <div className="h-full overflow-y-auto">
-            <div className="p-4 lg:p-8 w-full space-y-6 animate-in fade-in duration-300 pb-20">
-                <div className="flex justify-between items-start">
-                    <div>
-                        <h2 className="text-2xl font-bold text-slate-800">Statutory Settings</h2>
-                        <p className="text-slate-500 mt-1">Configure ESI, LWF, and Professional Tax compliance rules.</p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <div className="relative">
-                            <select
-                                value={selectedTarget}
-                                onChange={(e) => setSelectedTarget(e.target.value)}
-                                className="pl-4 pr-10 py-2.5 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 outline-none cursor-pointer focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all appearance-none shadow-sm"
-                            >
-                                <optgroup label="Business Units">
-                                    {BUSINESS_UNITS.map(bu => (
-                                        <option key={bu} value={`bu:${bu}`}>{bu}</option>
-                                    ))}
-                                </optgroup>
-                            </select>
-                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
-                        </div>
 
+    const getDrawerMeta = (sec: string) => {
+        switch (sec) {
+            case 'pt': return { title: 'Professional Tax', icon: <Landmark size={18} className="text-sky-600" />, hasToggle: false };
+            case 'esi': return { title: 'Employee State Insurance (ESI)', icon: <Activity size={18} className="text-sky-600" />, hasToggle: true, enabled: enableEsi, toggle: () => setEnableEsi(!enableEsi) };
+            case 'gratuity': return { title: 'Gratuity', icon: <Award size={18} className="text-sky-600" />, hasToggle: true, enabled: enableGratuity, toggle: () => setEnableGratuity(!enableGratuity) };
+            case 'lwf': return { title: 'Labour Welfare Fund (LWF)', icon: <Shield size={18} className="text-sky-600" />, hasToggle: true, enabled: enableLwf, toggle: () => setEnableLwf(!enableLwf) };
+            case 'nps': return { title: 'National Pension System (NPS)', icon: <Briefcase size={18} className="text-sky-600" />, hasToggle: true, enabled: enableNps, toggle: () => setEnableNps(!enableNps) };
+            default: return { title: '', icon: null, hasToggle: false };
+        }
+    };
+
+    return (
+        <div className="h-full overflow-y-auto bg-[#F8FAFC]">
+            <div className="p-4 lg:p-8 w-full space-y-5 animate-in fade-in duration-300 pb-20">
+                {/* Header with Title & Business Unit selector */}
+                <div className="flex flex-wrap items-center gap-3">
+                    <h2 className="text-lg font-bold text-slate-800 tracking-tight">Statutory Settings</h2>
+                    <div className="relative">
+                        <select
+                            value={selectedTarget}
+                            onChange={(e) => {
+                                setEditingSection(null);
+                                setSelectedTarget(e.target.value);
+                            }}
+                            className="pl-3.5 pr-9 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 outline-none cursor-pointer focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all appearance-none shadow-2xs min-w-[160px]"
+                        >
+                            <optgroup label="Business Units">
+                                {BUSINESS_UNITS.map(bu => (
+                                    <option key={bu} value={`bu:${bu}`}>{bu}</option>
+                                ))}
+                            </optgroup>
+                        </select>
+                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
                     </div>
                 </div>
 
-                <div className="w-full space-y-6">
-                    {/* 1. ESI Settings */}
-                    <div className={`bg-white p-8 rounded-xl border shadow-sm ${editingSection === 'esi' ? 'border-sky-300 ring-1 ring-sky-100' : 'border-slate-200'}`}>
-                        <div className="flex justify-between items-center mb-8">
-                            <div className="flex items-center gap-3">
-                                <Activity size={20} className="text-sky-600" />
-                                <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide">EMPLOYEE STATE INSURANCE (ESI)</h3>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" checked={enableEsi} onChange={() => editingSection === 'esi' && setEnableEsi(!enableEsi)} disabled={editingSection !== 'esi'} className="sr-only peer" />
-                                    <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-sky-600"></div>
-                                </label>
-                                {editingSection === 'esi' ? (
-                                    <div className="flex items-center gap-2">
-                                        <button onClick={handleCancel} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-white border border-slate-200 text-slate-600 hover:bg-slate-50">Cancel</button>
-                                        <button onClick={() => handleSave()} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-emerald-600 text-white hover:bg-emerald-700"><Save size={14} /> Save</button>
-                                    </div>
-                                ) : (
-                                    <button onClick={() => { handleEdit(); setEditingSection('esi'); }} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-white border border-slate-200 text-slate-600 hover:bg-slate-50" disabled={isEditing && editingSection !== 'esi'}><Edit2 size={14} /> Edit</button>
-                                )}
-                            </div>
-                        </div>
+                {/* Merged Statutory Settings Table */}
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-slate-50/70 border-b border-slate-200 text-xs font-medium text-slate-500">
+                                    <th className="px-6 py-3.5">Section</th>
+                                    <th className="px-6 py-3.5">Last Update By</th>
+                                    <th className="px-6 py-3.5 text-right w-20"></th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {STATUTORY_ROWS.map((row) => {
+                                    const meta = sectionMeta[row.key];
+                                    return (
+                                        <tr key={row.key} className="hover:bg-slate-50/60 transition-colors">
+                                            <td className="px-6 py-4 text-sm font-semibold text-slate-800">{row.label}</td>
+                                            <td className="px-6 py-4">
+                                                <div className="text-sm font-medium text-slate-700">{meta?.updatedBy || DEFAULT_UPDATED_BY}</div>
+                                                <div className="text-xs text-slate-400 tabular-nums mt-0.5">{meta?.updatedOn || DEFAULT_UPDATED_ON}</div>
+                                            </td>
+                                            <td className="px-6 py-4 text-right">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (row.key === 'pf' || row.key === 'tds') {
+                                                            setEditingSection(row.key);
+                                                        } else {
+                                                            handleEdit();
+                                                            setEditingSection(row.key);
+                                                        }
+                                                    }}
+                                                    title={`Edit ${row.label}`}
+                                                    aria-label={`Edit ${row.label}`}
+                                                    className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors inline-flex items-center justify-center"
+                                                >
+                                                    <Edit2 size={16} />
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
 
+            {/* Right Side Drawer Panel */}
+            {editingSection && (
+                <div
+                    className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[1px] flex justify-end animate-in fade-in duration-200"
+                    onClick={() => {
+                        if (editingSection === 'pf' || editingSection === 'tds') {
+                            setEditingSection(null);
+                        } else {
+                            handleCancel();
+                        }
+                    }}
+                >
+                    <div
+                        className="w-full max-w-4xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col animate-in slide-in-from-right duration-200"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {(editingSection === 'pf' || editingSection === 'tds') ? (
+                            <PfTdsSettings
+                                userRole={userRole}
+                                drawerSection={editingSection}
+                                target={selectedTarget}
+                                onClose={() => setEditingSection(null)}
+                                onSaved={(sec, iso) => {
+                                    setSectionMeta(prev => ({
+                                        ...prev,
+                                        [sec]: {
+                                            updatedBy: DEFAULT_UPDATED_BY,
+                                            updatedOn: formatAuditTimestamp(iso),
+                                        },
+                                    }));
+                                    setEditingSection(null);
+                                }}
+                            />
+                        ) : (() => {
+                            const dm = getDrawerMeta(editingSection);
+                            return (
+                                <>
+                                    {/* Drawer Header */}
+                                    <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
+                                        <div className="flex items-center gap-3">
+                                            {dm.icon}
+                                            <h3 className="text-base font-bold text-slate-800">{dm.title}</h3>
+                                        </div>
+                                        <div className="flex items-center gap-4">
+                                            {dm.hasToggle && (
+                                                <label className="flex items-center gap-2.5 cursor-pointer">
+                                                    <span className="text-xs font-medium text-slate-600">Enable</span>
+                                                    <input type="checkbox" checked={dm.enabled} onChange={dm.toggle} className="sr-only peer" />
+                                                    <div className="relative w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-sky-600"></div>
+                                                </label>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={handleCancel}
+                                                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                                                aria-label="Close drawer"
+                                            >
+                                                <X size={18} />
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* Drawer Body */}
+                                    <div className="flex-1 overflow-y-auto overflow-x-hidden p-6 space-y-6">
+                                        {editingSection === 'esi' && (
+                                            <div className="space-y-6">
                         <p className="text-sm text-slate-500 -mt-2 mb-6">
                             Organisations having 10 or more employees must register for Employee State Insurance (ESI). This scheme provides cash allowances and medical benefits for employees whose monthly salary is less than ₹{esiMaxMonthlySalary}. If the employee gets a salary revision which increases their monthly salary above ₹{esiMaxMonthlySalary}, they would have to continue making ESI contributions till the end of the contribution period in which the salary was revised (April-September or October-March).
                         </p>
@@ -904,31 +1079,16 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                 </div>
                             </div>
                         )}
-                    </div>
+                                                {!enableEsi && (
+                                                    <div className="p-6 text-center text-sm text-slate-500 bg-slate-50 rounded-xl border border-slate-200">
+                                                        Employee State Insurance (ESI) is currently disabled. Toggle Enable above to configure settings.
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
 
-                       {/* 2. Gratuity Settings */}
-                    <div className={`bg-white p-8 rounded-xl border shadow-sm ${editingSection === 'gratuity' ? 'border-sky-300 ring-1 ring-sky-100' : 'border-slate-200'}`}>
-                        <div className="flex justify-between items-center mb-8">
-                            <div className="flex items-center gap-3">
-                                <Award size={20} className="text-sky-600" />
-                                <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide">GRATUITY</h3>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" checked={enableGratuity} onChange={() => editingSection === 'gratuity' && setEnableGratuity(!enableGratuity)} disabled={editingSection !== 'gratuity'} className="sr-only peer" />
-                                    <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-sky-600"></div>
-                                </label>
-                                {editingSection === 'gratuity' ? (
-                                    <div className="flex items-center gap-2">
-                                        <button onClick={handleCancel} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-white border border-slate-200 text-slate-600 hover:bg-slate-50">Cancel</button>
-                                        <button onClick={() => handleSave()} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-emerald-600 text-white hover:bg-emerald-700"><Save size={14} /> Save</button>
-                                    </div>
-                                ) : (
-                                    <button onClick={() => { handleEdit(); setEditingSection('gratuity'); }} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-white border border-slate-200 text-slate-600 hover:bg-slate-50" disabled={isEditing && editingSection !== 'gratuity'}><Edit2 size={14} /> Edit</button>
-                                )}
-                            </div>
-                        </div>
-
+                                        {editingSection === 'gratuity' && (
+                                            <div className="space-y-6">
                         <p className="text-sm text-slate-500 -mt-2 mb-6">
                             The Payment of Gratuity Act, 1972 is applicable to establishments with 10 or more employees. It is a lump-sum payment made by the employer as a mark of recognition for the service rendered by the employee.
                         </p>
@@ -1238,35 +1398,65 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                      </label>
                                  </div>
  
+                                 {/* Calculate on pro-rata basis */}
+                                 <div className="mt-6">
+                                     <label className="flex items-center gap-3 cursor-pointer group w-fit">
+                                         <div className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-all ${gratuityCalculateProRata ? 'bg-sky-600 border-sky-600 shadow-sm shadow-sky-200' : 'bg-white border-slate-300 group-hover:border-slate-400'}`}>
+                                             {gratuityCalculateProRata && <Check size={14} className="text-white stroke-[3]" />}
+                                         </div>
+                                         <input
+                                             type="checkbox"
+                                             className="hidden"
+                                             checked={gratuityCalculateProRata}
+                                             onChange={() => isEditing && setGratuityCalculateProRata(!gratuityCalculateProRata)}
+                                             disabled={!isEditing}
+                                         />
+                                         <span className="text-sm font-semibold text-slate-700 group-hover:text-sky-700 transition-colors">
+                                             Calculate on pro-rata basis
+                                         </span>
+                                     </label>
+                                 </div>
+
+                                 {/* Include gratuity in processed CTC */}
+                                 <div className="mt-6">
+                                     <label className="flex items-center gap-3 cursor-pointer group w-fit">
+                                         <div className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-all ${includeGratuityInProcessedCtc ? 'bg-sky-600 border-sky-600 shadow-sm shadow-sky-200' : 'bg-white border-slate-300 group-hover:border-slate-400'}`}>
+                                             {includeGratuityInProcessedCtc && <Check size={14} className="text-white stroke-[3]" />}
+                                         </div>
+                                         <input
+                                             type="checkbox"
+                                             className="hidden"
+                                             checked={includeGratuityInProcessedCtc}
+                                             onChange={() => isEditing && setIncludeGratuityInProcessedCtc(!includeGratuityInProcessedCtc)}
+                                             disabled={!isEditing}
+                                         />
+                                         <span className="text-sm font-semibold text-slate-700 group-hover:text-sky-700 transition-colors flex items-center gap-2">
+                                             Include gratuity in processed CTC
+                                             <div className="group relative inline-block">
+                                                 <Info size={14} className="text-slate-400 cursor-help" />
+                                                 <div className="invisible group-hover:visible absolute bottom-full left-0 mb-2 w-80 p-3 bg-slate-800 text-white text-[10px] rounded-lg shadow-xl z-50 leading-relaxed font-normal normal-case whitespace-normal border border-slate-700">
+                                                     When enabled, the gratuity amount calculated during the payroll run is included in the employee's processed CTC.
+                                                     <div className="absolute top-full left-4 border-4 border-transparent border-t-slate-800"></div>
+                                                 </div>
+                                             </div>
+                                         </span>
+                                     </label>
+                                 </div>
+
                                  {/* Nomination Configuration */}
 
                             </div>
                         )}
-                    </div>
+                                                {!enableGratuity && (
+                                                    <div className="p-6 text-center text-sm text-slate-500 bg-slate-50 rounded-xl border border-slate-200">
+                                                        Gratuity is currently disabled. Toggle Enable above to configure settings.
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
 
-                    {/* 3. LWF Settings */}
-                    <div className={`bg-white p-8 rounded-xl border shadow-sm ${editingSection === 'lwf' ? 'border-sky-300 ring-1 ring-sky-100' : 'border-slate-200'}`}>
-                        <div className="flex justify-between items-center mb-8">
-                            <div className="flex items-center gap-3">
-                                <Shield size={20} className="text-sky-600" />
-                                <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide">LABOUR WELFARE FUND (LWF)</h3>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" checked={enableLwf} onChange={() => editingSection === 'lwf' && setEnableLwf(!enableLwf)} disabled={editingSection !== 'lwf'} className="sr-only peer" />
-                                    <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-sky-600"></div>
-                                </label>
-                                {editingSection === 'lwf' ? (
-                                    <div className="flex items-center gap-2">
-                                        <button onClick={handleCancel} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-white border border-slate-200 text-slate-600 hover:bg-slate-50">Cancel</button>
-                                        <button onClick={() => handleSave()} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-emerald-600 text-white hover:bg-emerald-700"><Save size={14} /> Save</button>
-                                    </div>
-                                ) : (
-                                    <button onClick={() => { handleEdit(); setEditingSection('lwf'); }} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-white border border-slate-200 text-slate-600 hover:bg-slate-50" disabled={isEditing && editingSection !== 'lwf'}><Edit2 size={14} /> Edit</button>
-                                )}
-                            </div>
-                        </div>
-
+                                        {editingSection === 'lwf' && (
+                                            <div className="space-y-6">
                         {enableLwf && (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 animate-in fade-in">
                                 <div className="max-w-xs">
@@ -1461,21 +1651,16 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                 </div>
                             </div>
                         )}
-                    </div>
+                                                {!enableLwf && (
+                                                    <div className="p-6 text-center text-sm text-slate-500 bg-slate-50 rounded-xl border border-slate-200">
+                                                        Labour Welfare Fund (LWF) is currently disabled. Toggle Enable above to configure settings.
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
 
-                    {/* 4. Professional Tax */}
-                    <div className={`bg-white p-8 rounded-xl border shadow-sm ${editingSection === 'pt' ? 'border-sky-300 ring-1 ring-sky-100' : 'border-slate-200'}`}>
-                        <div className="flex justify-between items-center mb-8 border-b border-slate-100 pb-4">
-                            <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide">PROFESSIONAL TAX</h3>
-                            {editingSection === 'pt' ? (
-                                <div className="flex items-center gap-2">
-                                    <button onClick={handleCancel} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-white border border-slate-200 text-slate-600 hover:bg-slate-50">Cancel</button>
-                                    <button onClick={() => handleSave()} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-emerald-600 text-white hover:bg-emerald-700"><Save size={14} /> Save</button>
-                                </div>
-                            ) : (
-                                <button onClick={() => { handleEdit(); setEditingSection('pt'); }} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-white border border-slate-200 text-slate-600 hover:bg-slate-50" disabled={isEditing && editingSection !== 'pt'}><Edit2 size={14} /> Edit</button>
-                            )}
-                        </div>
+                                        {editingSection === 'pt' && (
+                                            <div className="space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                             <div>
                                 <div className="max-w-xs">
@@ -1509,7 +1694,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                         <label className="block text-sm font-bold text-slate-700">Employee contribution for every month <span className="text-rose-500">*</span></label>
                                         <div className="group relative inline-block">
                                             <Info size={14} className="text-slate-400 cursor-help hover:text-sky-500 transition-colors" />
-                                            <div className="invisible group-hover:visible absolute bottom-full left-0 mb-2 w-72 p-3 bg-slate-800 text-white text-[10px] rounded-lg shadow-xl z-50 leading-relaxed font-normal normal-case whitespace-normal border border-slate-700">
+                                            <div className="hidden group-hover:block absolute bottom-full left-0 mb-2 w-72 p-3 bg-slate-800 text-white text-[10px] rounded-lg shadow-xl z-50 leading-relaxed font-normal normal-case whitespace-normal border border-slate-700">
                                                 Employee's monthly contribution towards PT from April to March month of Financial Year.
                                                 <div className="absolute top-full left-4 border-4 border-transparent border-t-slate-800"></div>
                                             </div>
@@ -1546,9 +1731,9 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                             PT Exemption for Physically Disabled Employees
                                             <div className="group relative inline-block">
                                                 <Info size={14} className="text-slate-400 cursor-help" />
-                                                <div className="invisible group-hover:visible absolute bottom-full left-0 mb-2 w-80 p-3 bg-slate-800 text-white text-[10px] rounded-lg shadow-xl z-50 leading-relaxed font-normal normal-case whitespace-normal border border-slate-700">
+                                                <div className="hidden group-hover:block absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-72 p-3 bg-slate-800 text-white text-[10px] rounded-lg shadow-xl z-50 leading-relaxed font-normal normal-case whitespace-normal border border-slate-700">
                                                     Employees with physical disabilities are exempt from Professional Tax in many Indian states
-                                                    <div className="absolute top-full left-4 border-4 border-transparent border-t-slate-800"></div>
+                                                    <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-800"></div>
                                                 </div>
                                             </div>
                                         </span>
@@ -1563,9 +1748,9 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                             State PT Exemption for Senior Citizens
                                             <div className="group relative inline-block">
                                                 <Info size={14} className="text-slate-400 cursor-help" />
-                                                <div className="invisible group-hover:visible absolute bottom-full left-0 mb-2 w-80 p-3 bg-slate-800 text-white text-[10px] rounded-lg shadow-xl z-50 leading-relaxed font-normal normal-case whitespace-normal border border-slate-700">
+                                                <div className="hidden group-hover:block absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-72 p-3 bg-slate-800 text-white text-[10px] rounded-lg shadow-xl z-50 leading-relaxed font-normal normal-case whitespace-normal border border-slate-700">
                                                     Senior citizen employees (usually 60+ years) are exempt from PT in certain states
-                                                    <div className="absolute top-full left-4 border-4 border-transparent border-t-slate-800"></div>
+                                                    <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-800"></div>
                                                 </div>
                                             </div>
                                         </span>
@@ -1593,9 +1778,9 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                         <label className="block text-sm font-bold text-slate-700">Professional Tax Exemption Limit (Monthly Gross) <span className="text-rose-500">*</span></label>
                                         <div className="group relative inline-block">
                                             <Info size={14} className="text-slate-400 cursor-help hover:text-sky-500 transition-colors" />
-                                            <div className="invisible group-hover:visible absolute bottom-full left-0 mb-2 w-72 p-3 bg-slate-800 text-white text-[10px] rounded-lg shadow-xl z-50 leading-relaxed font-normal normal-case whitespace-normal border border-slate-700">
+                                            <div className="hidden group-hover:block absolute bottom-full right-0 mb-2 w-72 p-3 bg-slate-800 text-white text-[10px] rounded-lg shadow-xl z-50 leading-relaxed font-normal normal-case whitespace-normal border border-slate-700">
                                                 Below this limit employees contribution towards PT would be 0 (Zero).
-                                                <div className="absolute top-full left-4 border-4 border-transparent border-t-slate-800"></div>
+                                                <div className="absolute top-full right-4 border-4 border-transparent border-t-slate-800"></div>
                                             </div>
                                         </div>
                                     </div>
@@ -1623,31 +1808,11 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                 </div>
                             </div>
                         </div>
-                    </div>
+                                            </div>
+                                        )}
 
-                    {/* 5. NPS Settings */}
-                    <div className={`bg-white p-8 rounded-xl border shadow-sm ${editingSection === 'nps' ? 'border-sky-300 ring-1 ring-sky-100' : 'border-slate-200'}`}>
-                        <div className="flex justify-between items-center mb-6">
-                            <div className="flex items-center gap-3">
-                                <Briefcase size={20} className="text-sky-600" />
-                                <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide">NATIONAL PENSION SYSTEM (NPS)</h3>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" checked={enableNps} onChange={() => editingSection === 'nps' && setEnableNps(!enableNps)} disabled={editingSection !== 'nps'} className="sr-only peer" />
-                                    <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-sky-600"></div>
-                                </label>
-                                {editingSection === 'nps' ? (
-                                    <div className="flex items-center gap-2">
-                                        <button onClick={handleCancel} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-white border border-slate-200 text-slate-600 hover:bg-slate-50">Cancel</button>
-                                        <button onClick={() => handleSave()} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-emerald-600 text-white hover:bg-emerald-700"><Save size={14} /> Save</button>
-                                    </div>
-                                ) : (
-                                    <button onClick={() => { handleEdit(); setEditingSection('nps'); }} className="px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition-colors bg-white border border-slate-200 text-slate-600 hover:bg-slate-50" disabled={isEditing && editingSection !== 'nps'}><Edit2 size={14} /> Edit</button>
-                                )}
-                            </div>
-                        </div>
-
+                                        {editingSection === 'nps' && (
+                                            <div className="space-y-6">
                         {enableNps && (
                             <div className="space-y-8 animate-in fade-in">
                                 <p className="text-sm text-slate-500 -mt-4">
@@ -1753,9 +1918,38 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
 
                             </div>
                         )}
+                                                {!enableNps && (
+                                                    <div className="p-6 text-center text-sm text-slate-500 bg-slate-50 rounded-xl border border-slate-200">
+                                                        National Pension System (NPS) is currently disabled. Toggle Enable above to configure settings.
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Drawer Footer */}
+                                    <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-3 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={handleCancel}
+                                            className="px-4 py-2 rounded-lg font-medium text-xs bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors"
+                                        >
+                                            Cancel
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSave()}
+                                            className="px-4 py-2 rounded-lg font-medium text-xs flex items-center gap-1.5 bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors"
+                                        >
+                                            <Save size={14} /> Save
+                                        </button>
+                                    </div>
+                                </>
+                            );
+                        })()}
                     </div>
                 </div>
-            </div>
+            )}
 
             {/* Contribution Period Modal */}
             {showContributionModal && (

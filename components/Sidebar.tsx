@@ -23,6 +23,7 @@ import {
   MessageSquare,
   Database,
   UploadCloud,
+  BarChart3,
   X
 } from 'lucide-react';
 import { ViewState, UserRole } from '../types';
@@ -122,6 +123,12 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
       label: 'Dashboard New',
       icon: <LayoutDashboard size={20} />,
       viewState: ViewState.HR_DASHBOARD_NEW
+    },
+    {
+      id: 'hr-insights',
+      label: 'Insights',
+      icon: <BarChart3 size={20} />,
+      viewState: ViewState.HR_INSIGHTS
     },
     {
       id: 'hr-employees',

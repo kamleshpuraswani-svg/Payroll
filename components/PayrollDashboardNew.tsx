@@ -28,7 +28,8 @@ import {
   ChevronRight,
   AlertCircle,
   ArrowUpRight,
-  Check
+  Check,
+  Info
 } from 'lucide-react';
 import {
   ComposedChart,
@@ -970,6 +971,16 @@ const SectionHeader: React.FC<{ title: string; subtitle?: string }> = ({ title, 
   </div>
 );
 
+/** Small info icon that shows the widget's description on hover. */
+const InfoTip: React.FC<{ text: string }> = ({ text }) => (
+  <span className="relative group inline-flex items-center">
+    <Info size={13} className="text-slate-400 hover:text-slate-600 cursor-help" />
+    <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-2 w-64 rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-medium leading-snug text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 z-30">
+      {text}
+    </span>
+  </span>
+);
+
 const Card: React.FC<{
   title?: string;
   subtitle?: string;
@@ -977,7 +988,8 @@ const Card: React.FC<{
   children: React.ReactNode;
   className?: string;
   action?: React.ReactNode;
-}> = ({ title, subtitle, icon, children, className, action }) => (
+  info?: string;
+}> = ({ title, subtitle, icon, children, className, action, info }) => (
   <div className={`bg-white p-5 rounded-xl border border-slate-200 shadow-sm ${className || ''}`}>
     {title && (
       <div className={`flex justify-between ${subtitle ? 'items-start' : 'items-center'} mb-3`}>
@@ -985,6 +997,7 @@ const Card: React.FC<{
           <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
             {icon}
             {title}
+            {info && <InfoTip text={info} />}
           </h3>
           {subtitle && (
             <p className="text-xs text-slate-400 font-medium mt-0.5 ml-6">{subtitle}</p>

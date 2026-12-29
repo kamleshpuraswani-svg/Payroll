@@ -36,7 +36,6 @@ import LoanAdvancesTypes from './LoanAdvancesTypes';
 import FnFSettlementTemplate from './FnFSettlementTemplate';
 import ExpenseSettings from './ExpenseSettings';
 import PayrollPaygroup from './PayrollPaygroup';
-import PfTdsSettings from './PfTdsSettings';
 
 interface GlobalSettingsProps {
    userRole?: string;
@@ -57,7 +56,6 @@ const GlobalSettings: React.FC<GlobalSettingsProps> = ({ userRole }) => {
       { id: 'payslip', label: 'Payslip Templates', icon: FileText },
       { id: 'bank', label: 'Bank Disbursal Format', icon: CreditCard },
       { id: 'statutory', label: 'Statutory Settings', icon: ShieldCheck },
-      { id: 'pf-tds', label: 'PF & TDS Settings', icon: Landmark },
       { id: 'it-declaration', label: 'Income Tax Declaration', icon: Receipt },
       { id: 'tax-slip', label: 'Tax Slip', icon: FileText },
       ...(userRole === 'HR_MANAGER' ? [] : [
@@ -83,7 +81,6 @@ const GlobalSettings: React.FC<GlobalSettingsProps> = ({ userRole }) => {
          case 'bank': return <HRBankDisbursalTemplate />;
          case 'pf-settings': return <PFSettings />;
          case 'statutory': return <StatutorySettings userRole={userRole} />;
-         case 'pf-tds': return <PfTdsSettings userRole={userRole} />;
          case 'tds-settings': return <TDSSettings />;
          case 'statutory-bonus': return <StatutoryBonusSettings />;
          case 'it-declaration': return <IncomeTaxDeclarationSettings />;
