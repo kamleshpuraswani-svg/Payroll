@@ -4302,7 +4302,7 @@ export const RunPayrollModal: React.FC<{
                         lop: 0,
                         lop_reversal: 0,
                         lopReversal: 0,
-                leaveEncashment: (i % 5) * 1500 + 1000,
+                leaveEncashment: (idx % 5) * 1500 + 1000,
                         other: 0,
                         proposedTds: tds,
                         actualTds: tds,
