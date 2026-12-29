@@ -1040,6 +1040,7 @@ export const RunPayrollModal: React.FC<{
                lop: i % 8 === 4 ? 1 : 0,
                lop_reversal: 0,
                lopReversal: 0,
+                leaveEncashment: (i % 5) * 1500 + 1000,
                other: 0,
                proposedTds: tdsRate[i % tdsRate.length],
                actualTds: tdsRate[i % tdsRate.length],
@@ -1095,6 +1096,7 @@ export const RunPayrollModal: React.FC<{
                   lop: adj.lop || 0,
                   lop_reversal: adj.lop_reversal || 0,
                   lopReversal: adj.lop_reversal || 0,
+                   leaveEncashment: row.leaveEncashment || 0,
                   other: adj.other || 0,
                   proposedTds: adj.proposed_tds || 0,
                   actualTds: adj.actual_tds || 0,
@@ -1950,7 +1952,7 @@ export const RunPayrollModal: React.FC<{
       const onHoldTotalNetPayout = adjustments.filter(row => payrollEmployees.find(e => e.id === row.id)?.payrollStatus === 'On Hold').reduce((sum, row) => {
          const customEarnings = (row.customComponents || []).filter((c: any) => c.type === 'Earning').reduce((s: number, c: any) => s + c.amount, 0);
          const customDeductions = (row.customComponents || []).filter((c: any) => c.type === 'Deduction').reduce((s: number, c: any) => s + c.amount, 0);
-         const netPay = row.gross + row.bonus + row.arrears + row.expenseReimbursement - row.loanRecovery - row.salaryAdvanceRecovery - row.actualTds - row.lop + row.lopReversal + row.other + customEarnings - customDeductions;
+         const netPay = row.gross + row.bonus + row.arrears + row.expenseReimbursement - row.loanRecovery - row.salaryAdvanceRecovery - row.actualTds - row.lop + row.lopReversal + (row.leaveEncashment || 0) + row.other + customEarnings - customDeductions;
          return sum + netPay;
       }, 0);
 
@@ -2982,14 +2984,15 @@ export const RunPayrollModal: React.FC<{
                         <table className="w-full text-sm text-left table-fixed min-w-[1800px]">
                            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200 sticky top-0 z-10 shadow-sm">
                               <tr>
-                                 <th className="px-4 py-3 w-48 text-left uppercase text-[10px] font-black tracking-wider">Employee Name</th>
-                                 <th className="px-4 py-3 w-32 text-left uppercase text-[10px] font-black tracking-wider">Employee ID</th>
+<th className="px-4 py-3 w-48 text-left uppercase text-[10px] font-black tracking-wider sticky left-0 bg-slate-50 z-20">Employee Name</th>
+                                  <th className="px-4 py-3 w-32 text-left uppercase text-[10px] font-black tracking-wider sticky left-48 bg-slate-50 z-20">Employee ID</th>
                                  <th className="px-2 py-3 text-right text-[10px] font-black text-indigo-500 uppercase w-24">Basic</th>
                                  <th className="px-2 py-3 text-right text-[10px] font-black text-indigo-500 uppercase w-24">HRA</th>
                                  <th className="px-2 py-3 text-right text-[10px] font-black text-indigo-500 uppercase w-32">Special Allow.</th>
                                  <th className="px-2 py-3 text-right text-[10px] font-black text-indigo-500 uppercase w-24">Transport</th>
                                  <th className="px-2 py-3 text-right w-28 text-slate-700 font-black uppercase text-[10px] tracking-wider">Gross Total</th>
                                  <th className="px-2 py-3 text-right text-emerald-600 w-24 uppercase text-[10px] font-black tracking-wider">LOP Reversal</th>
+                                  <th className="px-2 py-3 text-right text-emerald-600 w-28 uppercase text-[10px] font-black tracking-wider">Leave Encashment</th>
                                  <th className="px-2 py-3 text-right w-24 uppercase text-[10px] font-black tracking-wider">Bonus</th>
                                  <th className="px-2 py-3 text-right w-40 uppercase text-[10px] font-black tracking-wider">Expense Reimbursement</th>
                                  <th className="px-2 py-3 text-right w-24 uppercase text-[10px] font-black tracking-wider">Arrears</th>
@@ -3010,13 +3013,13 @@ export const RunPayrollModal: React.FC<{
                               {filteredAdjustments.length > 0 ? filteredAdjustments.slice((adjPage - 1) * adjRowsPerPage, adjPage * adjRowsPerPage).map((row) => {
                                  const customEarnings = (row.customComponents || []).filter((c: any) => c.type === 'Earning').reduce((s: number, c: any) => s + c.amount, 0);
                                  const customDeductions = (row.customComponents || []).filter((c: any) => c.type === 'Deduction').reduce((s: number, c: any) => s + c.amount, 0);
-                                 const total = row.gross + row.bonus + row.arrears + row.expenseReimbursement - row.loanRecovery - row.salaryAdvanceRecovery - row.actualTds - row.lop + row.lopReversal + row.other + customEarnings - customDeductions;
+                                 const total = row.gross + row.bonus + row.arrears + row.expenseReimbursement - row.loanRecovery - row.salaryAdvanceRecovery - row.actualTds - row.lop + row.lopReversal + (row.leaveEncashment || 0) + row.other + customEarnings - customDeductions;
                                  const isOnHold = payrollEmployees.find(e => e.id === row.id)?.payrollStatus === 'On Hold';
                                  return (
                                     <React.Fragment key={row.id}>
                                        <tr className={`transition-colors group ${isOnHold ? 'bg-amber-200 hover:bg-amber-300' : row.isEditing ? 'bg-purple-50/30' : 'hover:bg-slate-50/80'}`}>
-                                          <td className="px-4 py-3 text-slate-800 truncate">{row.name}</td>
-                                          <td className="px-4 py-3 text-slate-400 font-bold uppercase tracking-tight text-[10px]">{row.employee_id}</td>
+<td className="px-4 py-3 text-slate-800 truncate sticky left-0 bg-white z-10">{row.name}</td>
+                                           <td className="px-4 py-3 text-slate-400 font-bold uppercase tracking-tight text-[10px] sticky left-48 bg-white z-10">{row.employee_id}</td>
                                           {(row.salaryComponents || []).map((comp: any, idx: number) => (
                                              <td key={idx} className="px-2 py-3 text-right text-indigo-700 font-medium">₹{comp.amount.toLocaleString()}</td>
                                           ))}
@@ -3031,10 +3034,23 @@ export const RunPayrollModal: React.FC<{
                                                    placeholder="0"
                                                 />
                                              ) : (
-                                                <span className="text-emerald-600">{row.lopReversal > 0 ? `₹${row.lopReversal.toLocaleString()}` : '-'}</span>
-                                             )}
-                                          </td>
-                                          <td className="px-2 py-3 text-right">
+<span className="text-emerald-600">{row.lopReversal > 0 ? `₹${row.lopReversal.toLocaleString()}` : '-'}</span>
+                                              )}
+                                           </td>
+<td className="px-2 py-3 text-right">
+                                              {row.isEditing ? (
+                                                 <input
+                                                    type="number"
+                                                    value={row.leaveEncashment || ''}
+                                                    onChange={(e) => handleAdjustmentChange(row.id, 'leaveEncashment', e.target.value)}
+                                                    className="w-full text-right p-1.5 border border-purple-200 rounded-lg text-emerald-600 font-bold focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none bg-white transition-all"
+                                                    placeholder="0"
+                                                 />
+                                              ) : (
+                                                 <span className="text-emerald-600">{row.leaveEncashment > 0 ? `₹${row.leaveEncashment.toLocaleString()}` : '-'}</span>
+                                              )}
+                                           </td>
+                                           <td className="px-2 py-3 text-right">
                                              {row.isEditing ? (
                                                 <input
                                                    type="number"
@@ -3144,28 +3160,28 @@ export const RunPayrollModal: React.FC<{
                                           </td>
                                           <td className="px-4 py-3 text-center">
                                              <div className="flex items-center justify-center gap-1.5">
-                                                {(() => {
-                                                   const empStatus = payrollEmployees.find(e => e.id === row.id)?.payrollStatus;
-                                                   return empStatus === 'On Hold' ? (
-                                                      <button
-                                                         onClick={() => !readOnly && payrollType !== 'On-hold Payroll' && !isOnHold && toggleHold(row.id)}
-                                                         disabled={readOnly || payrollType === 'On-hold Payroll' || isOnHold}
-                                                         className="p-1.5 rounded-lg border bg-amber-50 border-amber-300 text-amber-600 hover:bg-amber-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                                         title="Release Hold"
-                                                      >
-                                                         <PlayCircle size={18} />
-                                                      </button>
-                                                   ) : (
-                                                      <button
-                                                         onClick={() => !readOnly && payrollType !== 'On-hold Payroll' && !isOnHold && toggleHold(row.id)}
-                                                         disabled={readOnly || payrollType === 'On-hold Payroll' || isOnHold}
-                                                         className="p-1.5 rounded-lg border bg-white border-slate-200 text-slate-400 hover:text-amber-600 hover:border-amber-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                                         title="Put on Hold"
-                                                      >
-                                                         <PauseCircle size={18} />
-                                                      </button>
-                                                   );
-                                                })()}
+{payrollType !== 'F&F Settlement' && (() => {
+                                                    const empStatus = payrollEmployees.find(e => e.id === row.id)?.payrollStatus;
+                                                    return empStatus === 'On Hold' ? (
+                                                       <button
+                                                          onClick={() => !readOnly && payrollType !== 'On-hold Payroll' && !isOnHold && toggleHold(row.id)}
+                                                          disabled={readOnly || payrollType === 'On-hold Payroll' || isOnHold}
+                                                          className="p-1.5 rounded-lg border bg-amber-50 border-amber-300 text-amber-600 hover:bg-amber-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                          title="Release Hold"
+                                                       >
+                                                          <PlayCircle size={18} />
+                                                       </button>
+                                                    ) : (
+                                                       <button
+                                                          onClick={() => !readOnly && payrollType !== 'On-hold Payroll' && !isOnHold && toggleHold(row.id)}
+                                                          disabled={readOnly || payrollType === 'On-hold Payroll' || isOnHold}
+                                                          className="p-1.5 rounded-lg border bg-white border-slate-200 text-slate-400 hover:text-amber-600 hover:border-amber-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                          title="Put on Hold"
+                                                       >
+                                                          <PauseCircle size={18} />
+                                                       </button>
+                                                    );
+                                                 })()}
                                                 <button
                                                    onClick={() => !readOnly && payrollType !== 'On-hold Payroll' && !isOnHold && toggleEdit(row.id)}
                                                    disabled={readOnly || payrollType === 'On-hold Payroll' || isOnHold}
@@ -3340,7 +3356,7 @@ export const RunPayrollModal: React.FC<{
                                                    if (!row) return '-';
                                                    const customEarnings = (row.customComponents || []).filter((c: any) => c.type === 'Earning').reduce((s: number, c: any) => s + c.amount, 0);
                                                    const customDeductions = (row.customComponents || []).filter((c: any) => c.type === 'Deduction').reduce((s: number, c: any) => s + c.amount, 0);
-                                                   const holdAmt = row.gross + row.bonus + row.arrears + row.expenseReimbursement - row.loanRecovery - row.salaryAdvanceRecovery - row.actualTds - row.lop + row.lopReversal + row.other + customEarnings - customDeductions;
+                                                   const holdAmt = row.gross + row.bonus + row.arrears + row.expenseReimbursement - row.loanRecovery - row.salaryAdvanceRecovery - row.actualTds - row.lop + row.lopReversal + (row.leaveEncashment || 0) + row.other + customEarnings - customDeductions;
                                                    return `₹${holdAmt.toLocaleString()}`;
                                                 })()}
                                              </td>
@@ -4286,6 +4302,7 @@ export const RunPayrollModal: React.FC<{
                         lop: 0,
                         lop_reversal: 0,
                         lopReversal: 0,
+                leaveEncashment: (i % 5) * 1500 + 1000,
                         other: 0,
                         proposedTds: tds,
                         actualTds: tds,
