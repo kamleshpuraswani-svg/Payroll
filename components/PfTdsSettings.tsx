@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
     Activity, Shield, Building2, ChevronDown, ChevronUp, ChevronRight, 
     Edit2, Check, X, Info, Calendar, Lightbulb, Eye, Calculator,
@@ -6,6 +6,13 @@ import {
 } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 import { Country, State, ICountry, IState } from 'country-state-city';
+import {
+    recordStatutoryAuditVersion,
+    buildPfFields,
+    buildTdsFields,
+    AuditFieldItem,
+    DEFAULT_EFFECTIVE_FROM
+} from '../utils/statutoryAuditHistory';
 
 const BUSINESS_UNITS = [
     "MindInventory",
@@ -233,6 +240,7 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
     const [enableTds, setEnableTds] = useState(true);
     const [tan, setTan] = useState('DELA12345B');
     const [financialYear, setFinancialYear] = useState('');
+    const [tdsEffectiveFrom, setTdsEffectiveFrom] = useState('2023-01-01');
     const [defaultRegime, setDefaultRegime] = useState('New Regime');
     const [respName, setRespName] = useState('Rajesh Kumar');
     const [respDesg, setRespDesg] = useState('Finance Manager');
@@ -259,6 +267,8 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
     // Backup states
     const [backupPf, setBackupPf] = useState<any>(null);
     const [backupTds, setBackupTds] = useState<any>(null);
+    const loadedPfSnapshotRef = useRef<{ effectiveFrom: string; fields: AuditFieldItem[] } | null>(null);
+    const loadedTdsSnapshotRef = useRef<{ effectiveFrom: string; fields: AuditFieldItem[] } | null>(null);
 
     // Modal States
     const [showSplitupModal, setShowSplitupModal] = useState(false);
@@ -387,13 +397,51 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                 setConsiderPfPerquisite(config.considerPfPerquisite ?? false);
                 setPfPerquisiteRate(config.pfPerquisiteRate ?? '8.25');
                 setPfPerquisiteLimit(config.pfPerquisiteLimit ?? '250000');
+                loadedPfSnapshotRef.current = {
+                    effectiveFrom: config.pfEffectiveFrom ?? DEFAULT_EFFECTIVE_FROM,
+                    fields: buildPfFields(config),
+                };
+            } else {
+                setEnablePf(true);
+                setPfNumber('AA/AAA/1234567/000');
+                setEstablishmentName('TechFlow Systems Pvt Ltd');
+                setEpfJoiningDate('2023-01-12');
+                setPfEffectiveFrom(DEFAULT_EFFECTIVE_FROM);
+                setEmpRate('12');
+                setEmprRate('8.33');
+                setPensionWageLimit('15000');
+                setEmpLimit('1800');
+                setEmprLimit('1800');
+                setPfContributionBasis('limit');
+                setPfWageCeiling('15000');
+                setPfAdminBasis('edli');
+                setPfAdminContributionBasis('employee');
+                setPfChallanGrossBasis('earning');
+                setIncludeEmprContri(true);
+                setIncludeEmprContriInPayslip(false);
+                setIncludeEdliCtc(false);
+                setIncludeEdliPayslip(false);
+                setIncludeEdliAdminCtc(false);
+                setIncludeEdliAdminPayslip(false);
+                setIncludeNoPfInChallan(false);
+                setIncludePfAdminChargesInCtc(false);
+                setIncludePfAdminChargesInPayslip(false);
+                setIsVpfApplicable(false);
+                setConsiderPfPerquisite(false);
+                loadedPfSnapshotRef.current = {
+                    effectiveFrom: DEFAULT_EFFECTIVE_FROM,
+                    fields: buildPfFields({ pfEffectiveFrom: DEFAULT_EFFECTIVE_FROM }),
+                };
             }
             let savedTdsHasAddress = false;
+            let loadedTdsCfg: Record<string, any> = { tdsEffectiveFrom: DEFAULT_EFFECTIVE_FROM };
             const { data: tdsData, error: tdsError } = await supabase.from('operational_config').select('config_value').eq('config_key', `tds_settings:${selectedTarget}`).single();
             if (!tdsError && tdsData?.config_value) {
                 const config = tdsData.config_value;
+                loadedTdsCfg = { ...config, tdsEffectiveFrom: config.tdsEffectiveFrom ?? DEFAULT_EFFECTIVE_FROM };
                 setEnableTds(config.enableTds ?? true);
                 setFinancialYear(config.financialYear ?? '');
+                setTdsEffectiveFrom(config.tdsEffectiveFrom ?? '2023-01-01');
                 setDefaultRegime(config.defaultRegime ?? 'New Regime');
                 setRespName(config.respName ?? 'Rajesh Kumar');
                 setRespDesg(config.respDesg ?? 'Finance Manager');
@@ -409,13 +457,26 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                     setTdsTownCity(config.townCity ?? '');
                     setTdsZipCode(config.zipCode ?? '');
                 }
+            } else {
+                setEnableTds(true);
+                setFinancialYear('');
+                setTdsEffectiveFrom(DEFAULT_EFFECTIVE_FROM);
+                setDefaultRegime('New Regime');
+                setRespName('Rajesh Kumar');
+                setRespDesg('Finance Manager');
+                setRespFatherName('');
+                setRespEmail('rajesh.k@techflow.com');
+                setRespMobile('');
+                setRespPan('');
             }
 
             // Auto-populate PAN, TAN, GST & Address from Organization Tax Details
+            let resolvedOrgConfig: Record<string, any> | null = null;
             const { data: orgTaxData, error: orgTaxError } = await supabase.from('operational_config').select('config_value').eq('config_key', 'organization_tax_details').single();
             if (!orgTaxError && orgTaxData?.config_value) {
                 const buName = selectedTarget.replace('bu:', '');
                 const orgConfig = orgTaxData.config_value[buName];
+                resolvedOrgConfig = orgConfig || null;
                 if (orgConfig) {
                     setTan(orgConfig.tanNumber ?? '');
                     setOrgPanNumber(orgConfig.panNumber ?? '');
@@ -434,6 +495,10 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                     }
                 }
             }
+            loadedTdsSnapshotRef.current = {
+                effectiveFrom: loadedTdsCfg.tdsEffectiveFrom ?? DEFAULT_EFFECTIVE_FROM,
+                fields: buildTdsFields(loadedTdsCfg, resolvedOrgConfig),
+            };
         } catch (err) { console.error('Error fetching settings:', err); }
     };
 
@@ -468,11 +533,25 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
             };
             const { error } = await supabase.from('operational_config').upsert({ config_key: `pf_settings:${selectedTarget}`, config_value: configValue, updated_at: nowIso }, { onConflict: 'config_key' });
             if (error) throw error;
+            const nextFields = buildPfFields(configValue);
+            await recordStatutoryAuditVersion({
+                target: selectedTarget,
+                section: 'pf',
+                previousEffectiveFrom: loadedPfSnapshotRef.current?.effectiveFrom ?? DEFAULT_EFFECTIVE_FROM,
+                nextEffectiveFrom: pfEffectiveFrom || DEFAULT_EFFECTIVE_FROM,
+                previousFields: loadedPfSnapshotRef.current?.fields,
+                nextFields,
+                nowIso,
+            });
+            loadedPfSnapshotRef.current = { effectiveFrom: pfEffectiveFrom || DEFAULT_EFFECTIVE_FROM, fields: nextFields };
             const formatted = new Date(nowIso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }).replace(',', '');
             setPfLastUpdated(`Last updated by Gurpreetsingh Dhillon (BL-001) on ${formatted}`);
             setIsEditingPf(false);
             if (drawerSection === 'pf') onSaved?.('pf', nowIso);
-        } catch (err) { console.error('Error saving PF settings:', err); }
+        } catch (err) {
+            console.error('Error saving PF settings:', err);
+            alert('Failed to save PF settings. Please try again.');
+        }
     };
     
         const handleCancelPf = () => {
@@ -492,7 +571,7 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
         };
 
     const handleEditTds = () => {
-        setBackupTds({ enableTds, financialYear, defaultRegime, respName, respDesg, respFatherName, respEmail, respMobile, respPan, tdsAddress, tdsCountry, tdsState, tdsTownCity, tdsZipCode });
+        setBackupTds({ enableTds, financialYear, tdsEffectiveFrom, defaultRegime, respName, respDesg, respFatherName, respEmail, respMobile, respPan, tdsAddress, tdsCountry, tdsState, tdsTownCity, tdsZipCode });
         setIsEditingTds(true);
     };
 
@@ -500,19 +579,33 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
         try {
             const nowIso = new Date().toISOString();
             const configValue = {
-                enableTds, financialYear, defaultRegime, respName, respDesg, respFatherName, respEmail, respMobile, respPan,
+                enableTds, financialYear, tdsEffectiveFrom, defaultRegime, respName, respDesg, respFatherName, respEmail, respMobile, respPan,
                 address: tdsAddress, country: tdsCountry, state: tdsState, townCity: tdsTownCity, zipCode: tdsZipCode
             };
             const { error } = await supabase.from('operational_config').upsert({ config_key: `tds_settings:${selectedTarget}`, config_value: configValue, updated_at: nowIso }, { onConflict: 'config_key' });
             if (error) throw error;
+            const nextFields = buildTdsFields({ ...configValue, tan, orgPanNumber, orgGstin });
+            await recordStatutoryAuditVersion({
+                target: selectedTarget,
+                section: 'tds',
+                previousEffectiveFrom: loadedTdsSnapshotRef.current?.effectiveFrom ?? DEFAULT_EFFECTIVE_FROM,
+                nextEffectiveFrom: tdsEffectiveFrom || DEFAULT_EFFECTIVE_FROM,
+                previousFields: loadedTdsSnapshotRef.current?.fields,
+                nextFields,
+                nowIso,
+            });
+            loadedTdsSnapshotRef.current = { effectiveFrom: tdsEffectiveFrom || DEFAULT_EFFECTIVE_FROM, fields: nextFields };
             setIsEditingTds(false);
             if (drawerSection === 'tds') onSaved?.('tds', nowIso);
-        } catch (err) { console.error('Error saving TDS settings:', err); }
+        } catch (err) {
+            console.error('Error saving TDS settings:', err);
+            alert('Failed to save TDS settings. Please try again.');
+        }
     };
 
     const handleCancelTds = () => {
         if (backupTds) {
-            setEnableTds(backupTds.enableTds); setFinancialYear(backupTds.financialYear); setDefaultRegime(backupTds.defaultRegime); setRespName(backupTds.respName); setRespDesg(backupTds.respDesg); setRespFatherName(backupTds.respFatherName); setRespEmail(backupTds.respEmail);
+            setEnableTds(backupTds.enableTds); setFinancialYear(backupTds.financialYear); setTdsEffectiveFrom(backupTds.tdsEffectiveFrom || '2023-01-01'); setDefaultRegime(backupTds.defaultRegime); setRespName(backupTds.respName); setRespDesg(backupTds.respDesg); setRespFatherName(backupTds.respFatherName); setRespEmail(backupTds.respEmail);
             setRespMobile(backupTds.respMobile); setRespPan(backupTds.respPan);
             setTdsAddress(backupTds.tdsAddress); setTdsCountry(backupTds.tdsCountry); setTdsState(backupTds.tdsState); setTdsTownCity(backupTds.tdsTownCity); setTdsZipCode(backupTds.tdsZipCode);
         }
@@ -1285,6 +1378,16 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                         </select>
                                                         <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
                                                     </div>
+                                                </div>
+                                                <div>
+                                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">Effective From <span className="text-rose-500">*</span></label>
+                                                    <input
+                                                        type="date"
+                                                        value={tdsEffectiveFrom}
+                                                        onChange={e => setTdsEffectiveFrom(e.target.value)}
+                                                        disabled={!isEditingTds}
+                                                        className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70"
+                                                    />
                                                 </div>
                                                 <div>
                                                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">TAN Number <span className="text-rose-500">*</span></label>

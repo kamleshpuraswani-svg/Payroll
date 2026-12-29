@@ -2,6 +2,34 @@ import React, { useState } from 'react';
 import { Edit2, Save, Activity, Shield, Briefcase, ChevronDown, Info, AlertCircle, Check, Calendar, X, Award, Trash2, Calculator, Building2, Landmark } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 import PfTdsSettings from './PfTdsSettings';
+import {
+    StatutorySectionKey,
+    AuditHistoryMap,
+    AuditVersionEntry,
+    DEFAULT_EFFECTIVE_FROM,
+    formatDisplayDate,
+    buildSectionFields,
+    recordStatutoryAuditVersion,
+} from '../utils/statutoryAuditHistory';
+
+const AuditHistoryIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
+    <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+        aria-hidden="true"
+    >
+        <path d="M12 7.5V12l3 2" />
+        <path d="M16.5 19.2A8.5 8.5 0 1 1 20.5 12" />
+        <path d="M18 10.2L20.5 12.7L22.8 10" />
+    </svg>
+);
 
 const DEFAULT_UPDATED_BY = 'Gurpreetsingh Dhillon (BL-001)';
 const DEFAULT_UPDATED_ON = '04-Dec-2026, 05:09 PM';
@@ -81,6 +109,12 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
     const [paygroups, setPaygroups] = useState<any[]>([]);
     const [selectedTarget, setSelectedTarget] = useState('bu:MindInventory');
     const [sectionMeta, setSectionMeta] = useState<Record<string, { updatedBy: string; updatedOn: string }>>({});
+    const [historySection, setHistorySection] = useState<StatutorySectionKey | null>(null);
+    const [auditHistory, setAuditHistory] = useState<AuditHistoryMap>({});
+    const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
+    const [pfConfigSnapshot, setPfConfigSnapshot] = useState<Record<string, any>>({ pfEffectiveFrom: DEFAULT_EFFECTIVE_FROM });
+    const [tdsConfigSnapshot, setTdsConfigSnapshot] = useState<Record<string, any>>({ tdsEffectiveFrom: DEFAULT_EFFECTIVE_FROM });
+    const [orgTaxSnapshot, setOrgTaxSnapshot] = useState<Record<string, any> | null>(null);
 
     const fetchPaygroups = async () => {
         try {
@@ -119,7 +153,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
 
     const fetchSettings = async () => {
         try {
-            const [{ data, error }, { data: pfMeta }, { data: tdsMeta }] = await Promise.all([
+            const [{ data, error }, { data: pfMeta }, { data: tdsMeta }, { data: historyRow }, { data: orgTaxRow }] = await Promise.all([
                 supabase
                     .from('operational_config')
                     .select('config_value, updated_at')
@@ -127,17 +161,45 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                     .single(),
                 supabase
                     .from('operational_config')
-                    .select('updated_at')
+                    .select('config_value, updated_at')
                     .eq('config_key', `pf_settings:${selectedTarget}`)
                     .single(),
                 supabase
                     .from('operational_config')
-                    .select('updated_at')
+                    .select('config_value, updated_at')
                     .eq('config_key', `tds_settings:${selectedTarget}`)
                     .single(),
+                supabase
+                    .from('operational_config')
+                    .select('config_value')
+                    .eq('config_key', `statutory_audit_history:${selectedTarget}`)
+                    .maybeSingle(),
+                supabase
+                    .from('operational_config')
+                    .select('config_value')
+                    .eq('config_key', 'organization_tax_details')
+                    .maybeSingle(),
             ]);
 
             if (error && error.code !== 'PGRST116') throw error;
+
+            setAuditHistory(
+                historyRow?.config_value && typeof historyRow.config_value === 'object'
+                    ? historyRow.config_value
+                    : {}
+            );
+            setPfConfigSnapshot(
+                pfMeta?.config_value && typeof pfMeta.config_value === 'object'
+                    ? pfMeta.config_value
+                    : { pfEffectiveFrom: DEFAULT_EFFECTIVE_FROM }
+            );
+            setTdsConfigSnapshot(
+                tdsMeta?.config_value && typeof tdsMeta.config_value === 'object'
+                    ? tdsMeta.config_value
+                    : { tdsEffectiveFrom: DEFAULT_EFFECTIVE_FROM }
+            );
+            const buName = selectedTarget.replace('bu:', '');
+            setOrgTaxSnapshot(orgTaxRow?.config_value?.[buName] || null);
 
             const savedMeta = data?.config_value?.sectionMeta || {};
             const baseStatUpdatedOn = data?.updated_at ? formatAuditTimestamp(data.updated_at) : DEFAULT_UPDATED_ON;
@@ -544,6 +606,35 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 }, { onConflict: 'config_key' });
 
             if (error) throw error;
+
+            if (editingSection && (editingSection === 'pt' || editingSection === 'esi' || editingSection === 'gratuity' || editingSection === 'lwf' || editingSection === 'nps')) {
+                const effKeyMap: Record<'pt' | 'esi' | 'gratuity' | 'lwf' | 'nps', string> = {
+                    pt: 'ptEffectiveFrom',
+                    esi: 'esiEffectiveFrom',
+                    gratuity: 'gratuityEffectiveFrom',
+                    lwf: 'lwfEffectiveFrom',
+                    nps: 'npsEffectiveFrom',
+                };
+                const effKey = effKeyMap[editingSection];
+                const prevEff = (backupState?.[effKey] as string) || DEFAULT_EFFECTIVE_FROM;
+                const nextEff = (configValue as Record<string, any>)[effKey] || DEFAULT_EFFECTIVE_FROM;
+                const prevFields = backupState ? buildSectionFields(editingSection, backupState) : undefined;
+                const nextFields = buildSectionFields(editingSection, configValue);
+                const updatedHistory = await recordStatutoryAuditVersion({
+                    target: selectedTarget,
+                    section: editingSection,
+                    previousEffectiveFrom: prevEff,
+                    nextEffectiveFrom: nextEff,
+                    previousFields: prevFields,
+                    nextFields,
+                    updatedBy: DEFAULT_UPDATED_BY,
+                    nowIso,
+                });
+                if (updatedHistory) {
+                    setAuditHistory(updatedHistory);
+                }
+            }
+
             setSectionMeta(nextSectionMeta);
             setIsEditing(false);
         } catch (err) {
@@ -695,8 +786,58 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
             case 'gratuity': return { title: 'Gratuity', icon: <Award size={18} className="text-sky-600" />, hasToggle: true, enabled: enableGratuity, toggle: () => setEnableGratuity(!enableGratuity) };
             case 'lwf': return { title: 'Labour Welfare Fund (LWF)', icon: <Shield size={18} className="text-sky-600" />, hasToggle: true, enabled: enableLwf, toggle: () => setEnableLwf(!enableLwf) };
             case 'nps': return { title: 'National Pension System (NPS)', icon: <Briefcase size={18} className="text-sky-600" />, hasToggle: true, enabled: enableNps, toggle: () => setEnableNps(!enableNps) };
+            case 'pf': return { title: 'Provident Fund (PF)', icon: <Shield size={18} className="text-sky-600" />, hasToggle: false };
+            case 'tds': return { title: 'TDS Configuration', icon: <Calculator size={18} className="text-sky-600" />, hasToggle: false };
             default: return { title: '', icon: null, hasToggle: false };
         }
+    };
+
+    const getSectionVersions = (sec: StatutorySectionKey): AuditVersionEntry[] => {
+        const saved = auditHistory[sec];
+        if (Array.isArray(saved) && saved.length > 0) {
+            return [...saved].sort((a, b) => (b.version || 0) - (a.version || 0));
+        }
+
+        const currentConfig: Record<string, any> = sec === 'pf'
+            ? pfConfigSnapshot
+            : sec === 'tds'
+                ? tdsConfigSnapshot
+                : {
+                    enableEsi, esiNumber, esiEstablishmentName, esiCoverageDate, esiEffectiveFrom, esiEmpRate, esiEmprRate, includeEmprContriEsi, esiMappedComponents, esiMaxMonthlySalary, allowEsiOverride, esiRoundOff, esiNegativeArrearImpact, esiProvisionInCtc, esiProcessOvertime, esiProcessArrear,
+                    enableGratuity, includeInCtcGratuity, includeGratuityInPayslip, gratuityMode, gratuityCriteria, selectedGratuityDepts, gratuityCalculationComponents, minServicePeriod, customServiceYears, gratuityTenureYears, gratuityTenureMonths, gratuityProvisionRate, gratuityTaxFreeLimit, customMaxGratuityAmount, gratuityEmployeeEligibility, gratuityRoundOff, gratuityProrationIncompleteYear, gratuityWaiveMinServiceDeathDisablement, gratuityPaymentReminder, gratuityCalculateProRata, includeGratuityInProcessedCtc, gratuityEffectiveFrom,
+                    enableLwf, lwfState, lwfEstablishmentId, lwfRegistrationDate, lwfProcessBasis, lwfProcessBasisType, lwfProcessArrear, lwfProcessSettlement, lwfProvisionEmployerCtc, lwfProvisionCtc, lwfEmployeeContribution, lwfEmployerContribution, lwfEffectiveFrom,
+                    ptState, ptNumber, ptEffectiveFrom, ptProcessArrear, ptExemptionDisabled, ptExemptionSenior, ptExemptionLimit, ptMonthlyContribution,
+                    enableNps, npsRegistrationId, cboRegistrationNumber, npsIncludeInEarnings, npsDeductionCycle, npsContributionBase, npsEmpRate, npsEmprRate, npsWageCeiling, npsIncludeInCtc, npsIncludeEmployerInPayslip, npsEffectiveFrom,
+                };
+
+        const effMap: Record<StatutorySectionKey, string> = {
+            pt: ptEffectiveFrom,
+            esi: esiEffectiveFrom,
+            gratuity: gratuityEffectiveFrom,
+            lwf: lwfEffectiveFrom,
+            nps: npsEffectiveFrom,
+            pf: pfConfigSnapshot.pfEffectiveFrom ?? DEFAULT_EFFECTIVE_FROM,
+            tds: tdsConfigSnapshot.tdsEffectiveFrom ?? DEFAULT_EFFECTIVE_FROM,
+        };
+        const meta = sectionMeta[sec];
+
+        return [{
+            id: `${sec}-baseline-v1`,
+            version: 1,
+            effectiveFrom: effMap[sec] || DEFAULT_EFFECTIVE_FROM,
+            updatedBy: meta?.updatedBy || DEFAULT_UPDATED_BY,
+            updatedAt: '',
+            updatedAtLabel: meta?.updatedOn || DEFAULT_UPDATED_ON,
+            changeSummary: 'Current Configuration',
+            fields: buildSectionFields(sec, currentConfig, orgTaxSnapshot),
+        }];
+    };
+
+    const openAuditHistory = (sec: StatutorySectionKey) => {
+        setEditingSection(null);
+        const versions = getSectionVersions(sec);
+        setSelectedVersionId(versions[0]?.id || null);
+        setHistorySection(sec);
     };
 
     return (
@@ -732,7 +873,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                 <tr className="bg-slate-50/70 border-b border-slate-200 text-xs font-medium text-slate-500">
                                     <th className="px-6 py-3.5">Section</th>
                                     <th className="px-6 py-3.5">Last Update By</th>
-                                    <th className="px-6 py-3.5 text-right w-20"></th>
+                                    <th className="px-6 py-3.5 text-right w-28"></th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -746,22 +887,34 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                                 <div className="text-xs text-slate-400 tabular-nums mt-0.5">{meta?.updatedOn || DEFAULT_UPDATED_ON}</div>
                                             </td>
                                             <td className="px-6 py-4 text-right">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        if (row.key === 'pf' || row.key === 'tds') {
-                                                            setEditingSection(row.key);
-                                                        } else {
-                                                            handleEdit();
-                                                            setEditingSection(row.key);
-                                                        }
-                                                    }}
-                                                    title={`Edit ${row.label}`}
-                                                    aria-label={`Edit ${row.label}`}
-                                                    className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors inline-flex items-center justify-center"
-                                                >
-                                                    <Edit2 size={16} />
-                                                </button>
+                                                <div className="inline-flex items-center justify-end gap-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openAuditHistory(row.key)}
+                                                        title={`Audit History - ${row.label}`}
+                                                        aria-label={`Audit History ${row.label}`}
+                                                        className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors inline-flex items-center justify-center"
+                                                    >
+                                                        <AuditHistoryIcon size={16} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setHistorySection(null);
+                                                            if (row.key === 'pf' || row.key === 'tds') {
+                                                                setEditingSection(row.key);
+                                                            } else {
+                                                                handleEdit();
+                                                                setEditingSection(row.key);
+                                                            }
+                                                        }}
+                                                        title={`Edit ${row.label}`}
+                                                        aria-label={`Edit ${row.label}`}
+                                                        className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors inline-flex items-center justify-center"
+                                                    >
+                                                        <Edit2 size={16} />
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     );
@@ -802,6 +955,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                             updatedOn: formatAuditTimestamp(iso),
                                         },
                                     }));
+                                    fetchSettings();
                                     setEditingSection(null);
                                 }}
                             />
@@ -1950,6 +2104,174 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                     </div>
                 </div>
             )}
+
+            {/* Audit History Right Side Drawer Panel */}
+            {historySection && (() => {
+                const dm = getDrawerMeta(historySection);
+                const versions = getSectionVersions(historySection);
+                const activeVersion = versions.find(v => v.id === selectedVersionId) || versions[0];
+                const isLatestSelected = activeVersion?.id === versions[0]?.id;
+                const displayFields = (activeVersion?.fields || []).filter(f => f.label !== 'Effective From');
+                const primaryFields = displayFields.slice(0, 6);
+                const otherFields = displayFields.slice(6);
+
+                const renderFieldValue = (label: string, value: string) => {
+                    if (value === 'Yes' || value === 'No') {
+                        return (
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium border ${
+                                value === 'Yes'
+                                    ? 'bg-indigo-50/70 text-indigo-600 border-indigo-200'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200'
+                            }`}>
+                                {value}
+                            </span>
+                        );
+                    }
+                    if (label.toLowerCase().includes('round off')) {
+                        return (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium border bg-rose-50/60 text-rose-600 border-rose-200 capitalize">
+                                {value}
+                            </span>
+                        );
+                    }
+                    return <div className="text-sm font-medium text-slate-800 break-words leading-relaxed">{value}</div>;
+                };
+
+                return (
+                    <div
+                        className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[1px] flex justify-end animate-in fade-in duration-200"
+                        onClick={() => setHistorySection(null)}
+                    >
+                        <div
+                            className="w-full max-w-4xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col animate-in slide-in-from-right duration-200"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            {/* Drawer Header */}
+                            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <h3 className="text-lg font-bold text-slate-900 truncate">
+                                        Audit History — <span className="text-indigo-600">{dm.title}</span>
+                                    </h3>
+                                    <span
+                                        className="group relative inline-flex items-center text-slate-400 hover:text-slate-600 cursor-help shrink-0"
+                                        title="Shows field snapshots recorded whenever Effective From date changes."
+                                    >
+                                        <Info size={16} />
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setHistorySection(null)}
+                                    className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                                    aria-label="Close audit history"
+                                >
+                                    <X size={20} />
+                                </button>
+                            </div>
+
+                            {/* Split Body: Details Left + Version History Right */}
+                            <div className="flex flex-1 min-h-0 flex-col md:flex-row">
+                                {/* Left Panel: Field Details */}
+                                <div className="flex-1 overflow-y-auto px-7 py-6 bg-white md:border-r border-slate-200">
+                                    {/* Primary Fields */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-5">
+                                        {primaryFields.map((field) => (
+                                            <div key={field.label} className="min-w-0">
+                                                <div className="text-xs font-medium text-slate-400 mb-1.5">{field.label}</div>
+                                                {renderFieldValue(field.label, field.value)}
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    {/* Other Configurations */}
+                                    {otherFields.length > 0 && (
+                                        <div className="mt-6 pt-6 border-t border-slate-100">
+                                            <h4 className="text-sm font-bold text-slate-900 mb-5">Other Configurations</h4>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-5">
+                                                {otherFields.map((field) => (
+                                                    <div key={field.label} className="min-w-0">
+                                                        <div className="text-xs font-medium text-slate-400 mb-1.5">{field.label}</div>
+                                                        {renderFieldValue(field.label, field.value)}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Audit Metadata Footer Section */}
+                                    <div className="mt-6 pt-6 border-t border-slate-100">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-5">
+                                            <div>
+                                                <div className="text-xs font-medium text-slate-400 mb-1.5">Effective From</div>
+                                                <div className="text-sm font-medium text-slate-800">
+                                                    {formatDisplayDate(activeVersion?.effectiveFrom)}
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-xs font-medium text-slate-400 mb-1.5">Status</div>
+                                                <div className="text-sm font-medium text-slate-800">
+                                                    {isLatestSelected ? 'Active' : 'Previous Version'}
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-xs font-medium text-slate-400 mb-1.5">Updated By</div>
+                                                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-slate-200 bg-white text-xs font-medium text-slate-700 shadow-2xs">
+                                                    <span className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-[10px] font-bold shrink-0">
+                                                        {(activeVersion?.updatedBy || 'GD').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()}
+                                                    </span>
+                                                    <span>{(activeVersion?.updatedBy || DEFAULT_UPDATED_BY).replace(/\s*\([^)]*\)/, '')}</span>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-xs font-medium text-slate-400 mb-1.5">Updated On</div>
+                                                <div className="text-sm font-medium text-slate-800 tabular-nums">
+                                                    {activeVersion?.updatedAtLabel || DEFAULT_UPDATED_ON}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Right Panel: Version History Selector */}
+                                <div className="w-full md:w-72 shrink-0 bg-slate-50/40 p-5 overflow-y-auto border-t md:border-t-0 border-slate-200">
+                                    <h4 className="text-sm font-bold text-slate-900">Version History</h4>
+                                    <p className="text-xs text-slate-400 mt-1 mb-4 leading-relaxed">
+                                        View previous versions of this statutory setting.
+                                    </p>
+
+                                    <div className="space-y-2.5">
+                                        {versions.map((ver, idx) => {
+                                            const isLatest = idx === 0;
+                                            const isSelected = activeVersion?.id === ver.id;
+                                            return (
+                                                <button
+                                                    key={ver.id}
+                                                    type="button"
+                                                    onClick={() => setSelectedVersionId(ver.id)}
+                                                    className={`w-full px-4 py-3 rounded-xl border text-left flex items-center justify-between gap-2 transition-all ${
+                                                        isSelected
+                                                            ? 'bg-indigo-50/40 border-indigo-400 ring-1 ring-indigo-300/60 shadow-2xs'
+                                                            : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                                                    }`}
+                                                >
+                                                    <span className="text-sm font-medium text-slate-800 tabular-nums">
+                                                        {formatDisplayDate(ver.effectiveFrom)}
+                                                    </span>
+                                                    {isLatest && (
+                                                        <span className="px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 shrink-0">
+                                                            Current
+                                                        </span>
+                                                    )}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
 
             {/* Contribution Period Modal */}
             {showContributionModal && (
