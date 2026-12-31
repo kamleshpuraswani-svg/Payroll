@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-   AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Lock, RotateCcw, X,
+   AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Lock, X,
 } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 
@@ -171,7 +171,6 @@ export const buildSystemChecklist = (row: { id: any; gross: number }, payrollMon
 
    return [
       make('tds', 'deduction', tds, [], [
-         { label: 'Taxable F&F income', value: formatINR(taxableFnf) },
          { label: 'Tax regime', value: h % 2 === 0 ? 'New Regime' : 'Old Regime' },
       ]),
       make('gratuity', 'earning', gratuity, [], [
@@ -180,14 +179,15 @@ export const buildSystemChecklist = (row: { id: any; gross: number }, payrollMon
          { label: 'Service', value: `${serviceYears} yr ${serviceMonths} mo` },
          { label: 'Last drawn Basic', value: formatINR(basic) },
          { label: 'Eligibility', value: eligible ? `Eligible (${countedYears} years counted)` : 'Not eligible (less than 5 years)' },
-         { label: 'Formula', value: '15 / 26 × Basic × years of service' },
       ]),
       make('leave', 'earning', leaveAmount, [], [
          { label: 'Leave balance', value: `${leaveDays} days` },
          { label: 'Per-day rate', value: `${formatINR(perDayRate)} (Basic ÷ 26)` },
       ], { systemDays: leaveDays, finalDays: leaveDays, perDayRate }),
       make('loans', 'deduction', loanTotal, loanLines, []),
-      make('claims', 'earning', claimsTotal, claimLines, []),
+      make('claims', 'earning', claimsTotal, [], [
+         { label: 'Total Claims', value: String(claimLines.length) },
+      ]),
    ];
 };
 
@@ -321,26 +321,65 @@ export const useFnfOverrides = (runId: string | null, enabled: boolean) => {
 // UI
 // ---------------------------------------------------------------------------
 
-const REDUCTION_WARNINGS: Partial<Record<FnfItemKey, { title: string; body: (from: string, to: string) => string; confirm: string }>> = {
+interface FnfWarningCopy {
+   title: string;
+   body: string;
+   confirm: string;
+}
+
+const REDUCTION_WARNINGS: Record<FnfItemKey, FnfWarningCopy> = {
    tds: {
       title: 'Reducing TDS amount',
-      body: (from, to) => `You're reducing the TDS amount from ${from} to ${to}. As per compliance, the full TDS amount must be recovered in the F&F settlement. Do you still want to continue?`,
-      confirm: 'Yes, Continue',
+      body: "You're reducing the TDS amount, as per compliance, the full TDS amount must be recovered in the F&F settlement. Do you still want to continue?",
+      confirm: 'Yes',
    },
    gratuity: {
       title: 'Reducing gratuity amount',
-      body: (from, to) => `You're reducing the gratuity amount from ${from} to ${to}. As per compliance, gratuity shouldn't be overridden. Are you sure you want to continue?`,
-      confirm: 'Yes, Override',
+      body: "You're reducing the gratuity amount, as per compliance, gratuity shouldn't be overridden. Are you sure you want to continue?",
+      confirm: 'Yes',
+   },
+   leave: {
+      title: 'Reducing leave encashment amount',
+      body: "You're reducing the leave encashment amount below the system-calculated amount. Are you sure you want to continue?",
+      confirm: 'Yes',
    },
    loans: {
       title: 'Overriding outstanding amount',
-      body: (from, to) => `You're overriding the outstanding loan & salary advance amount from ${from} to ${to}. It's recommended to recover the full outstanding amount in the F&F settlement. Are you sure you want to override it?`,
-      confirm: 'Yes, Override',
+      body: "You're overriding the outstanding loan & salary advance amount below the system amount. It's recommended to recover the full outstanding amount in the F&F settlement. Are you sure you want to continue?",
+      confirm: 'Yes',
    },
    claims: {
-      title: 'Overriding outstanding amount',
-      body: (from, to) => `You're overriding the outstanding claims amount from ${from} to ${to}. It's recommended to settle the full amount in the F&F settlement. Are you sure you want to override it?`,
-      confirm: 'Yes, Override',
+      title: 'Overriding claims amount',
+      body: "You're overriding the outstanding claims amount below the system amount. It's recommended to settle the full amount in the F&F settlement. Are you sure you want to continue?",
+      confirm: 'Yes',
+   },
+};
+
+const INCREASE_WARNINGS: Record<FnfItemKey, FnfWarningCopy> = {
+   tds: {
+      title: 'Increasing TDS amount',
+      body: "You're increasing the TDS amount, which exceeds the system-calculated TDS amount. Do you want to continue?",
+      confirm: 'Yes',
+   },
+   gratuity: {
+      title: 'Increasing gratuity amount',
+      body: "You're increasing the gratuity amount, which exceeds the system-calculated gratuity amount. Are you sure you want to continue?",
+      confirm: 'Yes',
+   },
+   leave: {
+      title: 'Increasing leave encashment amount',
+      body: "You're increasing the leave encashment amount, which exceeds the system-calculated amount. Are you sure you want to continue?",
+      confirm: 'Yes',
+   },
+   loans: {
+      title: 'Increasing loan & advance recovery',
+      body: "You're increasing the loan & salary advance recovery above the system-calculated outstanding amount. Are you sure you want to continue?",
+      confirm: 'Yes',
+   },
+   claims: {
+      title: 'Increasing claims amount',
+      body: "You're increasing the claims amount, which exceeds the approved system amount. Are you sure you want to continue?",
+      confirm: 'Yes',
    },
 };
 
@@ -434,17 +473,20 @@ const FnfItemCard: React.FC<{
 }> = ({ item, readOnly, onCommit }) => {
    const [draft, setDraft] = useState<Draft>(toDraft(item));
    const [error, setError] = useState('');
-   const [warning, setWarning] = useState<{ complete: boolean } | null>(null);
+   const [warning, setWarning] = useState<{ complete: boolean; kind: 'reduce' | 'increase' } | null>(null);
 
    // keep in sync when the saved item changes (e.g. loaded from Supabase)
    useEffect(() => { setDraft(toDraft(item)); setError(''); }, [item.finalAmount, item.finalDays, item.remarks, item.status]);
 
-   const locked = readOnly || item.status === 'Completed';
+   const locked = readOnly;
    const amountNum = Number(draft.amount);
    const dirty = draft.amount !== String(item.finalAmount) || draft.remarks !== (item.remarks || '') ||
       (item.key === 'leave' && draft.days !== String(item.finalDays ?? ''));
    const belowSystem = draft.amount.trim() !== '' && !Number.isNaN(amountNum) && amountNum < item.systemAmount;
-   const edited = !Number.isNaN(amountNum) && amountNum !== item.systemAmount;
+   const aboveSystem = draft.amount.trim() !== '' && !Number.isNaN(amountNum) && amountNum > item.systemAmount;
+   const valueModified =
+      (draft.amount.trim() !== '' && !Number.isNaN(amountNum) && amountNum !== item.systemAmount) ||
+      (item.key === 'leave' && draft.days.trim() !== '' && !Number.isNaN(Number(draft.days)) && Number(draft.days) !== item.systemDays);
 
    const onDaysChange = (v: string) => {
       if (v !== '' && !/^\d*\.?\d{0,1}$/.test(v)) return;
@@ -462,7 +504,7 @@ const FnfItemCard: React.FC<{
          finalAmount: amountNum,
          finalDays: item.key === 'leave' ? Number(draft.days || 0) : item.finalDays,
          remarks: draft.remarks.trim(),
-         warningAcknowledged: belowSystem ? (acknowledged || item.warningAcknowledged) : false,
+         warningAcknowledged: (belowSystem || aboveSystem) ? (acknowledged || item.warningAcknowledged) : false,
          status: complete ? 'Completed' : item.status,
          autoCompleted: false,
          completedAt: complete ? nowLabel() : item.completedAt,
@@ -475,33 +517,23 @@ const FnfItemCard: React.FC<{
    const attempt = (complete: boolean) => {
       if (draft.amount.trim() === '' || Number.isNaN(amountNum) || amountNum < 0) { setError('Enter a valid amount.'); return; }
       if (item.key === 'leave' && (draft.days.trim() === '' || Number(draft.days) < 0)) { setError('Enter the number of days.'); return; }
-      if (belowSystem && !draft.remarks.trim()) { setError('Remarks are required when the amount is less than the system amount.'); return; }
+      if (valueModified && !draft.remarks.trim()) { setError('Reason is required when any value is modified.'); return; }
       setError('');
-      if (belowSystem && REDUCTION_WARNINGS[item.key]) { setWarning({ complete }); return; }
+      if (belowSystem) { setWarning({ complete, kind: 'reduce' }); return; }
+      if (aboveSystem) { setWarning({ complete, kind: 'increase' }); return; }
       commit(complete, false);
    };
 
-   const reopen = () => onCommit({ ...item, status: 'Pending', autoCompleted: false, completedAt: undefined, completedBy: undefined });
-
-   const resetToSystem = () => setDraft(d => ({
-      ...d,
-      amount: String(item.systemAmount),
-      days: item.systemDays !== undefined ? String(item.systemDays) : d.days,
-   }));
-
-   const warn = REDUCTION_WARNINGS[item.key];
-   const inputCls = 'w-full px-3 py-2 border rounded-lg text-[13px] text-[#101828] focus:outline-none focus:border-[#444CE7] disabled:bg-[#F9FAFB] disabled:text-[#475467]';
+   const warn = warning ? (warning.kind === 'increase' ? INCREASE_WARNINGS[item.key] : REDUCTION_WARNINGS[item.key]) : undefined;
+   const inputCls = 'w-full px-3.5 py-2 bg-white border rounded-lg text-[13px] text-[#101828] placeholder-[#98A2B3] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7] disabled:bg-[#F9FAFB] disabled:text-[#667085] transition-colors';
 
    return (
-      <div className={`rounded-xl border bg-white ${item.status === 'Completed' ? 'border-[#EAECF0]' : 'border-[#FEDF89]'}`}>
-         <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#EAECF0]">
+      <div className="rounded-xl border border-[#EAECF0] bg-white shadow-2xs overflow-hidden">
+         <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#EAECF0] bg-white">
             <div className="flex items-center gap-2 min-w-0">
                <span className="text-[14px] font-semibold text-[#101828]">{item.label}</span>
-               <span className={`text-[11px] px-1.5 py-0.5 rounded ${item.nature === 'earning' ? 'bg-[#ECFDF3] text-[#067647]' : 'bg-[#FEF3F2] text-[#B42318]'}`}>
-                  {item.nature === 'earning' ? 'Payable' : 'Recoverable'}
-               </span>
                {item.finalAmount !== item.systemAmount && (
-                  <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#F4F3FF] text-[#5925DC] border border-[#D9D6FE]">Edited</span>
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#3538CD] border border-[#C7D7FE]">Edited</span>
                )}
             </div>
             <FnfStatusChip status={item.status} auto={item.autoCompleted} />
@@ -540,15 +572,15 @@ const FnfItemCard: React.FC<{
 
             <div className={`grid gap-3 ${item.key === 'leave' ? 'grid-cols-3' : 'grid-cols-2'}`}>
                <div>
-                  <label className="block text-[12px] font-medium text-[#344054] mb-1">System Amount</label>
-                  <div className="px-3 py-2 rounded-lg bg-[#F9FAFB] border border-[#EAECF0] text-[13px] text-[#475467] tabular-nums flex items-center gap-1.5">
-                     <Lock size={12} className="text-[#98A2B3]" /> {formatINR(item.systemAmount)}
+                  <label className="block text-[12px] font-medium text-[#344054] mb-1.5">System Amount</label>
+                  <div className="px-3.5 py-2 rounded-lg bg-[#F9FAFB] border border-[#D0D5DD] text-[13px] text-[#475467] tabular-nums flex items-center gap-1.5">
+                     <Lock size={12} className="text-[#98A2B3] shrink-0" /> {formatINR(item.systemAmount)}
                      {item.key === 'leave' && <span className="text-[#98A2B3]">· {item.systemDays} days</span>}
                   </div>
                </div>
                {item.key === 'leave' && (
                   <div>
-                     <label className="block text-[12px] font-medium text-[#344054] mb-1">No. of Days</label>
+                     <label className="block text-[12px] font-medium text-[#344054] mb-1.5">No. of Days</label>
                      <input
                         value={draft.days}
                         onChange={e => onDaysChange(e.target.value)}
@@ -559,24 +591,21 @@ const FnfItemCard: React.FC<{
                   </div>
                )}
                <div>
-                  <label className="block text-[12px] font-medium text-[#344054] mb-1">Final Amount (₹)</label>
+                  <label className="block text-[12px] font-medium text-[#344054] mb-1.5">Final Amount (₹)</label>
                   <input
                      value={draft.amount}
                      onChange={e => onAmountChange(e.target.value)}
                      disabled={locked}
                      inputMode="numeric"
-                     className={`${inputCls} ${belowSystem ? 'border-[#FDB022]' : 'border-[#D0D5DD]'}`}
+                     className={`${inputCls} ${(belowSystem || aboveSystem) ? 'border-[#FDB022]' : 'border-[#D0D5DD]'}`}
                   />
                </div>
             </div>
-            {item.key === 'leave' && !locked && (
-               <p className="text-[11.5px] text-[#667085] -mt-2">Changing the days recalculates the amount. Changing the amount doesn't change the days.</p>
-            )}
 
             {(!locked || item.remarks) && (
                <div>
                   <label className="block text-[12px] font-medium text-[#344054] mb-1">
-                     Remarks {belowSystem && <span className="text-[#D92D20]">*</span>}
+                     Reason {valueModified && <span className="text-[#D92D20]">*</span>}
                   </label>
                   <textarea
                      value={draft.remarks}
@@ -584,7 +613,7 @@ const FnfItemCard: React.FC<{
                      disabled={locked}
                      rows={2}
                      maxLength={300}
-                     placeholder={belowSystem ? 'Reason for reducing the amount' : 'Optional'}
+                     placeholder={valueModified ? 'Enter reason for change' : 'Optional'}
                      className={`${inputCls} border-[#D0D5DD] resize-none`}
                   />
                </div>
@@ -598,60 +627,55 @@ const FnfItemCard: React.FC<{
          </div>
 
          {!readOnly && (
-            <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-[#EAECF0] bg-[#FCFCFD] rounded-b-xl">
+            <div className={`flex items-center gap-2.5 px-4 py-3 border-t border-[#EAECF0] bg-[#F9FAFB] rounded-b-xl ${item.status === 'Completed' ? 'justify-between' : 'justify-end'}`}>
                {item.status === 'Completed' ? (
                   <>
-                     <span className="text-[12px] text-[#667085]">Included in F&amp;F: <span className="font-medium text-[#101828]">{formatINR(item.finalAmount)}</span></span>
-                     <button type="button" onClick={reopen} className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#D0D5DD] rounded-lg text-[12.5px] font-medium text-[#344054] hover:bg-[#F9FAFB]">
-                        <RotateCcw size={13} /> Reopen
+                     <span className="text-[12px] text-[#667085]">Included in F&amp;F: <span className="font-semibold text-[#101828]">{formatINR(item.finalAmount)}</span></span>
+                     <button
+                        type="button"
+                        onClick={() => attempt(true)}
+                        disabled={!dirty}
+                        className="px-3.5 py-2 bg-[#444CE7] text-white rounded-lg text-[13px] font-medium hover:bg-[#3538CD] disabled:bg-[#EAECF0] disabled:text-[#98A2B3] disabled:cursor-not-allowed transition-colors cursor-pointer"
+                     >
+                        Save
                      </button>
                   </>
                ) : (
-                  <>
+                  <div className="flex items-center gap-2.5">
                      <button
                         type="button"
-                        onClick={resetToSystem}
-                        disabled={!edited}
-                        className="text-[12.5px] font-medium text-[#444CE7] hover:text-[#3538CD] disabled:text-[#98A2B3] disabled:cursor-not-allowed"
+                        onClick={() => attempt(false)}
+                        disabled={!dirty}
+                        className="px-3.5 py-2 border border-[#D0D5DD] bg-white rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                      >
-                        Reset to system value
+                        Save
                      </button>
-                     <div className="flex items-center gap-2">
-                        <button
-                           type="button"
-                           onClick={() => attempt(false)}
-                           disabled={!dirty}
-                           className="px-3 py-1.5 border border-[#D0D5DD] rounded-lg text-[12.5px] font-medium text-[#344054] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                           Save
-                        </button>
-                        <button
-                           type="button"
-                           onClick={() => attempt(true)}
-                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#444CE7] text-white rounded-lg text-[12.5px] font-medium hover:bg-[#3538CD]"
-                        >
-                           <CheckCircle2 size={14} /> Mark as Complete
-                        </button>
-                     </div>
-                  </>
+                     <button
+                        type="button"
+                        onClick={() => attempt(true)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#444CE7] text-white rounded-lg text-[13px] font-medium hover:bg-[#3538CD] transition-colors cursor-pointer"
+                     >
+                        <CheckCircle2 size={14} /> Mark as Complete
+                     </button>
+                  </div>
                )}
             </div>
          )}
 
          {warning && warn && (
-            <div className="fixed inset-0 z-[420] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px]">
+            <div className="fixed inset-0 z-[420] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150">
                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-[#EAECF0]">
-                  <div className="flex items-start justify-between mb-3">
-                     <div className="w-10 h-10 rounded-full bg-[#FFFAEB] text-[#DC6803] flex items-center justify-center">
+                  <div className="flex items-start justify-between mb-4">
+                     <div className="w-10 h-10 rounded-full bg-[#FEF0C7]/70 ring-8 ring-[#FFFAEB] text-[#DC6803] flex items-center justify-center">
                         <AlertTriangle size={20} />
                      </div>
-                     <button type="button" onClick={() => setWarning(null)} className="text-[#667085] hover:text-[#101828] p-1"><X size={18} /></button>
+                     <button type="button" onClick={() => setWarning(null)} className="text-[#667085] hover:text-[#101828] p-1 cursor-pointer"><X size={18} /></button>
                   </div>
                   <h3 className="text-[16px] font-semibold text-[#101828]">{warn.title}</h3>
-                  <p className="text-[13px] text-[#475467] mt-1.5 leading-relaxed">{warn.body(formatINR(item.systemAmount), formatINR(amountNum))}</p>
+                  <p className="text-[13px] text-[#475467] mt-1.5 leading-relaxed">{warn.body}</p>
                   <div className="flex gap-3 mt-6">
-                     <button type="button" onClick={() => setWarning(null)} className="flex-1 py-2 border border-[#D0D5DD] rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]">Cancel</button>
-                     <button type="button" onClick={() => commit(warning.complete, true)} className="flex-1 py-2 bg-[#DC6803] text-white rounded-lg text-[13px] font-medium hover:bg-[#B54708]">{warn.confirm}</button>
+                     <button type="button" onClick={() => setWarning(null)} className="flex-1 py-2 border border-[#D0D5DD] bg-white rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB] transition-colors cursor-pointer">Cancel</button>
+                     <button type="button" onClick={() => commit(warning.complete, true)} className="flex-1 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium transition-colors cursor-pointer">{warn.confirm}</button>
                   </div>
                </div>
             </div>
@@ -666,60 +690,32 @@ export const FnfChecklistDrawer: React.FC<{
    onSaveItem: (item: FnfChecklistItem) => void;
    onClose: () => void;
 }> = ({ employee, readOnly = false, onSaveItem, onClose }) => {
-   const pending = getPendingItems(employee.items).length;
-   const earnings = employee.items.filter(i => i.nature === 'earning').reduce((s, i) => s + effectiveAmount(i), 0);
-   const deductions = employee.items.filter(i => i.nature === 'deduction').reduce((s, i) => s + effectiveAmount(i), 0);
-
    return (
-      <div className="fixed inset-0 z-[400] bg-[#101828]/35 backdrop-blur-[1px] flex justify-end" onClick={onClose}>
-         <div className="w-full max-w-2xl bg-[#F9FAFB] h-full shadow-2xl border-l border-[#EAECF0] flex flex-col" onClick={e => e.stopPropagation()}>
-            <div className="px-6 py-4 bg-white border-b border-[#EAECF0] flex items-start justify-between gap-3 shrink-0">
-               <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                     <ClipboardCheck size={18} className="text-[#444CE7]" />
-                     <h3 className="text-[16px] font-semibold text-[#101828] truncate">F&amp;F Checklist — {employee.name}</h3>
-                  </div>
-                  <p className="text-[12.5px] text-[#667085] mt-0.5">
-                     {employee.employee_id}{employee.designation ? ` · ${employee.designation}` : ''}{employee.department ? ` · ${employee.department}` : ''}
-                  </p>
-               </div>
-               <button type="button" onClick={onClose} className="p-1.5 text-[#667085] hover:text-[#101828] hover:bg-[#F2F4F7] rounded-lg" aria-label="Close checklist">
+      <div className="fixed inset-0 z-[400] bg-[#101828]/45 backdrop-blur-[1px] flex justify-end" onClick={onClose}>
+         <div className="w-full max-w-2xl bg-[#F7F8FA] h-full shadow-2xl border-l border-[#EAECF0] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="px-6 py-4 bg-white border-b border-[#EAECF0] flex items-center justify-between gap-3 shrink-0">
+               <h3 className="text-[17px] font-semibold text-[#101828] truncate">
+                  F&amp;F Checklist — {employee.name}{employee.employee_id ? ` (${employee.employee_id})` : ''}
+               </h3>
+               <button type="button" onClick={onClose} className="p-1.5 text-[#667085] hover:text-[#101828] hover:bg-[#F9FAFB] rounded-lg transition-colors cursor-pointer" aria-label="Close checklist">
                   <X size={18} />
                </button>
             </div>
-
-            <div className="px-6 py-3 bg-white border-b border-[#EAECF0] grid grid-cols-4 gap-3 shrink-0">
-               <div>
-                  <div className="text-[11.5px] text-[#667085]">Progress</div>
-                  <div className="mt-1"><FnfProgress items={employee.items} /></div>
-               </div>
-               <div>
-                  <div className="text-[11.5px] text-[#667085]">Payable</div>
-                  <div className="text-[14px] font-semibold text-[#067647] tabular-nums">{formatINR(earnings)}</div>
-               </div>
-               <div>
-                  <div className="text-[11.5px] text-[#667085]">Recoverable</div>
-                  <div className="text-[14px] font-semibold text-[#B42318] tabular-nums">{formatINR(deductions)}</div>
-               </div>
-               <div>
-                  <div className="text-[11.5px] text-[#667085]">Net impact</div>
-                  <div className={`text-[14px] font-semibold tabular-nums ${earnings - deductions >= 0 ? 'text-[#067647]' : 'text-[#B42318]'}`}>
-                     {earnings - deductions >= 0 ? '+' : '−'}{formatINR(Math.abs(earnings - deductions))}
-                  </div>
-               </div>
-            </div>
-
-            {pending > 0 && (
-               <div className="mx-6 mt-4 flex items-start gap-2 rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-[12.5px] text-[#B54708]">
-                  <AlertTriangle size={15} className="shrink-0 mt-0.5" />
-                  <span>{pending} item{pending > 1 ? 's are' : ' is'} pending. Payable and recoverable totals include completed items only.</span>
-               </div>
-            )}
 
             <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
                {employee.items.map(item => (
                   <FnfItemCard key={item.key} item={item} readOnly={readOnly} onCommit={onSaveItem} />
                ))}
+            </div>
+
+            <div className="px-6 py-3.5 bg-white border-t border-[#EAECF0] flex justify-end shrink-0">
+               <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 border border-[#D0D5DD] bg-white text-[#344054] hover:bg-[#F9FAFB] rounded-lg text-[13px] font-medium transition-colors cursor-pointer"
+               >
+                  Close
+               </button>
             </div>
          </div>
       </div>
@@ -740,14 +736,14 @@ export const FnfPendingWarningModal: React.FC<{
    const tdsPending = withPending.filter(x => x.pending.some(p => p.key === 'tds')).length;
 
    return (
-      <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px]">
+      <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150">
          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-[#EAECF0] flex flex-col max-h-[85vh]">
             <div className="p-6 pb-0">
-               <div className="flex items-start justify-between mb-3">
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center bg-[#FEF3F2] text-[#D92D20]`}>
+               <div className="flex items-start justify-between mb-4">
+                  <div className="w-10 h-10 rounded-full bg-[#FEF0C7]/70 ring-8 ring-[#FFFAEB] text-[#DC6803] flex items-center justify-center">
                      <AlertTriangle size={20} />
                   </div>
-                  <button type="button" onClick={onCancel} className="text-[#667085] hover:text-[#101828] p-1"><X size={18} /></button>
+                  <button type="button" onClick={onCancel} className="text-[#667085] hover:text-[#101828] p-1 cursor-pointer"><X size={18} /></button>
                </div>
                <h3 className="text-[16px] font-semibold text-[#101828]">Pending F&amp;F checklist items</h3>
                <p className="text-[13px] text-[#475467] mt-1.5 leading-relaxed">
@@ -774,13 +770,13 @@ export const FnfPendingWarningModal: React.FC<{
                </div>
             </div>
             <div className="flex gap-3 p-6">
-               <button type="button" onClick={onCancel} className="flex-1 py-2 border border-[#D0D5DD] rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]">
+               <button type="button" onClick={onCancel} className="flex-1 py-2 border border-[#D0D5DD] bg-white rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB] transition-colors cursor-pointer">
                   Go Back &amp; Review
                </button>
                <button
                   type="button"
                   onClick={onContinue}
-                  className={`flex-1 py-2 text-white rounded-lg text-[13px] font-medium bg-[#D92D20] hover:bg-[#B42318]`}
+                  className="flex-1 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium transition-colors cursor-pointer"
                >
                   Skip Pending &amp; Continue
                </button>

@@ -643,6 +643,10 @@ export const RunPayrollModal: React.FC<{
    isPage?: boolean;
    readOnly?: boolean;
    initialBusinessUnits?: string[];
+   initialRunId?: string | null;
+   initialMonth?: string;
+   initialPayrollType?: string;
+   onRunSaved?: () => void;
    onStatusChange?: (status: 'Draft' | 'Locked' | 'Paid') => void;
    onTypeChange?: (type: 'Regular Monthly' | 'F&F Settlement') => void;
    initialStep?: number;
@@ -658,6 +662,10 @@ export const RunPayrollModal: React.FC<{
    isPage = false,
    readOnly = false,
    initialBusinessUnits = [],
+   initialRunId = null,
+   initialMonth,
+   initialPayrollType,
+   onRunSaved,
    onStatusChange,
    onTypeChange,
    initialStep = 1,
@@ -669,7 +677,9 @@ export const RunPayrollModal: React.FC<{
       const [isConfirmed, setIsConfirmed] = useState(false);
       const [isAlertsOpen, setIsAlertsOpen] = useState(false);
       const [isLoading, setIsLoading] = useState(false);
-      const [currentRunId, setCurrentRunId] = useState<string | null>(null);
+      const [currentRunId, setCurrentRunId] = useState<string | null>(initialRunId || null);
+      const hydratingRef = useRef(false);
+      const isUuid = (s?: string | null) => Boolean(s && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s));
       const [step3Complete, setStep3Complete] = useState(false);
       const [step4Complete, setStep4Complete] = useState(false);
       const [selectedStep3RowIds, setSelectedStep3RowIds] = useState<any[]>([]);
@@ -771,8 +781,13 @@ export const RunPayrollModal: React.FC<{
             setSelectedOnHoldIds([]);
          }
       }, [showWizardOnHoldPanel]);
-      const [selectedPayrollMonth, setSelectedPayrollMonth] = useState('July 2026');
-      const [payrollType, setPayrollType] = useState('Regular Monthly Payroll');
+      const normalizeInitialPayrollType = (t?: string) => {
+         if (t === 'F&F Settlement') return 'F&F Settlement';
+         if (t === 'On-hold' || t === 'On-hold Payroll') return 'On-hold Payroll';
+         return 'Regular Monthly Payroll';
+      };
+      const [selectedPayrollMonth, setSelectedPayrollMonth] = useState(initialMonth || 'July 2026');
+      const [payrollType, setPayrollType] = useState(normalizeInitialPayrollType(initialPayrollType));
       const [processingMode, setProcessingMode] = useState<'automatic' | 'manual'>('automatic');
       const [employmentStatuses, setEmploymentStatuses] = useState<string[]>([]);
 
@@ -781,6 +796,7 @@ export const RunPayrollModal: React.FC<{
       const [isExcludeMode, setIsExcludeMode] = useState(false);
       const [excludeSelection, setExcludeSelection] = useState<string[]>([]);
       useEffect(() => {
+         if (hydratingRef.current) return;
          // A different payroll scope loads a different employee list, so start fresh
          setExcludedEmpIds([]);
          setIsExcludeMode(false);
@@ -955,13 +971,17 @@ export const RunPayrollModal: React.FC<{
 
       const handleSavePayableDays = (id: string) => {
          const days = editingPayableDays;
-         setPayableDaysOverrides(prev => ({ ...prev, [id]: days }));
+         const nextOverrides = { ...payableDaysOverrides, [id]: days };
+         setPayableDaysOverrides(nextOverrides);
          setEditingAttendanceId(null);
          setEditingPayableDays(0);
-         if (currentRunId && realEmployeeIds.has(id)) {
+         if (currentRunId && isUuid(currentRunId) && realEmployeeIds.has(id)) {
             supabase.from('payroll_adjustments')
                .upsert({ payroll_run_id: currentRunId, employee_id: id, payable_days: days }, { onConflict: 'payroll_run_id,employee_id' })
                .then(({ error }) => { if (error) console.error('Error saving payable days:', error); });
+         }
+         if (currentRunId) {
+            persistRunSnapshot(currentRunId, { payableDaysOverrides: nextOverrides });
          }
       };
 
@@ -972,16 +992,16 @@ export const RunPayrollModal: React.FC<{
 
       // Recalculating drops HR's payable-days edits so the system value applies again.
       const clearPayableDaysOverrides = (ids: string[] | 'all') => {
-         setPayableDaysOverrides(prev => {
-            if (ids === 'all') return {};
-            const next = { ...prev };
-            ids.forEach(id => delete next[id]);
-            return next;
-         });
+         const nextOverrides = ids === 'all' ? {} : { ...payableDaysOverrides };
+         if (ids !== 'all') ids.forEach(id => delete nextOverrides[id]);
+         setPayableDaysOverrides(nextOverrides);
          if (!currentRunId) return;
-         let query = supabase.from('payroll_adjustments').update({ payable_days: null }).eq('payroll_run_id', currentRunId);
-         if (ids !== 'all') query = query.in('employee_id', ids.filter(id => realEmployeeIds.has(id)));
-         query.then(({ error }) => { if (error) console.error('Error resetting payable days:', error); });
+         if (isUuid(currentRunId)) {
+            let query = supabase.from('payroll_adjustments').update({ payable_days: null }).eq('payroll_run_id', currentRunId);
+            if (ids !== 'all') query = query.in('employee_id', ids.filter(id => realEmployeeIds.has(id)));
+            query.then(({ error }) => { if (error) console.error('Error resetting payable days:', error); });
+         }
+         persistRunSnapshot(currentRunId, { payableDaysOverrides: nextOverrides });
       };
 
       const handleRecalculateAttendance = (id: string) => {
@@ -1050,7 +1070,7 @@ export const RunPayrollModal: React.FC<{
 
       const handleCustomComponentChange = (rowId: any, compName: string, val: string) => {
          const num = parseFloat(val) || 0;
-         setAdjustments(prev => prev.map(row => {
+         const nextList = adjustments.map(row => {
             if (row.id === rowId || row.employee_id === rowId) {
                let customComponents = [...(row.customComponents || [])];
                const compIndex = customComponents.findIndex((c: any) => c.name === compName);
@@ -1069,7 +1089,9 @@ export const RunPayrollModal: React.FC<{
                return updatedRow;
             }
             return row;
-         }));
+         });
+         setAdjustments(nextList);
+         if (currentRunId) persistRunSnapshot(currentRunId, { adjustments: nextList });
       };
 
       // Build mock adjustments from payrollEmployees when Supabase has no data
@@ -1116,8 +1138,73 @@ export const RunPayrollModal: React.FC<{
          ];
       };
 
+      const persistRunSnapshot = async (runId: string | null, overrides?: Record<string, any>) => {
+         if (!runId) return;
+         try {
+            const payload = {
+               id: runId,
+               selectedPayrollMonth,
+               payrollType,
+               uiPayrollType: payrollType === 'F&F Settlement' ? 'F&F Settlement' : payrollType === 'On-hold Payroll' ? 'On-hold' : 'Regular Monthly',
+               processingMode,
+               selectedBUs,
+               excludedEmpIds,
+               payableDaysOverrides,
+               adjustments: allAdjustments,
+               currentStep,
+               isConfirmed,
+               payslipsGenerated,
+               releaseSlips,
+               releaseEmpIds,
+               updatedAt: new Date().toISOString(),
+               ...(overrides || {}),
+            };
+            await supabase
+               .from('operational_config')
+               .upsert({
+                  config_key: `payroll_run_state:${runId}`,
+                  config_value: payload,
+                  updated_at: new Date().toISOString(),
+               }, { onConflict: 'config_key' });
+         } catch (err) {
+            console.warn('Error persisting run snapshot:', err);
+         }
+      };
+
+      useEffect(() => {
+         if (!initialRunId) return;
+         let cancelled = false;
+         (async () => {
+            try {
+               const { data } = await supabase
+                  .from('operational_config')
+                  .select('config_value')
+                  .eq('config_key', `payroll_run_state:${initialRunId}`)
+                  .maybeSingle();
+               if (cancelled || !data?.config_value) return;
+               const saved = data.config_value as any;
+               hydratingRef.current = true;
+               if (saved.payrollType) setPayrollType(saved.payrollType);
+               if (saved.selectedPayrollMonth) setSelectedPayrollMonth(saved.selectedPayrollMonth);
+               if (Array.isArray(saved.selectedBUs) && saved.selectedBUs.length > 0) setSelectedBUs(saved.selectedBUs);
+               if (saved.processingMode) setProcessingMode(saved.processingMode);
+               if (Array.isArray(saved.excludedEmpIds)) setExcludedEmpIds(saved.excludedEmpIds);
+               if (saved.payableDaysOverrides && typeof saved.payableDaysOverrides === 'object') setPayableDaysOverrides(saved.payableDaysOverrides);
+               if (Array.isArray(saved.adjustments) && saved.adjustments.length > 0) setAdjustments(saved.adjustments);
+               if (typeof saved.isConfirmed === 'boolean') setIsConfirmed(saved.isConfirmed);
+               if (typeof saved.payslipsGenerated === 'boolean') setPayslipsGenerated(saved.payslipsGenerated);
+               if (typeof saved.releaseSlips === 'boolean') setReleaseSlips(saved.releaseSlips);
+               if (Array.isArray(saved.releaseEmpIds)) setReleaseEmpIds(saved.releaseEmpIds);
+               setTimeout(() => { hydratingRef.current = false; }, 100);
+            } catch (err) {
+               console.warn('Could not load saved run snapshot:', err);
+            }
+         })();
+         return () => { cancelled = true; };
+      }, [initialRunId]);
+
       const fetchAdjustments = async () => {
-         if (!currentRunId) return;
+         if (!currentRunId || !isUuid(currentRunId)) return;
          try {
             const { data, error } = await supabase
                .from('payroll_adjustments')
@@ -1170,30 +1257,34 @@ export const RunPayrollModal: React.FC<{
          }
       };
 
-      const saveAdjustmentToDb = async (adjustment: any) => {
-         // payroll_adjustments.employee_id references employees.id, so demo employees can't be stored.
-         if (!currentRunId || !realEmployeeIds.has(adjustment.id)) return;
+      const saveAdjustmentToDb = async (adjustment: any, updatedList?: any[]) => {
+         if (!currentRunId) return;
          try {
-            const { error } = await supabase
-               .from('payroll_adjustments')
-               .upsert({
-                  payroll_run_id: currentRunId,
-                  employee_id: adjustment.id,
-                  gross: adjustment.gross,
-                  bonus: adjustment.bonus,
-                  arrears: adjustment.arrears,
-                  loan_recovery: adjustment.loanRecovery,
-                  salary_advance_recovery: adjustment.salaryAdvanceRecovery,
-                  expense_reimbursement: adjustment.expenseReimbursement,
-                  lop: adjustment.lop,
-                  lop_reversal: adjustment.lopReversal,
-                  other: adjustment.other,
-                  proposed_tds: adjustment.proposedTds,
-                  actual_tds: adjustment.actualTds,
-                  is_exit: adjustment.is_exit,
-                  custom_components: adjustment.customComponents || [],
-               }, { onConflict: 'payroll_run_id,employee_id' });
-            if (error) throw error;
+            if (isUuid(currentRunId) && realEmployeeIds.has(adjustment.id)) {
+               const { error } = await supabase
+                  .from('payroll_adjustments')
+                  .upsert({
+                     payroll_run_id: currentRunId,
+                     employee_id: adjustment.id,
+                     gross: adjustment.gross,
+                     bonus: adjustment.bonus,
+                     arrears: adjustment.arrears,
+                     loan_recovery: adjustment.loanRecovery,
+                     salary_advance_recovery: adjustment.salaryAdvanceRecovery,
+                     expense_reimbursement: adjustment.expenseReimbursement,
+                     lop: adjustment.lop,
+                     lop_reversal: adjustment.lopReversal,
+                     other: adjustment.other,
+                     proposed_tds: adjustment.proposedTds,
+                     actual_tds: adjustment.actualTds,
+                     is_exit: adjustment.is_exit,
+                     custom_components: adjustment.customComponents || [],
+                  }, { onConflict: 'payroll_run_id,employee_id' });
+               if (error) throw error;
+            }
+            if (updatedList) {
+               persistRunSnapshot(currentRunId, { adjustments: updatedList });
+            }
          } catch (err) {
             console.error('Error saving adjustment:', err);
          }
@@ -1245,9 +1336,9 @@ export const RunPayrollModal: React.FC<{
       };
 
       useEffect(() => {
-         if (currentRunId) {
+         if (currentRunId && isUuid(currentRunId)) {
             fetchAdjustments();
-         } else {
+         } else if (!currentRunId) {
             const candidates = getCandidateEmployees();
             if (candidates.length > 0) setAdjustments(buildMockAdjustments(candidates));
          }
@@ -1277,6 +1368,15 @@ export const RunPayrollModal: React.FC<{
          }
          if (currentStep === 5) {
             onStatusChange?.('Locked');
+            if (currentRunId) {
+               if (isUuid(currentRunId)) {
+                  await supabase.from('payroll_runs').update({ status: 'Processing' }).eq('id', currentRunId);
+               }
+               await persistRunSnapshot(currentRunId, { status: 'Locked', currentStep: 6, isConfirmed: true });
+               onRunSaved?.();
+            }
+         } else if (currentRunId && currentStep >= 2) {
+            persistRunSnapshot(currentRunId, { currentStep: Math.min(currentStep + 1, 6) });
          }
          setCurrentStep(prev => Math.min(prev + 1, 6));
       };
@@ -1284,61 +1384,127 @@ export const RunPayrollModal: React.FC<{
       const initiatePayrollRun = async () => {
          setIsLoading(true);
          try {
-            const [month, year] = selectedPayrollMonth.split(' ');
+            const effectiveMonthStr = payrollType === 'On-hold Payroll' ? (selectedPayrollMonth || 'July 2026') : selectedPayrollMonth;
+            const [month = 'July', year = '2026'] = effectiveMonthStr.split(' ');
+            const parsedYear = parseInt(year, 10) || 2026;
+            const uiTypeLabel = payrollType === 'F&F Settlement' ? 'F&F Settlement' : payrollType === 'On-hold Payroll' ? 'On-hold' : 'Regular Monthly';
 
-            // 1. Create or get Payroll Run
-            const { data: runData, error: runError } = await supabase
-               .from('payroll_runs')
-               .upsert({
-                  month,
-                  year: parseInt(year),
-                  company_id: company.id,
-                  status: 'Processing',
-                  business_units: selectedBUs
-               })
-               .select()
-               .single();
+            let resolvedRunId: string | null = currentRunId;
 
-            if (runError) throw runError;
-            setCurrentRunId(runData.id);
+            if (!resolvedRunId || isUuid(resolvedRunId)) {
+               const { data: existingRun } = await supabase
+                  .from('payroll_runs')
+                  .select('id, status')
+                  .eq('month', month)
+                  .eq('year', parsedYear)
+                  .eq('company_id', company.id)
+                  .maybeSingle();
+
+               let existingRunType = 'Regular Monthly';
+               if (existingRun?.id) {
+                  const { data: existingState } = await supabase
+                     .from('operational_config')
+                     .select('config_value')
+                     .eq('config_key', `payroll_run_state:${existingRun.id}`)
+                     .maybeSingle();
+                  existingRunType = (existingState?.config_value as any)?.uiPayrollType || 'Regular Monthly';
+               }
+
+               if (!existingRun || existingRun.id === resolvedRunId || existingRunType === uiTypeLabel) {
+                  const { data: runData, error: runError } = await supabase
+                     .from('payroll_runs')
+                     .upsert({
+                        month,
+                        year: parsedYear,
+                        company_id: company.id,
+                        status: existingRun?.status || 'Draft',
+                        business_units: selectedBUs
+                     }, { onConflict: 'month,year,company_id' })
+                     .select()
+                     .single();
+
+                  if (runError) throw runError;
+                  resolvedRunId = runData.id;
+               } else {
+                  // Different payroll type in same month/year (e.g. F&F Settlement or On-hold alongside Regular Monthly)
+                  resolvedRunId = `custom-${uiTypeLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${month.toLowerCase()}-${parsedYear}`;
+                  const { data: customCfg } = await supabase
+                     .from('operational_config')
+                     .select('config_value')
+                     .eq('config_key', 'payroll_runs_custom')
+                     .maybeSingle();
+                  const existingCustoms: any[] = Array.isArray(customCfg?.config_value) ? customCfg.config_value : [];
+                  const filteredCustoms = existingCustoms.filter(r => r.id !== resolvedRunId);
+                  filteredCustoms.unshift({
+                     id: resolvedRunId,
+                     month: effectiveMonthStr,
+                     businessUnit: selectedBUs.join(', ') || 'Mindinventory',
+                     payrollType: uiTypeLabel,
+                     status: 'Draft',
+                     createdAt: new Date().toISOString(),
+                     createdBy: 'HR Manager',
+                  });
+                  await supabase.from('operational_config').upsert({
+                     config_key: 'payroll_runs_custom',
+                     config_value: filteredCustoms,
+                     updated_at: new Date().toISOString(),
+                  }, { onConflict: 'config_key' });
+               }
+            }
+
+            if (resolvedRunId) {
+               setCurrentRunId(resolvedRunId);
+            }
 
             // 2. Build Step 3 rows immediately from the active run employees in Step 1.
-            // Demo/mock employees aren't real rows in the `employees` table, so they
-            // can never be written to payroll_adjustments (FK constraint on employee_id) —
-            // showing them client-side first means Step 3 is never empty because of that.
             const targetEmployees = selectedEmpIds.length > 0
                ? payrollEmployees.filter(e => selectedEmpIds.includes(e.id))
                : runEmployees;
-            if (targetEmployees.length > 0) {
-               setAdjustments(buildMockAdjustments(targetEmployees));
+            const builtRows = targetEmployees.length > 0 ? buildMockAdjustments(targetEmployees) : [];
+            if (builtRows.length > 0) {
+               setAdjustments(builtRows);
 
-               // 3. Persist to Supabase only for employees that exist in the real employees table
-               const realTargets = targetEmployees.filter(e => realEmployeeIds.has(e.id));
-               if (realTargets.length > 0) {
-                  const realRows = buildMockAdjustments(realTargets);
-                  const adjustmentsToCreate = realRows.map(row => ({
-                     payroll_run_id: runData.id,
-                     employee_id: row.id,
-                     gross: row.gross,
-                     bonus: 0,
-                     arrears: 0,
-                     loan_recovery: 0,
-                     salary_advance_recovery: 0,
-                     expense_reimbursement: 0,
-                     lop: 0,
-                     lop_reversal: 0,
-                     other: 0,
-                     proposed_tds: 0,
-                     actual_tds: 0
-                  }));
+               // 3. Persist to payroll_adjustments for real DB employees when run is a DB UUID
+               if (resolvedRunId && isUuid(resolvedRunId)) {
+                  const realTargets = targetEmployees.filter(e => realEmployeeIds.has(e.id));
+                  if (realTargets.length > 0) {
+                     const realRows = buildMockAdjustments(realTargets);
+                     const adjustmentsToCreate = realRows.map(row => ({
+                        payroll_run_id: resolvedRunId,
+                        employee_id: row.id,
+                        gross: row.gross,
+                        bonus: 0,
+                        arrears: 0,
+                        loan_recovery: 0,
+                        salary_advance_recovery: 0,
+                        expense_reimbursement: 0,
+                        lop: 0,
+                        lop_reversal: 0,
+                        other: 0,
+                        proposed_tds: 0,
+                        actual_tds: 0
+                     }));
 
-                  const { error: adjError } = await supabase
-                     .from('payroll_adjustments')
-                     .upsert(adjustmentsToCreate, { onConflict: 'payroll_run_id,employee_id' });
+                     const { error: adjError } = await supabase
+                        .from('payroll_adjustments')
+                        .upsert(adjustmentsToCreate, { onConflict: 'payroll_run_id,employee_id' });
 
-                  if (adjError) throw adjError;
-                  await fetchAdjustments();
+                     if (adjError) throw adjError;
+                  }
                }
+            }
+
+            if (resolvedRunId) {
+               await persistRunSnapshot(resolvedRunId, {
+                  selectedPayrollMonth: effectiveMonthStr,
+                  payrollType,
+                  uiPayrollType: uiTypeLabel,
+                  excludedEmpIds,
+                  adjustments: builtRows,
+                  currentStep: 2,
+                  status: 'Draft',
+               });
+               onRunSaved?.();
             }
          } catch (err) {
             console.error('Error initiating payroll run:', err);
@@ -1401,29 +1567,36 @@ export const RunPayrollModal: React.FC<{
       };
 
       const finalizePayrollRun = async (releaseIds: string[]) => {
-         if (!currentRunId) {
-            onStatusChange?.('Paid');
-            return;
-         }
          try {
-            // 1. Update Payroll Run Status
-            const { error: runError } = await supabase
-               .from('payroll_runs')
-               .update({ status: 'Completed' })
-               .eq('id', currentRunId);
-
-            if (runError) throw runError;
+            // 1. Update Payroll Run Status in payroll_runs (when UUID) and operational_config snapshot
+            if (currentRunId && isUuid(currentRunId)) {
+               const { error: runError } = await supabase
+                  .from('payroll_runs')
+                  .update({ status: 'Completed' })
+                  .eq('id', currentRunId);
+               if (runError) throw runError;
+            }
+            if (currentRunId) {
+               await persistRunSnapshot(currentRunId, {
+                  status: 'Paid',
+                  currentStep: 6,
+                  payslipsGenerated: true,
+                  releaseSlips: releaseIds.length > 0,
+                  releaseEmpIds: releaseIds,
+               });
+            }
             onStatusChange?.('Paid');
+            onRunSaved?.();
 
             // 2. Generate and Insert Payslips — only for employees selected for release
             const payslipRecords = adjustments.filter(adj => releaseIds.includes(adj.id)).map(adj => {
-               const netPay = (adj.gross || 0) + (adj.bonus || 0) + (adj.arrears || 0) + (adj.expenseReimbursement || 0) - (adj.lop || 0) - (adj.loanRecovery || 0) - (adj.salary_advance_recovery || 0) - (adj.actual_tds || 0) + (adj.other || 0);
+               const netPay = (adj.gross || 0) + (adj.bonus || 0) + (adj.arrears || 0) + (adj.expenseReimbursement || 0) - (adj.lop || 0) - (adj.loanRecovery || 0) - (adj.salaryAdvanceRecovery || 0) - (adj.actualTds || 0) + (adj.other || 0);
 
                return {
                   employee_id: adj.employee_id,
-                  payroll_run_id: currentRunId,
-                  month: selectedPayrollMonth.split(' ')[0],
-                  year: selectedPayrollMonth.split(' ')[1],
+                  payroll_run_id: isUuid(currentRunId) ? currentRunId : null,
+                  month: (selectedPayrollMonth || 'July 2026').split(' ')[0],
+                  year: (selectedPayrollMonth || 'July 2026').split(' ')[1] || '2026',
                   net_pay: netPay,
                   trend: 'flat',
                   total_working_days: 30,
@@ -1436,16 +1609,16 @@ export const RunPayrollModal: React.FC<{
                      { name: 'Arrears', amount: adj.arrears || 0 }
                   ],
                   deductions: [
-                     { name: 'Income Tax', amount: adj.actual_tds || 0 },
-                     { name: 'Loan Recovery', amount: adj.loan_recovery || 0 },
-                     { name: 'Salary Advance Recovery', amount: adj.salary_advance_recovery || 0 },
+                     { name: 'Income Tax', amount: adj.actualTds || 0 },
+                     { name: 'Loan Recovery', amount: adj.loanRecovery || 0 },
+                     { name: 'Salary Advance Recovery', amount: adj.salaryAdvanceRecovery || 0 },
                      { name: 'LOP', amount: adj.lop || 0 }
                   ],
                   reimbursements: [
-                     { name: 'Expense Reimbursement', amount: adj.expense_reimbursement || 0 }
+                     { name: 'Expense Reimbursement', amount: adj.expenseReimbursement || 0 }
                   ],
                   tax_donut: [
-                     { name: 'Income Tax', value: adj.actual_tds || 0, color: '#EF4444' },
+                     { name: 'Income Tax', value: adj.actualTds || 0, color: '#EF4444' },
                      { name: 'PF', value: (adj.gross || 0) * 0.06, color: '#F59E0B' },
                      { name: 'Net Salary', value: netPay, color: '#3B82F6' }
                   ]
@@ -1499,14 +1672,16 @@ export const RunPayrollModal: React.FC<{
 
       const handleAdjustmentChange = (id: any, field: string, val: string) => {
          const num = parseFloat(val) || 0;
-         setAdjustments(prev => prev.map(row => {
+         const nextList = adjustments.map(row => {
             if (row.id === id || row.employee_id === id) {
                const updatedRow = { ...row, [field]: num };
                saveAdjustmentToDb(updatedRow);
                return updatedRow;
             }
             return row;
-         }));
+         });
+         setAdjustments(nextList);
+         if (currentRunId) persistRunSnapshot(currentRunId, { adjustments: nextList });
       };
 
       const handleRowLopClick = (id: number) => {
@@ -1584,15 +1759,20 @@ export const RunPayrollModal: React.FC<{
       };
 
       const toggleEdit = (id: number) => {
-         setAdjustments(prev => prev.map(row => row.id === id ? { ...row, isEditing: !row.isEditing } : row));
+         const nextList = adjustments.map(row => row.id === id ? { ...row, isEditing: !row.isEditing } : row);
+         setAdjustments(nextList);
+         const target = nextList.find(r => r.id === id);
+         if (target && !target.isEditing) {
+            saveAdjustmentToDb(target, nextList);
+         }
       };
 
       const handleAddCustomComponent = () => {
          const amount = parseFloat(addCompAmount);
          if (!addCompName.trim() || !amount || !addCompTargetId) return;
-         setAdjustments(prev => prev.map(row => {
+         const nextList = adjustments.map(row => {
             if (row.id === addCompTargetId || row.employee_id === addCompTargetId) {
-               return {
+               const updatedRow = {
                   ...row,
                   customComponents: [...(row.customComponents || []), {
                      name: addCompName.trim(),
@@ -1600,9 +1780,13 @@ export const RunPayrollModal: React.FC<{
                      type: addCompType,
                   }]
                };
+               saveAdjustmentToDb(updatedRow);
+               return updatedRow;
             }
             return row;
-         }));
+         });
+         setAdjustments(nextList);
+         if (currentRunId) persistRunSnapshot(currentRunId, { adjustments: nextList });
          setShowAddCompModal(false);
          setAddCompName('');
          setAddCompAmount('');
@@ -2062,6 +2246,7 @@ export const RunPayrollModal: React.FC<{
                };
                const applyExclusion = () => {
                   setExcludedEmpIds(excludeSelection);
+                  if (currentRunId) persistRunSnapshot(currentRunId, { excludedEmpIds: excludeSelection });
                   closeExcludeMode();
                };
                const visibleIds = filteredEmployees.map(e => String(e.id));
@@ -4718,7 +4903,9 @@ export const RunPayrollModal: React.FC<{
                               type="button"
                               disabled={excludedDrawerSelection.length === 0}
                               onClick={() => {
-                                 setExcludedEmpIds(prev => prev.filter(id => !excludedDrawerSelection.includes(id)));
+                                 const nextExcluded = excludedEmpIds.filter(id => !excludedDrawerSelection.includes(id));
+                                 setExcludedEmpIds(nextExcluded);
+                                 if (currentRunId) persistRunSnapshot(currentRunId, { excludedEmpIds: nextExcluded });
                                  setExcludedDrawerSelection([]);
                                  setShowExcludedDrawer(false);
                               }}
@@ -5223,6 +5410,7 @@ export const RunPayrollModal: React.FC<{
                         <button
                            onClick={() => {
                               setCurrentStep(3);
+                              if (currentRunId) persistRunSnapshot(currentRunId, { currentStep: 3 });
                               setShowStep3ConfirmDialog(false);
                            }}
                            className="flex-1 py-2 bg-[#444CE7] text-white rounded-lg text-[13px] font-medium hover:bg-[#3538CD]"
@@ -5280,6 +5468,7 @@ export const RunPayrollModal: React.FC<{
                         <button
                            onClick={() => {
                               setCurrentStep(4);
+                              if (currentRunId) persistRunSnapshot(currentRunId, { currentStep: 4 });
                               setShowStep4NextConfirmDialog(false);
                            }}
                            className="flex-1 py-2 bg-[#444CE7] text-white rounded-lg text-[13px] font-medium hover:bg-[#3538CD]"

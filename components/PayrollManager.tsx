@@ -997,6 +997,10 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
     const [showImportModal, setShowImportModal] = useState(false);
     const [unlockedPayrolls, setUnlockedPayrolls] = useState<string[]>([]);
     const [wizardBU, setWizardBU] = useState<string[]>([]);
+    const [wizardRunId, setWizardRunId] = useState<string | null>(null);
+    const [wizardMonth, setWizardMonth] = useState<string | undefined>(undefined);
+    const [wizardPayrollType, setWizardPayrollType] = useState<string | undefined>(undefined);
+    const [runsRefreshTick, setRunsRefreshTick] = useState(0);
     const [novPayrollStatus, setNovPayrollStatus] = useState<'Draft' | 'Locked' | 'Paid'>('Draft');
     const [novPayrollType, setNovPayrollType] = useState<'Regular Monthly' | 'F&F Settlement'>('Regular Monthly');
     const [wizardReadOnly, setWizardReadOnly] = useState(false);
@@ -1053,14 +1057,16 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
         return () => document.removeEventListener('mousedown', onOut);
     }, []);
 
-    // Load persisted payroll_runs + UI state overrides from Supabase
+    // Load persisted payroll_runs + UI state overrides + custom runs from Supabase
     useEffect(() => {
         let cancelled = false;
         (async () => {
             try {
-                const [{ data: runsData }, { data: uiCfg }] = await Promise.all([
+                const [{ data: runsData }, { data: uiCfg }, { data: customCfg }, { data: runStatesData }] = await Promise.all([
                     supabase.from('payroll_runs').select('*').order('created_at', { ascending: false }),
                     supabase.from('operational_config').select('config_value').eq('config_key', 'payroll_runs_ui_state').maybeSingle(),
+                    supabase.from('operational_config').select('config_value').eq('config_key', 'payroll_runs_custom').maybeSingle(),
+                    supabase.from('operational_config').select('config_key, config_value').like('config_key', 'payroll_run_state:%'),
                 ]);
                 if (cancelled) return;
                 if (uiCfg?.config_value) {
@@ -1070,52 +1076,103 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
                     if (Array.isArray(saved.deletedIds)) setDeletedRunIds(saved.deletedIds);
                     if (Array.isArray(saved.unlockedIds)) setUnlockedPayrolls(saved.unlockedIds);
                 }
-                if (Array.isArray(runsData) && runsData.length > 0) {
-                    const { data: adjData } = await supabase
-                        .from('payroll_adjustments')
-                        .select('payroll_run_id, gross, bonus, arrears, expense_reimbursement, loan_recovery, salary_advance_recovery, actual_tds, lop, lop_reversal, other');
-                    const byRun = new Map<string, any[]>();
-                    (adjData || []).forEach((a: any) => {
-                        const list = byRun.get(a.payroll_run_id) || [];
-                        list.push(a);
-                        byRun.set(a.payroll_run_id, list);
-                    });
-                    const mapped: PastPayroll[] = runsData.map((r: any) => {
-                        const adjs = byRun.get(r.id) || [];
-                        const grossNum = adjs.reduce((s, a) => s + Number(a.gross || 0) + Number(a.bonus || 0) + Number(a.arrears || 0) + Number(a.expense_reimbursement || 0) + Number(a.lop_reversal || 0) + Number(a.other || 0), 0);
-                        const dedNum = adjs.reduce((s, a) => s + Number(a.loan_recovery || 0) + Number(a.salary_advance_recovery || 0) + Number(a.actual_tds || 0) + Number(a.lop || 0), 0);
-                        const netNum = Math.max(0, grossNum - dedNum);
-                        const rawSt = String(r.status || 'Draft');
-                        const uiSt: PastPayroll['status'] = rawSt === 'Completed' ? 'Paid' : rawSt === 'Processing' ? 'Locked' : 'Draft';
-                        const dt = r.created_at ? new Date(r.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '/') + ', ' + new Date(r.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '';
-                        return {
-                            id: r.id,
-                            month: `${r.month} ${r.year}`,
-                            businessUnit: Array.isArray(r.business_units) && r.business_units.length > 0 ? r.business_units.join(', ') : 'Mindinventory',
-                            processedDate: dt || '-',
-                            employeeCount: adjs.length || 1,
-                            grossAmount: grossNum.toLocaleString('en-IN'),
-                            totalDeductions: dedNum.toLocaleString('en-IN'),
-                            holdAmount: '0',
-                            employerContributions: Math.round(grossNum * 0.03).toLocaleString('en-IN'),
-                            netPay: netNum.toLocaleString('en-IN'),
-                            status: uiSt,
-                            createdBy: r.created_by || 'Super User',
-                            createdAt: dt,
-                            lastModifiedBy: r.created_by || 'Super User',
-                            lastModifiedAt: dt,
-                            payrollType: 'Regular Monthly',
-                            currentStep: uiSt === 'Locked' ? 6 : 2,
-                        };
-                    });
-                    setDbRuns(mapped);
-                }
+
+                const stateByRunId = new Map<string, any>();
+                (runStatesData || []).forEach((row: any) => {
+                    const rid = String(row.config_key || '').replace('payroll_run_state:', '');
+                    if (rid && row.config_value) stateByRunId.set(rid, row.config_value);
+                });
+
+                const { data: adjData } = await supabase
+                    .from('payroll_adjustments')
+                    .select('payroll_run_id, gross, bonus, arrears, expense_reimbursement, loan_recovery, salary_advance_recovery, actual_tds, lop, lop_reversal, other');
+                const byRun = new Map<string, any[]>();
+                (adjData || []).forEach((a: any) => {
+                    const list = byRun.get(a.payroll_run_id) || [];
+                    list.push(a);
+                    byRun.set(a.payroll_run_id, list);
+                });
+
+                const summarizeSnapshot = (snap: any, fallbackAdjs: any[]) => {
+                    const list = Array.isArray(snap?.adjustments) && snap.adjustments.length > 0 ? snap.adjustments : null;
+                    if (list) {
+                        const excluded = new Set((snap.excludedEmpIds || []).map((x: any) => String(x)));
+                        const activeRows = list.filter((r: any) => !excluded.has(String(r.id)));
+                        const grossNum = activeRows.reduce((s: number, a: any) => s + Number(a.gross || 0) + Number(a.bonus || 0) + Number(a.arrears || 0) + Number(a.expenseReimbursement || 0) + Number(a.lopReversal || 0) + Number(a.leaveEncashment || 0) + Number(a.other || 0), 0);
+                        const dedNum = activeRows.reduce((s: number, a: any) => s + Number(a.loanRecovery || 0) + Number(a.salaryAdvanceRecovery || 0) + Number(a.actualTds || 0) + Number(a.lop || 0) + Number(a.profTax || 0) + Number(a.employeePF || 0), 0);
+                        return { count: activeRows.length, grossNum, dedNum, netNum: Math.max(0, grossNum - dedNum) };
+                    }
+                    const grossNum = fallbackAdjs.reduce((s, a) => s + Number(a.gross || 0) + Number(a.bonus || 0) + Number(a.arrears || 0) + Number(a.expense_reimbursement || 0) + Number(a.lop_reversal || 0) + Number(a.other || 0), 0);
+                    const dedNum = fallbackAdjs.reduce((s, a) => s + Number(a.loan_recovery || 0) + Number(a.salary_advance_recovery || 0) + Number(a.actual_tds || 0) + Number(a.lop || 0), 0);
+                    return { count: fallbackAdjs.length || 1, grossNum, dedNum, netNum: Math.max(0, grossNum - dedNum) };
+                };
+
+                const mappedDb: PastPayroll[] = (runsData || []).map((r: any) => {
+                    const adjs = byRun.get(r.id) || [];
+                    const snap = stateByRunId.get(r.id);
+                    const totals = summarizeSnapshot(snap, adjs);
+                    const rawSt = String(snap?.status || r.status || 'Draft');
+                    const uiSt: PastPayroll['status'] = (rawSt === 'Completed' || rawSt === 'Paid') ? 'Paid' : (rawSt === 'Processing' || rawSt === 'Locked') ? 'Locked' : 'Draft';
+                    const dt = r.created_at ? new Date(r.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '/') + ', ' + new Date(r.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '';
+                    const modDt = snap?.updatedAt ? new Date(snap.updatedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '/') + ', ' + new Date(snap.updatedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : dt;
+                    const buArr = Array.isArray(snap?.selectedBUs) && snap.selectedBUs.length > 0 ? snap.selectedBUs : r.business_units;
+                    return {
+                        id: r.id,
+                        month: snap?.selectedPayrollMonth || `${r.month} ${r.year}`,
+                        businessUnit: Array.isArray(buArr) && buArr.length > 0 ? buArr.join(', ') : 'Mindinventory',
+                        processedDate: dt || '-',
+                        employeeCount: totals.count,
+                        grossAmount: Math.round(totals.grossNum).toLocaleString('en-IN'),
+                        totalDeductions: Math.round(totals.dedNum).toLocaleString('en-IN'),
+                        holdAmount: '0',
+                        employerContributions: Math.round(totals.grossNum * 0.03).toLocaleString('en-IN'),
+                        netPay: Math.round(totals.netNum).toLocaleString('en-IN'),
+                        status: uiSt,
+                        createdBy: r.created_by || 'Super User',
+                        createdAt: dt,
+                        lastModifiedBy: r.created_by || 'Super User',
+                        lastModifiedAt: modDt,
+                        payrollType: snap?.uiPayrollType || 'Regular Monthly',
+                        currentStep: snap?.currentStep || (uiSt === 'Locked' ? 6 : 2),
+                    };
+                });
+
+                const customList: any[] = Array.isArray(customCfg?.config_value) ? customCfg.config_value : [];
+                const mappedCustom: PastPayroll[] = customList.map((c: any) => {
+                    const snap = stateByRunId.get(c.id);
+                    const totals = summarizeSnapshot(snap, []);
+                    const rawSt = String(snap?.status || c.status || 'Draft');
+                    const uiSt: PastPayroll['status'] = (rawSt === 'Completed' || rawSt === 'Paid') ? 'Paid' : (rawSt === 'Processing' || rawSt === 'Locked') ? 'Locked' : 'Draft';
+                    const dt = c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '/') + ', ' + new Date(c.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '';
+                    const buArr = Array.isArray(snap?.selectedBUs) && snap.selectedBUs.length > 0 ? snap.selectedBUs : null;
+                    return {
+                        id: c.id,
+                        month: snap?.selectedPayrollMonth || c.month || 'July 2026',
+                        businessUnit: buArr ? buArr.join(', ') : (c.businessUnit || 'Mindinventory'),
+                        processedDate: dt || '-',
+                        employeeCount: totals.count || 1,
+                        grossAmount: Math.round(totals.grossNum).toLocaleString('en-IN'),
+                        totalDeductions: Math.round(totals.dedNum).toLocaleString('en-IN'),
+                        holdAmount: '0',
+                        employerContributions: Math.round(totals.grossNum * 0.03).toLocaleString('en-IN'),
+                        netPay: Math.round(totals.netNum).toLocaleString('en-IN'),
+                        status: uiSt,
+                        createdBy: c.createdBy || 'HR Manager',
+                        createdAt: dt,
+                        lastModifiedBy: c.createdBy || 'HR Manager',
+                        lastModifiedAt: dt,
+                        payrollType: snap?.uiPayrollType || c.payrollType || 'Regular Monthly',
+                        currentStep: snap?.currentStep || (uiSt === 'Locked' ? 6 : 2),
+                    };
+                });
+
+                setDbRuns([...mappedCustom, ...mappedDb]);
             } catch (e) {
                 console.warn('Could not fetch payroll runs from Supabase:', e);
             }
         })();
         return () => { cancelled = true; };
-    }, [view]);
+    }, [view, runsRefreshTick]);
 
     const persistRunUiState = async (patch: Record<string, unknown>) => {
         try {
@@ -1196,9 +1253,10 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
             currentStep: novPayrollStatus === 'Locked' ? 6 : 2
         };
         const merged = [...dbRuns];
-        const existingMonths = new Set(merged.map(r => r.month.toLowerCase()));
+        const existingKeys = new Set(merged.map(r => `${r.month.toLowerCase()}|${(r.payrollType || 'Regular Monthly').toLowerCase()}`));
         [currentPayroll, ...MOCK_HISTORY].forEach(m => {
-            if (!existingMonths.has(m.month.toLowerCase())) merged.push(m);
+            const key = `${m.month.toLowerCase()}|${(m.payrollType || 'Regular Monthly').toLowerCase()}`;
+            if (!existingKeys.has(key)) merged.push(m);
         });
         return merged.filter(r => !deletedRunIds.includes(r.id));
     }, [novPayrollStatus, novPayrollType, dbRuns, deletedRunIds]);
@@ -1378,9 +1436,18 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
     };
 
     const handleDeleteDraft = async (payroll: PastPayroll) => {
-        if (!payroll.id.startsWith('PR-') && payroll.id !== 'Nov-2025-Pending') {
+        if (payroll.id.startsWith('custom-')) {
+            const { data: customCfg } = await supabase.from('operational_config').select('config_value').eq('config_key', 'payroll_runs_custom').maybeSingle();
+            const existingCustoms: any[] = Array.isArray(customCfg?.config_value) ? customCfg.config_value : [];
+            await supabase.from('operational_config').upsert({
+                config_key: 'payroll_runs_custom',
+                config_value: existingCustoms.filter(c => c.id !== payroll.id),
+                updated_at: new Date().toISOString(),
+            }, { onConflict: 'config_key' });
+        } else if (!payroll.id.startsWith('PR-') && payroll.id !== 'Nov-2025-Pending') {
             await supabase.from('payroll_runs').delete().eq('id', payroll.id);
         }
+        await supabase.from('operational_config').delete().eq('config_key', `payroll_run_state:${payroll.id}`);
         const nextDeleted = [...deletedRunIds, payroll.id];
         setDeletedRunIds(nextDeleted);
         setDbRuns(prev => prev.filter(r => r.id !== payroll.id));
@@ -1407,6 +1474,9 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
             setNovPayrollStatus('Draft');
             persistRunUiState({ novStatus: 'Draft' });
             if (novPayrollType === 'Regular Monthly') {
+                setWizardRunId(null);
+                setWizardMonth('November 2025');
+                setWizardPayrollType(novPayrollType);
                 setWizardBU(['Mindinventory', '300 Minds']);
                 setWizardInitialStep(unlockStep);
                 setUnlockedRegularMonthly(true);
@@ -1418,11 +1488,23 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
             const nextUnlocked = [...unlockedPayrolls, showUnlockModal];
             setUnlockedPayrolls(nextUnlocked);
             persistRunUiState({ unlockedIds: nextUnlocked });
-            if (payroll && !payroll.id.startsWith('PR-')) {
+            if (payroll && !payroll.id.startsWith('PR-') && !payroll.id.startsWith('custom-')) {
                 supabase.from('payroll_runs').update({ status: 'Draft' }).eq('id', payroll.id);
             }
-            if (payroll && (payroll.payrollType === 'Regular Monthly' || !payroll.payrollType)) {
+            if (payroll) {
+                supabase.from('operational_config').select('config_value').eq('config_key', `payroll_run_state:${payroll.id}`).maybeSingle().then(({ data }) => {
+                    if (data?.config_value) {
+                        supabase.from('operational_config').upsert({
+                            config_key: `payroll_run_state:${payroll.id}`,
+                            config_value: { ...(data.config_value as any), status: 'Draft', currentStep: unlockStep },
+                            updated_at: new Date().toISOString(),
+                        }, { onConflict: 'config_key' });
+                    }
+                });
                 const bus = payroll.businessUnit.split(',').map(s => s.trim());
+                setWizardRunId(payroll.id.startsWith('PR-') ? null : payroll.id);
+                setWizardMonth(payroll.month);
+                setWizardPayrollType(payroll.payrollType);
                 setWizardBU(bus);
                 setWizardInitialStep(unlockStep);
                 setUnlockedRegularMonthly(true);
@@ -1446,8 +1528,12 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
             <RunPayrollModal
                 isPage={true}
                 company={MOCK_COMPANIES[0]}
-                onClose={() => setView('HISTORY')}
+                onClose={() => { setRunsRefreshTick(t => t + 1); setView('HISTORY'); }}
                 initialBusinessUnits={wizardBU}
+                initialRunId={wizardRunId}
+                initialMonth={wizardMonth}
+                initialPayrollType={wizardPayrollType}
+                onRunSaved={() => setRunsRefreshTick(t => t + 1)}
                 readOnly={wizardReadOnly}
                 onStatusChange={setNovPayrollStatus}
                 onTypeChange={setNovPayrollType}
@@ -1455,9 +1541,10 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
                 unlockedRegularMonthly={unlockedRegularMonthly}
                 onPayslipsReleased={ids => recordSentPayslips('Nov-2025-Pending', ids)}
                 onViewPayroll={(month) => {
+                    setRunsRefreshTick(t => t + 1);
                     setView('HISTORY');
                     setShowDetailsModal({
-                        id: 'PR-CURRENT',
+                        id: wizardRunId || 'PR-CURRENT',
                         month,
                         businessUnit: wizardBU.length ? wizardBU.join(', ') : 'Mindinventory, 300 Minds',
                         processedDate: '-',
@@ -1604,7 +1691,7 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
                                 </div>
 
                                 <button
-                                    onClick={() => { setWizardBU([]); setWizardReadOnly(false); setWizardInitialStep(1); setUnlockedRegularMonthly(false); setView('WIZARD'); }}
+                                    onClick={() => { setWizardRunId(null); setWizardMonth(undefined); setWizardPayrollType(undefined); setWizardBU([]); setWizardReadOnly(false); setWizardInitialStep(1); setUnlockedRegularMonthly(false); setView('WIZARD'); }}
                                     className="px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium transition-colors cursor-pointer"
                                 >
                                     Initiate Payroll
@@ -1993,6 +2080,9 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
                                                                 </button>
                                                                 <button
                                                                     onClick={() => {
+                                                                        setWizardRunId(payroll.id.startsWith('PR-') || payroll.id === 'Nov-2025-Pending' ? null : payroll.id);
+                                                                        setWizardMonth(payroll.month);
+                                                                        setWizardPayrollType(payroll.payrollType);
                                                                         setWizardBU(busList);
                                                                         setWizardInitialStep(6);
                                                                         setUnlockedRegularMonthly(false);
@@ -2042,8 +2132,11 @@ const PayrollManager: React.FC<PayrollManagerProps> = ({ userRole }) => {
                                                             <>
                                                                 <button
                                                                     onClick={() => {
+                                                                        setWizardRunId(payroll.id.startsWith('PR-') || payroll.id === 'Nov-2025-Pending' ? null : payroll.id);
+                                                                        setWizardMonth(payroll.month);
+                                                                        setWizardPayrollType(payroll.payrollType);
                                                                         setWizardBU(busList);
-                                                                        setWizardInitialStep(1);
+                                                                        setWizardInitialStep(payroll.currentStep || 1);
                                                                         setUnlockedRegularMonthly(false);
                                                                         setWizardReadOnly(false);
                                                                         setView('WIZARD');

@@ -1,6 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Sparkles, Loader2, Bot, Clock, MessageSquare } from 'lucide-react';
 import { generateAiInsight } from '../services/geminiService';
+import { supabase } from '../services/supabaseClient';
+
+const AI_HISTORY_KEY = 'ai_assistant_history';
 
 interface AiAssistantProps {
   isOpen: boolean;
@@ -19,15 +22,18 @@ const AiAssistant: React.FC<AiAssistantProps> = ({ isOpen, onClose, contextData 
     { role: 'ai', content: 'Hello! I am CollabAI. I can help you analyze payroll data, draft compliance emails, or summarize audit logs. How can I assist you today?' }
   ]);
   
-  // Initialize history from localStorage
-  const [history, setHistory] = useState<string[]>(() => {
-    try {
-        const saved = localStorage.getItem('collab_ai_history');
-        return saved ? JSON.parse(saved) : [];
-    } catch (e) {
-        return [];
-    }
-  });
+  // Recent searches are stored in Supabase (operational_config)
+  const [history, setHistory] = useState<string[]>([]);
+  const historyLoadedRef = useRef(false);
+
+  useEffect(() => {
+    supabase.from('operational_config').select('config_value').eq('config_key', AI_HISTORY_KEY).maybeSingle()
+      .then(({ data, error }) => {
+        if (error) console.error('Failed to load AI history', error);
+        if (Array.isArray(data?.config_value)) setHistory(data.config_value as string[]);
+        historyLoadedRef.current = true;
+      });
+  }, []);
 
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -44,11 +50,10 @@ const AiAssistant: React.FC<AiAssistantProps> = ({ isOpen, onClose, contextData 
 
   // Persist history changes
   useEffect(() => {
-      try {
-        localStorage.setItem('collab_ai_history', JSON.stringify(history));
-      } catch (e) {
-        console.error("Failed to save history", e);
-      }
+      if (!historyLoadedRef.current) return;
+      supabase.from('operational_config')
+        .upsert({ config_key: AI_HISTORY_KEY, config_value: history, updated_at: new Date().toISOString() }, { onConflict: 'config_key' })
+        .then(({ error }) => { if (error) console.error('Failed to save history', error); });
   }, [history]);
 
   const handleSubmit = async (e: React.FormEvent) => {

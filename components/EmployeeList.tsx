@@ -101,6 +101,20 @@ const SalaryAnnexureModal: React.FC<{
     const [isEditing, setIsEditing] = useState(false);
     const [isPickerOpen, setIsPickerOpen] = useState(false);
     const [pickerSearch, setPickerSearch] = useState('');
+    const [dbComponents, setDbComponents] = useState<{ id: string; name: string; category: string }[] | null>(null);
+
+    // Component picker options come from the salary_components table in Supabase
+    useEffect(() => {
+        if (!isPickerOpen || dbComponents) return;
+        supabase.from('salary_components').select('id, name, category, status').then(({ data, error }) => {
+            if (error || !data) { console.error('Error loading salary components:', error); return; }
+            const seen = new Set<string>();
+            setDbComponents(data
+                .filter((c: any) => c.status !== false && c.name)
+                .filter((c: any) => { const k = String(c.name).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
+                .map((c: any) => ({ id: String(c.id), name: c.name, category: c.category || 'Earnings' })));
+        });
+    }, [isPickerOpen, dbComponents]);
 
     useEffect(() => {
         if (isOpen) {
@@ -181,8 +195,7 @@ const SalaryAnnexureModal: React.FC<{
 
     // Load available components from config
     const availableComponents = (() => {
-        const saved = localStorage.getItem('collab_salary_components');
-        const configComps = saved ? JSON.parse(saved) : [
+        const configComps = dbComponents && dbComponents.length > 0 ? dbComponents : [
             { id: '1', name: 'Basic', category: 'Earnings' },
             { id: '2', name: 'House Rent Allowance', category: 'Earnings' },
             { id: '3', name: 'Fixed Allowance', category: 'Earnings' },

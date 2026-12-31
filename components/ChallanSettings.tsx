@@ -8,7 +8,8 @@ import { Save, Edit2, FileText, ChevronDown, ChevronUp, Check, AlertCircle, Info
 const BUSINESS_UNITS = [
     "MindInventory",
     "300 Minds",
-    "CollabCRM"
+    "CollabCRM",
+    "Dots & Boxes"
 ];
 
 const ChallanSettings: React.FC = () => {
@@ -338,16 +339,30 @@ const ChallanSettings: React.FC = () => {
             }
 
             // Fetch persisted challan generation history & TDS forms for this business unit
-            const { data: historyData, error: historyError } = await supabase
-                .from('operational_config')
-                .select('config_value')
-                .eq('config_key', `challan_history:${selectedTarget}`)
-                .maybeSingle();
+            const [{ data: historyData, error: historyError }, { data: uiPrefData }] = await Promise.all([
+                supabase
+                    .from('operational_config')
+                    .select('config_value')
+                    .eq('config_key', `challan_history:${selectedTarget}`)
+                    .maybeSingle(),
+                supabase
+                    .from('operational_config')
+                    .select('config_value')
+                    .eq('config_key', `challan_ui_state:${selectedTarget}`)
+                    .maybeSingle()
+            ]);
 
             if (!historyError && historyData?.config_value && typeof historyData.config_value === 'object') {
                 setGeneratedChallans(historyData.config_value);
             } else {
                 setGeneratedChallans({});
+            }
+
+            if (uiPrefData?.config_value && typeof uiPrefData.config_value === 'object') {
+                const pref = uiPrefData.config_value as any;
+                if (pref.activeTab && TABS.includes(pref.activeTab)) setActiveTab(pref.activeTab);
+                if (pref.selectedFY) setSelectedFY(pref.selectedFY);
+                if (pref.tdsPeriodType === 'Monthly' || pref.tdsPeriodType === 'Quarterly') setTdsPeriodType(pref.tdsPeriodType);
             }
 
             // Fetch pre-fill data for read-only fields
@@ -441,8 +456,27 @@ const ChallanSettings: React.FC = () => {
         setIsEditing(false);
     };
 
+    const persistChallanUiState = async (patch: { activeTab?: string; selectedFY?: string; tdsPeriodType?: 'Monthly' | 'Quarterly' }) => {
+        try {
+            await supabase
+                .from('operational_config')
+                .upsert({
+                    config_key: `challan_ui_state:${selectedTarget}`,
+                    config_value: {
+                        activeTab: patch.activeTab ?? activeTab,
+                        selectedFY: patch.selectedFY ?? selectedFY,
+                        tdsPeriodType: patch.tdsPeriodType ?? tdsPeriodType,
+                    },
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'config_key' });
+        } catch (err) {
+            console.warn('Could not persist challan UI preference:', err);
+        }
+    };
+
     const handleTabChange = (tab: string) => {
         setActiveTab(tab);
+        persistChallanUiState({ activeTab: tab });
     };
 
     const persistGeneratedChallan = async (
@@ -1033,7 +1067,7 @@ const ChallanSettings: React.FC = () => {
                         {TABS.map((tab) => (
                             <button
                                 key={tab}
-                                onClick={() => setActiveTab(tab)}
+                                onClick={() => handleTabChange(tab)}
                                 className={`px-3.5 py-1.5 text-[13px] font-medium rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
                                     activeTab === tab
                                         ? 'bg-[#EEF4FF] text-[#444CE7] border border-[#C7D7FE]/60'
@@ -1050,7 +1084,7 @@ const ChallanSettings: React.FC = () => {
                         <div className="relative">
                             <select
                                 value={selectedFY}
-                                onChange={(e) => setSelectedFY(e.target.value)}
+                                onChange={(e) => { setSelectedFY(e.target.value); persistChallanUiState({ selectedFY: e.target.value }); }}
                                 className="pl-3.5 pr-8 py-1.5 bg-white border border-[#D0D5DD] rounded-lg text-[#101828] font-medium text-[13px] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7] transition-all appearance-none cursor-pointer min-w-[140px]"
                             >
                                 <option value="2026-27">FY 2026-2027</option>
@@ -1066,7 +1100,7 @@ const ChallanSettings: React.FC = () => {
                             <div className="flex items-center bg-white p-0.5 rounded-full border border-[#D0D5DD]">
                                 <button
                                     type="button"
-                                    onClick={() => setTdsPeriodType('Monthly')}
+                                    onClick={() => { setTdsPeriodType('Monthly'); persistChallanUiState({ tdsPeriodType: 'Monthly' }); }}
                                     className={`px-3.5 py-1 text-[12.5px] font-medium rounded-full whitespace-nowrap transition-all cursor-pointer ${
                                         tdsPeriodType === 'Monthly'
                                             ? 'bg-[#444CE7] text-white shadow-2xs'
@@ -1077,7 +1111,7 @@ const ChallanSettings: React.FC = () => {
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => setTdsPeriodType('Quarterly')}
+                                    onClick={() => { setTdsPeriodType('Quarterly'); persistChallanUiState({ tdsPeriodType: 'Quarterly' }); }}
                                     className={`px-3.5 py-1 text-[12.5px] font-medium rounded-full whitespace-nowrap transition-all cursor-pointer ${
                                         tdsPeriodType === 'Quarterly'
                                             ? 'bg-[#444CE7] text-white shadow-2xs'
