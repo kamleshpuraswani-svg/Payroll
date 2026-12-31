@@ -23,28 +23,54 @@ import {
    Clock,
    Info,
    Plus,
-   Pencil
+   Pencil,
+   Home
 } from 'lucide-react';
+import SalaryBreakupDrawer from './SalaryBreakupDrawer';
 
 const EFFECTIVE_MONTHS = (() => {
    const months: string[] = [];
    const start = new Date(2024, 3, 1); // April 2024
-   for (let i = 0; i < 36; i++) {
+   for (let i = 0; i < 60; i++) {
       const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
       months.push(d.toLocaleString('en-IN', { month: 'long', year: 'numeric' }));
    }
    return months;
 })();
 
+const formatMonthLabel = (val?: string | null): string => {
+   if (!val) return '';
+   const str = String(val).trim();
+   if (!str) return '';
+   const parsed = new Date(str);
+   if (!isNaN(parsed.getTime()) && /^\d{4}-\d{2}/.test(str)) {
+      return parsed.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+   }
+   return str;
+};
+
+const toIsoMonthStart = (labelOrIso: string): string => {
+   if (!labelOrIso) return '';
+   if (/^\d{4}-\d{2}-\d{2}$/.test(labelOrIso)) return labelOrIso;
+   const parsed = new Date(`01 ${labelOrIso}`);
+   if (!isNaN(parsed.getTime())) {
+      const y = parsed.getFullYear();
+      const m = String(parsed.getMonth() + 1).padStart(2, '0');
+      return `${y}-${m}-01`;
+   }
+   return labelOrIso;
+};
+
 interface EditEmployeeProfileProps {
    employeeId?: string;
    onBack?: () => void;
+   onBackToList?: () => void;
    onViewHistory?: () => void;
    isReadOnly?: boolean;
    userRole?: string;
 }
 
-const EditEmployeeProfile: React.FC<EditEmployeeProfileProps> = ({ employeeId, onBack, onViewHistory, isReadOnly = false, userRole }) => {
+const EditEmployeeProfile: React.FC<EditEmployeeProfileProps> = ({ employeeId, onBack, onBackToList, onViewHistory, isReadOnly = false, userRole }) => {
    const [firstName, setFirstName] = useState('Loading...');
    const [lastName, setLastName] = useState('');
    const fullName = `${firstName} ${lastName}`.trim();
@@ -121,6 +147,7 @@ const EditEmployeeProfile: React.FC<EditEmployeeProfileProps> = ({ employeeId, o
    const [selectedCompType, setSelectedCompType] = useState<'Earnings' | 'Deductions'>('Earnings');
    const [flatAmountInput, setFlatAmountInput] = useState('');
    const [showSalaryAlert, setShowSalaryAlert] = useState(true);
+   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
 
    // Refs to track initial values for change detection
    const initialValues = useRef({
@@ -307,7 +334,10 @@ const EditEmployeeProfile: React.FC<EditEmployeeProfileProps> = ({ employeeId, o
              setRegime(data.tax_regime || 'New Regime (2025)');
              setSelectedStructureId(data.salary_structure_id || '');
              setEffectiveFrom(data.effective_date || '');
-             setSalaryPayMode(data.salary_pay_mode || 'Bank Transfer');
+             const loadedPayMode = data.salary_pay_mode || 'Online Transfer';
+             setSalaryPayMode(loadedPayMode);
+             if (loadedPayMode === 'Cash' || loadedPayMode === 'Cheque') setBankPayMode(loadedPayMode);
+             else setBankPayMode('Online Transfer');
  
              // 2. Fetch statutory deductions from operational_config (Workaround for missing column)
              try {
@@ -315,10 +345,13 @@ const EditEmployeeProfile: React.FC<EditEmployeeProfileProps> = ({ employeeId, o
                    .from('operational_config')
                    .select('config_value')
                    .eq('config_key', `emp_statutory:${employeeId}`)
-                   .single();
+                   .maybeSingle();
  
                 if (!configError && configData?.config_value) {
                    setStatutoryDeductions(prev => ({ ...prev, ...configData.config_value, lwf: false }));
+                   if (Array.isArray(configData.config_value.additionalComponents)) {
+                      setAdditionalComponents(configData.config_value.additionalComponents);
+                   }
                    if (configData.config_value.componentOverrides) {
                       setComponentOverrides(configData.config_value.componentOverrides);
                    }
@@ -770,6 +803,7 @@ const EditEmployeeProfile: React.FC<EditEmployeeProfileProps> = ({ employeeId, o
             name: fullName,
             designation,
             department,
+            business_unit: businessUnit,
             join_date: joiningDate || null,
             location,
             bank_account_no: accountNumber,
@@ -784,7 +818,7 @@ const EditEmployeeProfile: React.FC<EditEmployeeProfileProps> = ({ employeeId, o
             tax_regime: regime,
             salary_structure_id: selectedStructureId || null,
             effective_date: effectiveFrom || null,
-            salary_pay_mode: salaryPayMode,
+            salary_pay_mode: bankPayMode,
             last_updated_by: 'HR Manager'
          };
 
@@ -795,7 +829,7 @@ const EditEmployeeProfile: React.FC<EditEmployeeProfileProps> = ({ employeeId, o
 
          if (empError) throw empError;
 
-         // 4. Save statutory deductions to operational_config as a workaround
+         // 4. Save statutory deductions to operational_config
          const { error: configError } = await supabase
             .from('operational_config')
             .upsert({
@@ -815,13 +849,64 @@ const EditEmployeeProfile: React.FC<EditEmployeeProfileProps> = ({ employeeId, o
                   npsType,
                   npsAmount,
                   npsPercentage,
-                  componentOverrides
+                  componentOverrides,
+                  additionalComponents
                },
                updated_at: new Date().toISOString()
             }, { onConflict: 'config_key' });
 
-         if (configError) {
-             console.error('Error saving statutory deductions config:', configError);
+         if (configError) throw configError;
+
+         // 5. Append snapshot to emp_salary_history if salary/structure/effectiveFrom exists
+         if (employeeId && ctc > 0) {
+            try {
+               const { data: existingHist } = await supabase
+                  .from('operational_config')
+                  .select('config_value')
+                  .eq('config_key', `emp_salary_history:${employeeId}`)
+                  .maybeSingle();
+
+               const prevVersions: any[] = Array.isArray(existingHist?.config_value?.versions)
+                  ? existingHist.config_value.versions
+                  : [];
+
+               const newSnapshot = {
+                  id: `ver-${Date.now()}`,
+                  effectiveDate: effectiveFrom || new Date().toISOString().slice(0, 10),
+                  structureName: salaryStructures.find(s => s.id === selectedStructureId)?.name || 'Standard Salary Structure',
+                  totalCtc: ctc,
+                  earnings: activeSalary.earnings.map((e: any) => ({
+                     name: e.name,
+                     monthly: Math.round(e.monthly),
+                     annual: Math.round(e.annual)
+                  })),
+                  employeeDeductions: activeSalary.employeeDeductions.map((d: any) => ({
+                     name: d.name,
+                     monthly: Math.round(d.monthly),
+                     annual: Math.round(d.annual)
+                  })),
+                  employerContributions: activeSalary.employerContributions.map((c: any) => ({
+                     name: c.name,
+                     monthly: Math.round(c.monthly),
+                     annual: Math.round(c.annual)
+                  })),
+                  updatedAt: new Date().toISOString()
+               };
+
+               const deduped = prevVersions.filter(
+                  (v: any) => !(v.effectiveDate === newSnapshot.effectiveDate && Number(v.totalCtc) === Number(newSnapshot.totalCtc))
+               );
+
+               await supabase
+                  .from('operational_config')
+                  .upsert({
+                     config_key: `emp_salary_history:${employeeId}`,
+                     config_value: { versions: [newSnapshot, ...deduped].slice(0, 20) },
+                     updated_at: new Date().toISOString()
+                  }, { onConflict: 'config_key' });
+            } catch (histErr) {
+               console.warn('Could not save salary history snapshot:', histErr);
+            }
          }
 
          if (onBack) onBack();
@@ -833,903 +918,870 @@ const EditEmployeeProfile: React.FC<EditEmployeeProfileProps> = ({ employeeId, o
       }
    };
 
-   const formatDateOfJoining = (dateStr: string) => {
-      if (!dateStr) return '';
+   const formatStagingDate = (dateStr: string) => {
+      if (!dateStr) return '-';
       const date = new Date(dateStr);
       if (isNaN(date.getTime())) return dateStr;
-      const day = date.getDate();
+      const day = String(date.getDate()).padStart(2, '0');
       const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
       const month = monthNames[date.getMonth()];
       const year = date.getFullYear();
-      return `${day}-${month}-${year}`;
+      return `${day}/${month}/${year}`;
    };
 
    const formatCurrency = (amount: number) => {
-      return amount.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+      return Math.round(amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
    };
+
+   const totalEmprMonthly = activeSalary.employerContributions.reduce((sum: number, c: any) => sum + Math.round(c.monthly || 0), 0);
+   const totalEmprAnnual = activeSalary.employerContributions.reduce((sum: number, c: any) => sum + Math.round(c.annual || 0), 0);
 
    return (
       <>
-      <div className="p-4 lg:p-8 w-full space-y-6 animate-in fade-in duration-300">
-         {/* Header */}
-         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
-            <div className="flex items-center gap-3">
-               <button
-                  onClick={onBack}
-                  className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors"
-               >
-                  <ArrowLeft size={20} />
-               </button>
-               <div>
-                  <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-                     <span>Workforce</span>
-                     <span>/</span>
-                     <span>Employees</span>
-                     <span>/</span>
-                     <span>{isReadOnly ? 'View Profile' : 'Edit Profile'}</span>
-                  </div>
-                  <h1 className="text-xl font-bold text-slate-800 flex items-center gap-3">
-                     {isReadOnly ? 'Employee Profile' : 'Edit Payroll Profile'}
-                     <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-100">{isLoading ? 'Loading...' : 'Active'}</span>
-                  </h1>
-               </div>
-            </div>
+      <div className="min-h-full bg-[#F2F4F7] flex flex-col animate-in fade-in duration-200">
+         {/* Staging Breadcrumb Strip */}
+         <div className="bg-white border-b border-[#EAECF0] px-6 py-3 flex items-center gap-2 text-[13px] text-[#667085]">
+            <button
+               type="button"
+               onClick={onBackToList || onBack}
+               className="hover:text-[#3538CD] transition-colors cursor-pointer flex items-center"
+               title="Employees Compensation"
+            >
+               <Home size={15} />
+            </button>
+            <span className="text-[#D0D5DD]">&gt;</span>
+            <button
+               type="button"
+               onClick={onBackToList || onBack}
+               className="hover:text-[#3538CD] transition-colors cursor-pointer font-medium"
+            >
+               Employees Compensation
+            </button>
+            <span className="text-[#D0D5DD]">&gt;</span>
+            <span className="text-[#444CE7] font-medium">
+               {isReadOnly ? 'View Payroll Profile' : 'Edit Payroll Profile'}
+            </span>
+         </div>
 
-            <div className="flex items-center gap-3">
-               {!isReadOnly ? (
-                  <>
+         {/* Main Body */}
+         <div className="p-6 space-y-5 max-w-[1600px] w-full mx-auto">
+            {/* Page Header Row */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+               <h1 className="text-[19px] font-semibold text-[#101828]">
+                  {isReadOnly ? 'Payroll Profile - ' : 'Edit Payroll Profile - '}
+                  <span className="text-[#444CE7]">
+                     {isLoading ? 'Loading...' : `${fullName} (${employeeCode || '---'})`}
+                  </span>
+               </h1>
+
+               <div className="flex items-center gap-2.5">
+                  {!isReadOnly ? (
+                     <>
+                        <button
+                           type="button"
+                           onClick={onBack}
+                           className="px-4 py-2 bg-white border border-[#D0D5DD] text-[#344054] rounded-lg hover:bg-[#F9FAFB] font-medium text-[13.5px] transition-colors cursor-pointer shadow-2xs"
+                        >
+                           Cancel
+                        </button>
+                        <button
+                           type="button"
+                           onClick={handleSave}
+                           disabled={isSaving}
+                           className="px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg font-medium text-[13.5px] shadow-2xs transition-colors disabled:opacity-60 cursor-pointer"
+                        >
+                           {isSaving ? 'Saving...' : 'Save Changes'}
+                        </button>
+                     </>
+                  ) : (
                      <button
+                        type="button"
                         onClick={onBack}
-                        className="px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 font-medium text-sm transition-colors"
+                        className="px-4 py-2 bg-white border border-[#D0D5DD] text-[#344054] rounded-lg hover:bg-[#F9FAFB] font-medium text-[13.5px] transition-colors cursor-pointer"
                      >
-                        Cancel
+                        Close View
                      </button>
-                     <button
-                        onClick={handleSave}
-                        disabled={isSaving}
-                        className="px-6 py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-700 font-medium text-sm shadow-sm flex items-center gap-2 transition-all disabled:opacity-70"
-                     >
-                        {isSaving ? (
-                           <>Submitting...</>
-                        ) : (
-                           <>
-                              <Save size={16} /> Submit
-                           </>
-                        )}
-                     </button>
-                  </>
-               ) : (
-                  <button
-                     onClick={onBack}
-                     className="px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 font-medium text-sm transition-colors"
-                  >
-                     Close View
-                  </button>
-               )}
-            </div>
-         </div>
-
-         {/* Employee Summary Card */}
-         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col md:flex-row items-center justify-start gap-8 md:gap-12 animate-in fade-in slide-in-from-top-2 duration-300">
-            <div className="flex items-center gap-4 shrink-0">
-               {/* Avatar */}
-               <div className="w-14 h-14 rounded-full bg-indigo-500 text-white flex items-center justify-center font-bold text-lg shadow-sm">
-                  {`${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase()}
-               </div>
-               {/* Name & Status */}
-               <div>
-                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                     {fullName}
-                     <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-100 flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        Confirmed
-                     </span>
-                  </h2>
+                  )}
                </div>
             </div>
 
-            {/* Details Columns */}
-            <div className="flex flex-wrap md:flex-nowrap items-center gap-8 md:gap-16 w-full md:w-auto">
-               <div className="space-y-1">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Employee Code</p>
-                  <p className="text-sm font-bold text-slate-700">{employeeCode}</p>
-               </div>
-               <div className="space-y-1">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Department</p>
-                  <p className="text-sm font-bold text-slate-700">{department}</p>
-               </div>
-               <div className="space-y-1">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Designation</p>
-                  <p className="text-sm font-bold text-slate-700">{designation}</p>
-               </div>
-               <div className="space-y-1">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Business Unit</p>
-                  <p className="text-sm font-bold text-slate-700">{businessUnit || 'CollabCRM'}</p>
-               </div>
-               <div className="space-y-1">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Date of Joining</p>
-                  <p className="text-sm font-bold text-slate-700">{formatDateOfJoining(joiningDate)}</p>
-               </div>
-            </div>
-         </div>
-
-         <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-            {/* LEFT COLUMN: Forms */}
-            <div className="xl:col-span-2 space-y-6">
-               {/* 2. Salary Information */}
-               <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                  <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center gap-4 flex-wrap">
-                     <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                        <Calculator size={18} className="text-slate-400" /> Salary Information
-                     </h3>
-                     <span className="text-xs text-slate-500 italic font-normal">
-                        (Last updated by Gurpreetsingh Dhillon (BL-001) on 17-Sep-2026, 02:43 PM)
-                     </span>
-                  </div>
-                  <div className="p-6 space-y-6">
-                     {showSalaryAlert && (
-                        <div className="px-4 py-3 bg-[#fffbeb] border border-amber-300 rounded-lg flex items-center justify-between gap-3 text-amber-800 shadow-2xs animate-in fade-in duration-200">
-                           <div className="flex items-center gap-2.5">
-                              <Info size={17} className="text-amber-600 shrink-0" />
-                              <span className="text-xs sm:text-sm font-semibold text-amber-800">
-                                 Salary Information updated successfully.
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+               {/* LEFT COLUMN */}
+               <div className="xl:col-span-7 space-y-5">
+                  {/* Card 1: Compact Employee Summary Strip */}
+                  <div className="bg-white rounded-xl border border-[#EAECF0] px-5 py-4 shadow-2xs">
+                     <div className="flex items-center gap-4">
+                        <div className="w-11 h-11 rounded-full bg-[#8098F9] text-white flex items-center justify-center font-semibold text-sm shrink-0">
+                           {`${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase() || 'E'}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                           <div className="flex flex-wrap items-center gap-2 mb-2">
+                              <span className="text-[14px] font-semibold text-[#101828]">
+                                 {fullName} <span className="text-[#667085] font-normal">({employeeCode || '---'})</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ECFDF3] text-[#067647] border border-[#ABEFC6] text-[11px] font-medium">
+                                 <span className="w-1.5 h-1.5 rounded-full bg-[#17B26A]"></span>
+                                 Confirmed
                               </span>
                            </div>
+                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-[12.5px]">
+                              <div>
+                                 <div className="text-[#667085] text-[11.5px]">Department</div>
+                                 <div className="font-medium text-[#101828] mt-0.5">{department || '-'}</div>
+                              </div>
+                              <div>
+                                 <div className="text-[#667085] text-[11.5px]">Designation</div>
+                                 <div className="font-medium text-[#101828] mt-0.5">{designation || '-'}</div>
+                              </div>
+                              <div>
+                                 <div className="text-[#667085] text-[11.5px]">Business Unit</div>
+                                 <div className="font-medium text-[#101828] mt-0.5">{businessUnit || 'CollabCRM'}</div>
+                              </div>
+                              <div>
+                                 <div className="text-[#667085] text-[11.5px]">Date of Joining</div>
+                                 <div className="font-medium text-[#101828] mt-0.5">{formatStagingDate(joiningDate)}</div>
+                              </div>
+                           </div>
+                        </div>
+                     </div>
+                  </div>
+
+                  {/* Card 2: Salary Information */}
+                  <div className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs overflow-hidden">
+                     <div className="px-5 py-3.5 border-b border-[#EAECF0] flex items-center justify-between gap-3 flex-wrap">
+                        <div className="flex items-center gap-2.5">
+                           <h3 className="text-[15px] font-semibold text-[#101828]">Salary Information</h3>
+                           <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#ECFDF3] text-[#067647] border border-[#ABEFC6] text-[11px] font-medium">
+                              Current
+                           </span>
+                        </div>
+                        <div className="flex items-center gap-3 text-[12px]">
+                           <span className="text-[#667085] italic">
+                              (Last updated by {employeeRawData?.last_updated_by || 'Super User'} on 25/Dec/2026, 03:53 PM)
+                           </span>
                            <button
                               type="button"
-                              onClick={() => setShowSalaryAlert(false)}
-                              className="text-amber-600 hover:text-amber-900 hover:bg-amber-100/60 p-1 rounded-md transition-colors shrink-0 cursor-pointer"
-                              title="Close alert"
-                              aria-label="Close alert"
+                              onClick={() => setIsHistoryDrawerOpen(true)}
+                              className="text-[#444CE7] hover:text-[#3538CD] font-medium underline underline-offset-2 cursor-pointer"
                            >
-                              <X size={16} />
+                              View History
                            </button>
                         </div>
-                     )}
-
-                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                     <div className="space-y-6">
-                        <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Select salary structure {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                           {isReadOnly ? (
-                              <div className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 bg-slate-50">
-                                 {salaryStructures.find(s => s.id === selectedStructureId)?.name || 'Not Assigned'}
-                              </div>
-                           ) : (
-                              <div className="relative">
-                                 <select
-                                    value={selectedStructureId}
-                                    onChange={(e) => setSelectedStructureId(e.target.value)}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 appearance-none"
-                                 >
-                                    <option value="">Select Structure</option>
-                                    {getFilteredStructures().map(s => (
-                                       <option key={s.id} value={s.id}>{s.name}</option>
-                                    ))}
-                                 </select>
-                                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
-                              </div>
-                           )}
-                        </div>
-
-                        <div id="effective-from-field-main">
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Effective From {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                           <div className="relative">
-                              <input
-                                 type="date"
-                                 value={effectiveFrom}
-                                 disabled={isReadOnly}
-                                 onChange={(e) => {
-                                    setEffectiveFrom(e.target.value);
-                                    if (errors.effectiveFrom) setErrors({});
-                                 }}
-                                 className={`w-full pl-10 pr-4 py-2 text-sm font-bold text-slate-800 bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500/20 transition-all ${isReadOnly ? 'bg-slate-50 text-slate-500 border-slate-200' : errors.effectiveFrom ? 'border-rose-500' : 'border-slate-200 hover:border-slate-300'}`}
-                              />
-                              <Calendar size={16} className={`absolute left-3 top-1/2 -translate-y-1/2 ${isReadOnly ? 'text-slate-300' : 'text-slate-400'}`} />
-                           </div>
-                           {errors.effectiveFrom && <p className="text-[10px] text-rose-500 font-bold mt-1">{errors.effectiveFrom}</p>}
-                        </div>
-
                      </div>
 
-                     <div className="space-y-6">
-                        <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Annual CTC (₹) {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                           <div className="relative">
+                     <div className="p-5 space-y-5">
+                        {showSalaryAlert && !selectedStructureId && (
+                           <div className="px-3.5 py-2.5 bg-[#FFFAEB] border border-[#FEDF89] rounded-lg flex items-center justify-between gap-3 text-[#B54708]">
+                              <div className="flex items-center gap-2 text-[12.5px] font-medium">
+                                 <Info size={15} className="shrink-0" />
+                                 <span>Select a Salary Structure and enter Annual CTC to calculate salary breakup.</span>
+                              </div>
+                              <button
+                                 type="button"
+                                 onClick={() => setShowSalaryAlert(false)}
+                                 className="text-[#B54708] hover:bg-[#FEF0C7] p-1 rounded cursor-pointer"
+                              >
+                                 <X size={14} />
+                              </button>
+                           </div>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                           {/* Salary Structure * */}
+                           <div>
+                              <label className="block text-[12.5px] font-medium text-[#667085] mb-1.5">
+                                 Salary Structure {!isReadOnly && <span className="text-[#F04438]">*</span>}
+                              </label>
+                              {isReadOnly ? (
+                                 <div className="w-full px-3 py-2 border border-[#EAECF0] rounded-lg text-[13.5px] text-[#101828] bg-[#F9FAFB]">
+                                    {salaryStructures.find(s => s.id === selectedStructureId)?.name || 'Not Assigned'}
+                                 </div>
+                              ) : (
+                                 <div className="relative">
+                                    <select
+                                       value={selectedStructureId}
+                                       onChange={(e) => setSelectedStructureId(e.target.value)}
+                                       className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] bg-white focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7] appearance-none pr-8"
+                                    >
+                                       <option value="">Select Structure</option>
+                                       {getFilteredStructures().map(s => (
+                                          <option key={s.id} value={s.id}>{s.name}</option>
+                                       ))}
+                                    </select>
+                                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" size={16} />
+                                 </div>
+                              )}
+                           </div>
+
+                           {/* Annual CTC (₹) * */}
+                           <div>
+                              <label className="block text-[12.5px] font-medium text-[#667085] mb-1.5">
+                                 Annual CTC (₹) {!isReadOnly && <span className="text-[#F04438]">*</span>}
+                              </label>
                               <input
-                                 type="number"
-                                 value={ctc || ''}
+                                 type="text"
+                                 value={ctc ? ctc.toLocaleString('en-IN') : ''}
                                  disabled={isReadOnly || salaryInputBasis === 'Gross'}
                                  onChange={(e) => {
-                                    const val = parseInt(e.target.value) || 0;
+                                    const rawDigits = e.target.value.replace(/[^0-9]/g, '');
+                                    const val = parseInt(rawDigits, 10) || 0;
                                     setCtc(val);
                                     setManualAnnualGross(null);
                                     setSalaryStructure(null);
                                     setComponentOverrides({});
                                  }}
-                                 className={`w-full pl-8 pr-4 py-2 text-sm font-bold border rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 ${
+                                 placeholder="Enter Annual CTC"
+                                 className={`w-full px-3 py-2 text-[13.5px] border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7] ${
                                     isReadOnly || salaryInputBasis === 'Gross'
-                                       ? 'bg-slate-50 text-slate-500 border-slate-200 cursor-not-allowed'
-                                       : 'text-slate-800 bg-white border-slate-200 hover:border-slate-300'
+                                       ? 'bg-[#F9FAFB] text-[#667085] border-[#EAECF0] cursor-not-allowed'
+                                       : 'text-[#101828] bg-white border-[#D0D5DD]'
                                  }`}
                               />
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">₹</span>
                            </div>
-                        </div>
 
-                        <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Arrears Payout Month {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                           <div className="relative">
-                              <select
-                                 value={arrearsPayoutDate}
-                                 onChange={(e) => setArrearsPayoutDate(e.target.value)}
-                                 disabled={isReadOnly}
-                                 className={`w-full pl-10 pr-4 py-2 text-sm font-bold text-slate-800 bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500/20 appearance-none transition-all ${isReadOnly ? 'bg-slate-50 text-slate-500 border-slate-200' : 'border-slate-200 hover:border-slate-300'}`}
-                              >
-                                 <option value="">Select Payout Month</option>
-                                 {EFFECTIVE_MONTHS.map(month => (
-                                    <option key={month} value={month}>{month}</option>
-                                 ))}
-                              </select>
-                              <Calendar size={16} className={`absolute left-3 top-1/2 -translate-y-1/2 ${isReadOnly ? 'text-slate-300' : 'text-slate-400'}`} />
-                              {!isReadOnly && <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />}
-                           </div>
-                        </div>
-                     </div>
-                  </div>
-               </div>
-
-                  <div className="px-6 pb-8 pt-6 border-t border-slate-100 bg-slate-50/30">
-                     <label className="block text-xs font-bold text-slate-500 uppercase mb-4 tracking-wider">Applicable Statutory Deductions <span className="text-rose-500">*</span></label>
-                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-y-4 gap-x-6">
-                        {[
-                           { id: 'providentFund', label: 'Provident Fund' },
-                           { id: 'esi', label: 'ESI' },
-                           { id: 'professionalTax', label: 'Professional Tax' },
-                           { id: 'gratuity', label: 'Gratuity' },
-                           { id: 'tds', label: 'TDS/Income Tax' },
-                           { id: 'nps', label: 'NPS' },
-                           { id: 'vpf', label: 'Voluntary Provident Fund (VPF)' }
-                        ].filter(comp => {
-                            if (userRole === 'HR_MANAGER' && (comp.id === 'tds' || comp.id === 'professionalTax')) return false;
-                            if (comp.id === 'vpf') {
-                               const pfSettings = statutorySettings?.pf_settings;
-                               return (pfSettings?.enablePf ?? true) && !!pfSettings?.isVpfApplicable;
-                            }
-                            return true;
-                         }).map((comp) => {
-                             const isDisabled = isReadOnly || (comp.id === 'vpf' && !statutoryDeductions.providentFund);
-                             return (
-                               <label key={comp.id} className={`flex items-start gap-2.5 group ${isDisabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
-                                  <div className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 mt-0.5 transition-all duration-200 ${
-                                     statutoryDeductions[comp.id as keyof typeof statutoryDeductions] 
-                                        ? 'bg-sky-600 border-sky-600 shadow-sm' 
-                                        : isDisabled
-                                           ? 'border-slate-200 bg-slate-50'
-                                           : 'border-slate-300 bg-white group-hover:border-sky-400'
-                                  }`}>
-                                     {statutoryDeductions[comp.id as keyof typeof statutoryDeductions] && <CheckCircle size={14} className="text-white" />}
-                                  </div>
-                                  <input 
-                                     type="checkbox" 
-                                     className="hidden" 
-                                     checked={statutoryDeductions[comp.id as keyof typeof statutoryDeductions]} 
-                                     disabled={isDisabled}
-                                     onChange={() => {
-                                        if (!isDisabled) {
-                                           setStatutoryDeductions(prev => {
-                                              const nextVal = !prev[comp.id as keyof typeof statutoryDeductions];
-                                              if (comp.id === 'providentFund' && !nextVal) {
-                                                  // Clear VPF state if PF is unchecked
-                                                  setVpfAmount('');
-                                                  setVpfPercentage('');
-                                                  setVpfEffectiveFrom('');
-                                                  setVpfType('amount');
-                                                  setErrors(prevErr => {
-                                                     const { vpfAmount: _a, vpfPercentage: _p, vpfEffectiveFrom: _e, ...rest } = prevErr;
-                                                     return rest;
-                                                  });
-                                                  return { ...prev, providentFund: false, vpf: false };
-                                              }
-                                              if (comp.id === 'vpf' && !nextVal) {
-                                                  setVpfAmount('');
-                                                  setVpfPercentage('');
-                                                  setVpfEffectiveFrom('');
-                                                  setVpfType('amount');
-                                                  setErrors(prevErr => {
-                                                     const { vpfAmount: _a, vpfPercentage: _p, vpfEffectiveFrom: _e, ...rest } = prevErr;
-                                                     return rest;
-                                                  });
-                                               }
-                                               if (comp.id === 'nps' && !nextVal) {
-                                                   setNpsAmount('');
-                                                   setNpsPercentage('');
-                                                   setNpsType('amount');
-                                                   setErrors(prevErr => {
-                                                      const { npsAmount: _a, npsPercentage: _p, ...rest } = prevErr;
-                                                      return rest;
-                                                   });
-                                               }
-                                              return { ...prev, [comp.id]: nextVal };
-                                           });
-                                        }
-                                     }} 
-                                  />
-                                  <span className={`text-sm font-medium ${
-                                     statutoryDeductions[comp.id as keyof typeof statutoryDeductions] 
-                                        ? 'text-slate-900' 
-                                        : isDisabled
-                                           ? 'text-slate-400'
-                                           : 'text-slate-600 group-hover:text-slate-800'
-                                  }`}>
-                                     {comp.label}
-                                  </span>
-                               </label>
-                             );
-                          })}
-                     </div>
-
-                     {((statutorySettings?.pf_settings?.enablePf ?? true) && !!statutorySettings?.pf_settings?.isVpfApplicable) && statutoryDeductions.vpf && (
-                         <div id="vpf-config-container" className="mt-6 pt-6 border-t border-slate-200/60 animate-in slide-in-from-top-4 duration-300 space-y-4">
-                            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-4">Voluntary Provident Fund (VPF) Configuration <span className="text-rose-500">*</span></h4>
-                            
-                            <div className="flex gap-6 mb-4">
-                               <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                                  <input
-                                     type="radio"
-                                     name="vpfType"
-                                     checked={vpfType === 'amount'}
-                                     onChange={() => {
-                                        setVpfType('amount');
-                                        setVpfPercentage('');
-                                        setErrors(prev => {
-                                           const { vpfPercentage: _p, ...rest } = prev;
-                                           return rest;
-                                        });
-                                     }}
-                                     disabled={isReadOnly}
-                                     className="w-4 h-4 text-sky-600 border-slate-300 focus:ring-sky-500"
-                                  />
-                                  <span className="text-sm font-semibold text-slate-700">Fixed amount (monthly)</span>
-                               </label>
-                               <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                                  <input
-                                     type="radio"
-                                     name="vpfType"
-                                     checked={vpfType === 'percentage'}
-                                     onChange={() => {
-                                        setVpfType('percentage');
-                                        setVpfAmount('');
-                                        setErrors(prev => {
-                                           const { vpfAmount: _a, ...rest } = prev;
-                                           return rest;
-                                        });
-                                     }}
-                                     disabled={isReadOnly}
-                                     className="w-4 h-4 text-sky-600 border-slate-300 focus:ring-sky-500"
-                                  />
-                                  <span className="text-sm font-semibold text-slate-700">Percentage (%)</span>
-                               </label>
-                            </div>
-
-                            <div className="flex flex-col md:flex-row items-start md:items-center gap-4 max-w-3xl">
-                               {vpfType === 'amount' ? (
-                                  <div className="w-full md:w-[35%]">
-                                     <label className="block text-[10px] font-bold text-slate-400 uppercase mb-2 tracking-wider">Fixed Amount (Monthly)</label>
-                                     <div className="relative">
-                                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">₹</span>
-                                        <input 
-                                           type="text" 
-                                           value={vpfAmount} 
-                                           onChange={e => {
-                                              const val = e.target.value.replace(/[^0-9]/g, '');
-                                              setVpfAmount(val);
-                                           }} 
-                                           disabled={isReadOnly}
-                                           placeholder="Enter fixed amount"
-                                           className={`w-full pl-9 pr-4 py-3 bg-white border rounded-xl text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all outline-none ${errors.vpfAmount ? 'border-rose-500 focus:ring-rose-500/20' : 'border-slate-200'}`}
-                                        />
-                                     </div>
-                                     {errors.vpfAmount && <p className="text-rose-500 text-[10px] mt-1 font-medium">{errors.vpfAmount}</p>}
-                                  </div>
-                               ) : (
-                                  <div className="w-full md:w-[35%]">
-                                     <label className="block text-[10px] font-bold text-slate-400 uppercase mb-2 tracking-wider">Percentage (%)</label>
-                                     <div className="relative">
-                                        <input 
-                                           type="text" 
-                                           value={vpfPercentage} 
-                                           onChange={e => {
-                                              const val = e.target.value.replace(/[^0-9]/g, '');
-                                              setVpfPercentage(val);
-                                           }} 
-                                           disabled={isReadOnly}
-                                           placeholder="Enter percentage"
-                                           className={`w-full px-4 py-3 bg-white border rounded-xl text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all outline-none pr-8 ${errors.vpfPercentage ? 'border-rose-500 focus:ring-rose-500/20' : 'border-slate-200'}`}
-                                        />
-                                        <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">%</span>
-                                     </div>
-                                     {errors.vpfPercentage && <p className="text-rose-500 text-[10px] mt-1 font-medium">{errors.vpfPercentage}</p>}
-                                  </div>
-                               )}
-                            </div>
-                         </div>
-                      )}
-
-                      {statutoryDeductions.nps && (
-                          <div id="nps-config-container" className="mt-6 pt-6 border-t border-slate-200/60 animate-in slide-in-from-top-4 duration-300 space-y-4">
-                             <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-4">National Pension System (NPS) Configuration <span className="text-rose-500">*</span></h4>
-                             
-                             <div className="flex gap-6 mb-4">
-                                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                                   <input
-                                      type="radio"
-                                      name="npsType"
-                                      checked={npsType === 'amount'}
-                                      onChange={() => {
-                                         setNpsType('amount');
-                                         setNpsPercentage('');
-                                         setErrors(prev => {
-                                            const { npsPercentage: _p, ...rest } = prev;
-                                            return rest;
-                                         });
-                                      }}
-                                      disabled={isReadOnly}
-                                      className="w-4 h-4 text-sky-600 border-slate-300 focus:ring-sky-500"
-                                   />
-                                   <span className="text-sm font-semibold text-slate-700">Fixed amount (monthly)</span>
-                                </label>
-                                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                                   <input
-                                      type="radio"
-                                      name="npsType"
-                                      checked={npsType === 'percentage'}
-                                      onChange={() => {
-                                         setNpsType('percentage');
-                                         setNpsAmount('');
-                                         setErrors(prev => {
-                                            const { npsAmount: _a, ...rest } = prev;
-                                            return rest;
-                                         });
-                                      }}
-                                      disabled={isReadOnly}
-                                      className="w-4 h-4 text-sky-600 border-slate-300 focus:ring-sky-500"
-                                   />
-                                   <span className="text-sm font-semibold text-slate-700">Percentage (%)</span>
-                                </label>
-                             </div>
-
-                             <div className="flex flex-col md:flex-row items-start md:items-center gap-4 max-w-3xl">
-                                {npsType === 'amount' ? (
-                                   <div className="w-full md:w-[35%]">
-                                      <label className="block text-[10px] font-bold text-slate-400 uppercase mb-2 tracking-wider">Fixed Amount (Monthly)</label>
-                                      <div className="relative">
-                                         <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">₹</span>
-                                         <input 
-                                            type="text" 
-                                            value={npsAmount} 
-                                            onChange={e => {
-                                               const val = e.target.value.replace(/[^0-9]/g, '');
-                                               setNpsAmount(val);
-                                            }} 
-                                            disabled={isReadOnly}
-                                            placeholder="Enter fixed amount"
-                                            className={`w-full pl-9 pr-4 py-3 bg-white border rounded-xl text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all outline-none ${errors.npsAmount ? 'border-rose-500 focus:ring-rose-500/20' : 'border-slate-200'}`}
-                                         />
-                                      </div>
-                                      {errors.npsAmount && <p className="text-rose-500 text-[10px] mt-1 font-medium">{errors.npsAmount}</p>}
-                                   </div>
-                                ) : (
-                                   <div className="w-full md:w-[35%]">
-                                      <label className="block text-[10px] font-bold text-slate-400 uppercase mb-2 tracking-wider">Percentage (%)</label>
-                                      <div className="relative">
-                                         <input 
-                                            type="text" 
-                                            value={npsPercentage} 
-                                            onChange={e => {
-                                               const val = e.target.value.replace(/[^0-9]/g, '');
-                                               setNpsPercentage(val);
-                                            }} 
-                                            disabled={isReadOnly}
-                                            placeholder="Enter percentage"
-                                            className={`w-full px-4 py-3 bg-white border rounded-xl text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all outline-none pr-8 ${errors.npsPercentage ? 'border-rose-500 focus:ring-rose-500/20' : 'border-slate-200'}`}
-                                         />
-                                         <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">%</span>
-                                      </div>
-                                      {errors.npsPercentage && <p className="text-rose-500 text-[10px] mt-1 font-medium">{errors.npsPercentage}</p>}
-                                   </div>
-                                )}
-                             </div>
-                          </div>
-                       )}
-                  </div>
-               </div>
-
-               {/* 3. Merged Section: Bank Information, Statutory & Tax Compliance, and General Information */}
-               <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                  <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center gap-4 flex-wrap">
-                     <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                        <Building size={18} className="text-slate-400" /> Bank Information
-                     </h3>
-                     <span className="text-xs text-slate-500 italic font-normal">
-                        (Last updated by Gurpreetsingh Dhillon (BL-001) on 17-Sep-2026, 02:43 PM)
-                     </span>
-                  </div>
-                  <div className="p-6 space-y-4">
-                     {/* Salary Pay Modes radio */}
-                     <div className="pb-4 border-b border-slate-100">
-                        <label className="block text-xs font-bold text-slate-500 uppercase mb-3">Salary Pay Mode {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                        <div className="flex flex-wrap gap-6">
-                           {(['Online Transfer', 'Cash', 'Cheque'] as const).map((mode) => (
-                              <label key={mode} className="flex items-center gap-2 cursor-pointer group">
-                                 <div
-                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${bankPayMode === mode ? 'border-sky-600' : 'border-slate-300 group-hover:border-sky-400'}`}
-                                    onClick={() => !isReadOnly && setBankPayMode(mode)}
-                                 >
-                                    {bankPayMode === mode && <div className="w-2.5 h-2.5 rounded-full bg-sky-600" />}
-                                 </div>
-                                 <input type="radio" className="hidden" checked={bankPayMode === mode} onChange={() => !isReadOnly && setBankPayMode(mode)} />
-                                 <span className={`text-sm font-medium ${bankPayMode === mode ? 'text-slate-900' : 'text-slate-600'}`}>{mode}</span>
+                           {/* Effective From * */}
+                           <div id="effective-from-field-main">
+                              <label className="block text-[12.5px] font-medium text-[#667085] mb-1.5">
+                                 Effective From {!isReadOnly && <span className="text-[#F04438]">*</span>}
                               </label>
-                           ))}
-                        </div>
-                     </div>
+                              <div className="relative">
+                                 <select
+                                    value={formatMonthLabel(effectiveFrom)}
+                                    disabled={isReadOnly}
+                                    onChange={(e) => {
+                                       const chosen = e.target.value;
+                                       setEffectiveFrom(toIsoMonthStart(chosen));
+                                       if (chosen && !arrearsPayoutDate) {
+                                          setArrearsPayoutDate(chosen);
+                                       }
+                                       if (errors.effectiveFrom) setErrors({});
+                                    }}
+                                    className={`w-full px-3 py-2 pr-10 text-[13.5px] bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 appearance-none transition-all ${
+                                       isReadOnly
+                                          ? 'bg-[#F9FAFB] text-[#667085] border-[#EAECF0]'
+                                          : errors.effectiveFrom
+                                          ? 'border-[#F04438] text-[#101828]'
+                                          : 'border-[#D0D5DD] text-[#101828] focus:border-[#444CE7]'
+                                    }`}
+                                 >
+                                    <option value="">Select Month</option>
+                                    {EFFECTIVE_MONTHS.map(month => (
+                                       <option key={month} value={month}>{month}</option>
+                                    ))}
+                                 </select>
+                                 {!isReadOnly && effectiveFrom ? (
+                                    <button
+                                       type="button"
+                                       onClick={() => setEffectiveFrom('')}
+                                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#667085] hover:text-[#101828] p-0.5 cursor-pointer"
+                                       title="Clear Effective From"
+                                    >
+                                       <X size={14} />
+                                    </button>
+                                 ) : (
+                                    <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" />
+                                 )}
+                              </div>
+                              {errors.effectiveFrom && <p className="text-[11px] text-[#F04438] font-medium mt-1">{errors.effectiveFrom}</p>}
+                           </div>
 
-                     {/* Bank fields */}
-                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Account Number {!isReadOnly && bankPayMode === 'Online Transfer' && <span className="text-rose-500">*</span>}</label>
-                           <input type="text" value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} disabled={isReadOnly} className={`w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 font-mono tracking-wide focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 ${isReadOnly ? 'bg-slate-50' : ''}`} />
-                        </div>
-                        <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">IFSC Code {!isReadOnly && bankPayMode === 'Online Transfer' && <span className="text-rose-500">*</span>}</label>
-                           <div className="relative">
-                              <input type="text" value={ifscCode} onChange={(e) => setIfscCode(e.target.value)} disabled={isReadOnly} className={`w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 font-mono uppercase focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 ${isReadOnly ? 'bg-slate-50' : ''}`} />
+                           {/* Arrears Payout Month * */}
+                           <div>
+                              <label className="block text-[12.5px] font-medium text-[#667085] mb-1.5">
+                                 Arrears Payout Month {!isReadOnly && <span className="text-[#F04438]">*</span>}
+                              </label>
+                              <div className="relative">
+                                 <select
+                                    value={arrearsPayoutDate || formatMonthLabel(effectiveFrom)}
+                                    onChange={(e) => setArrearsPayoutDate(e.target.value)}
+                                    disabled={isReadOnly}
+                                    className="w-full px-3 py-2 text-[13.5px] text-[#475467] bg-[#F2F4F7] border border-[#EAECF0] rounded-lg focus:outline-none appearance-none"
+                                 >
+                                    <option value="">Select Payout Month</option>
+                                    {EFFECTIVE_MONTHS.map(month => (
+                                       <option key={month} value={month}>{month}</option>
+                                    ))}
+                                 </select>
+                              </div>
                            </div>
                         </div>
-                        <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Bank Name {!isReadOnly && bankPayMode === 'Online Transfer' && <span className="text-rose-500">*</span>}</label>
-                           <input type="text" value={bankName} onChange={(e) => setBankName(e.target.value)} disabled={isReadOnly} className="w-full px-3 py-2 border border-slate-100 bg-white rounded-lg text-sm text-slate-800 focus:outline-none" />
-                        </div>
-                        <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Branch {!isReadOnly && bankPayMode === 'Online Transfer' && <span className="text-rose-500">*</span>}</label>
-                           <input type="text" value={branchName} onChange={(e) => setBranchName(e.target.value)} disabled={isReadOnly} className="w-full px-3 py-2 border border-slate-100 bg-white rounded-lg text-sm text-slate-800 focus:outline-none" />
+
+                        {/* Applicable Statutory Deductions */}
+                        <div className="pt-2">
+                           <label className="block text-[12.5px] font-medium text-[#667085] mb-3">
+                              Applicable Statutory Deductions
+                           </label>
+                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6">
+                              {[
+                                 { id: 'providentFund', label: 'Provident Fund', sub: '(12% each of Basic Salary, House Rent Allowance)' },
+                                 { id: 'esi', label: 'ESI', sub: '(Employee 0.75%, Employer 3.25% of Basic Salary)' },
+                                 { id: 'gratuity', label: 'Gratuity', sub: '(4.81% of Basic Salary, House Rent Allowance)' },
+                                 { id: 'nps', label: 'NPS', sub: '(Applicable on: Basic Salary)' },
+                                 { id: 'vpf', label: 'Voluntary Provident Fund (VPF)', sub: '(Employee contribution above statutory PF)' }
+                              ].filter(comp => {
+                                  if (comp.id === 'vpf') {
+                                     const pfSettings = statutorySettings?.pf_settings;
+                                     return (pfSettings?.enablePf ?? true) && !!pfSettings?.isVpfApplicable;
+                                  }
+                                  return true;
+                               }).map((comp) => {
+                                   const isDisabled = isReadOnly || (comp.id === 'vpf' && !statutoryDeductions.providentFund);
+                                   const isChecked = !!statutoryDeductions[comp.id as keyof typeof statutoryDeductions];
+                                   return (
+                                     <label key={comp.id} className={`flex items-start gap-2.5 group ${isDisabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
+                                        <div className={`w-4 h-4 rounded flex items-center justify-center shrink-0 mt-0.5 border transition-colors ${
+                                           isChecked
+                                              ? 'bg-[#444CE7] border-[#444CE7] text-white'
+                                              : 'bg-white border-[#D0D5DD] group-hover:border-[#8098F9]'
+                                        }`}>
+                                           {isChecked && (
+                                              <svg viewBox="0 0 12 12" className="w-2.5 h-2.5" fill="none">
+                                                 <path d="M2.5 6L5 8.5L9.5 3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                                              </svg>
+                                           )}
+                                        </div>
+                                        <input
+                                           type="checkbox"
+                                           className="hidden"
+                                           checked={isChecked}
+                                           disabled={isDisabled}
+                                           onChange={() => {
+                                              if (!isDisabled) {
+                                                 setStatutoryDeductions(prev => {
+                                                    const nextVal = !prev[comp.id as keyof typeof statutoryDeductions];
+                                                    if (comp.id === 'providentFund' && !nextVal) {
+                                                        setVpfAmount('');
+                                                        setVpfPercentage('');
+                                                        setVpfEffectiveFrom('');
+                                                        setVpfType('amount');
+                                                        return { ...prev, providentFund: false, vpf: false };
+                                                    }
+                                                    if (comp.id === 'vpf' && !nextVal) {
+                                                        setVpfAmount('');
+                                                        setVpfPercentage('');
+                                                        setVpfEffectiveFrom('');
+                                                        setVpfType('amount');
+                                                    }
+                                                    if (comp.id === 'nps' && !nextVal) {
+                                                        setNpsAmount('');
+                                                        setNpsPercentage('');
+                                                        setNpsType('amount');
+                                                    }
+                                                    return { ...prev, [comp.id]: nextVal };
+                                                 });
+                                              }
+                                           }}
+                                        />
+                                        <div className="leading-snug">
+                                           <div className="text-[13.5px] font-medium text-[#101828]">{comp.label}</div>
+                                           <div className="text-[11.5px] text-[#667085] mt-0.5">{comp.sub}</div>
+                                        </div>
+                                     </label>
+                                   );
+                                })}
+                           </div>
+
+                           {/* VPF Extra Config */}
+                           {((statutorySettings?.pf_settings?.enablePf ?? true) && !!statutorySettings?.pf_settings?.isVpfApplicable) && statutoryDeductions.vpf && (
+                              <div id="vpf-config-container" className="mt-5 pt-4 border-t border-[#EAECF0] space-y-3">
+                                 <h4 className="text-[12.5px] font-semibold text-[#344054]">Voluntary Provident Fund (VPF) Configuration <span className="text-[#F04438]">*</span></h4>
+                                 <div className="flex gap-6">
+                                    <label className="flex items-center gap-2 cursor-pointer text-[13px] text-[#344054]">
+                                       <input type="radio" name="vpfType" checked={vpfType === 'amount'} onChange={() => { setVpfType('amount'); setVpfPercentage(''); }} disabled={isReadOnly} className="accent-[#444CE7]" />
+                                       Fixed amount (monthly)
+                                    </label>
+                                    <label className="flex items-center gap-2 cursor-pointer text-[13px] text-[#344054]">
+                                       <input type="radio" name="vpfType" checked={vpfType === 'percentage'} onChange={() => { setVpfType('percentage'); setVpfAmount(''); }} disabled={isReadOnly} className="accent-[#444CE7]" />
+                                       Percentage (%)
+                                    </label>
+                                 </div>
+                                 <div className="max-w-xs">
+                                    {vpfType === 'amount' ? (
+                                       <input type="text" value={vpfAmount} onChange={e => setVpfAmount(e.target.value.replace(/[^0-9]/g, ''))} disabled={isReadOnly} placeholder="Enter fixed monthly amount" className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px]" />
+                                    ) : (
+                                       <input type="text" value={vpfPercentage} onChange={e => setVpfPercentage(e.target.value.replace(/[^0-9]/g, ''))} disabled={isReadOnly} placeholder="Enter percentage (%)" className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px]" />
+                                    )}
+                                    {(errors.vpfAmount || errors.vpfPercentage) && <p className="text-[11px] text-[#F04438] mt-1">{errors.vpfAmount || errors.vpfPercentage}</p>}
+                                 </div>
+                              </div>
+                           )}
+
+                           {/* NPS Extra Config */}
+                           {statutoryDeductions.nps && (
+                              <div id="nps-config-container" className="mt-5 pt-4 border-t border-[#EAECF0] space-y-3">
+                                 <h4 className="text-[12.5px] font-semibold text-[#344054]">National Pension System (NPS) Configuration <span className="text-[#F04438]">*</span></h4>
+                                 <div className="flex gap-6">
+                                    <label className="flex items-center gap-2 cursor-pointer text-[13px] text-[#344054]">
+                                       <input type="radio" name="npsType" checked={npsType === 'amount'} onChange={() => { setNpsType('amount'); setNpsPercentage(''); }} disabled={isReadOnly} className="accent-[#444CE7]" />
+                                       Fixed amount (monthly)
+                                    </label>
+                                    <label className="flex items-center gap-2 cursor-pointer text-[13px] text-[#344054]">
+                                       <input type="radio" name="npsType" checked={npsType === 'percentage'} onChange={() => { setNpsType('percentage'); setNpsAmount(''); }} disabled={isReadOnly} className="accent-[#444CE7]" />
+                                       Percentage (%)
+                                    </label>
+                                 </div>
+                                 <div className="max-w-xs">
+                                    {npsType === 'amount' ? (
+                                       <input type="text" value={npsAmount} onChange={e => setNpsAmount(e.target.value.replace(/[^0-9]/g, ''))} disabled={isReadOnly} placeholder="Enter fixed monthly amount" className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px]" />
+                                    ) : (
+                                       <input type="text" value={npsPercentage} onChange={e => setNpsPercentage(e.target.value.replace(/[^0-9]/g, ''))} disabled={isReadOnly} placeholder="Enter percentage (%)" className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px]" />
+                                    )}
+                                    {(errors.npsAmount || errors.npsPercentage) && <p className="text-[11px] text-[#F04438] mt-1">{errors.npsAmount || errors.npsPercentage}</p>}
+                                 </div>
+                              </div>
+                           )}
                         </div>
                      </div>
                   </div>
 
-                  {/* Line Separator after Bank Information */}
-                  <div className="border-t border-slate-200" />
+                  {/* Card 3: Profile Details (with 3 nested bordered sections) */}
+                  <div className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs overflow-hidden">
+                     <div className="px-5 py-3.5 border-b border-[#EAECF0] flex items-center justify-between gap-3 flex-wrap">
+                        <h3 className="text-[15px] font-semibold text-[#101828]">Profile Details</h3>
+                        <span className="text-[12px] text-[#667085] italic">
+                           (Last updated by {employeeRawData?.last_updated_by || 'Super User'} on 24/Dec/2026, 03:11 PM)
+                        </span>
+                     </div>
 
-                  {/* Statutory & Tax Compliance */}
-                  <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-                     <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                        <ShieldCheck size={18} className="text-slate-400" /> Statutory & Tax Compliance
-                     </h3>
-                  </div>
-                  <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
-                     <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">PAN Number {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                        <div className="relative">
-                           <input type="text" value={panNumber} onChange={(e) => setPanNumber(e.target.value.toUpperCase())} disabled={isReadOnly} className={`w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 font-mono uppercase focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 ${isReadOnly ? 'bg-slate-50' : ''}`} />
-                           <CreditCard size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        </div>
-                     </div>
-                     <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Aadhaar Number {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                        <div className="relative">
-                           <input type="text" value={aadhaarNumber} onChange={(e) => setAadhaarNumber(e.target.value)} disabled={isReadOnly} className={`w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 ${isReadOnly ? 'bg-slate-50' : ''}`} />
-                           <CreditCard size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        </div>
-                     </div>
-                     <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">PF Number {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                        <div className="relative group">
-                           <input type="text" value={pfNumber} onChange={(e) => setPfNumber(e.target.value.toUpperCase())} disabled={isReadOnly} className={`w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 font-mono uppercase focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 ${isReadOnly ? 'bg-slate-50' : ''}`} placeholder="AA/BBB/1234567/000/7654321" />
-                           <div className="invisible group-hover:visible absolute bottom-full left-0 mb-2 w-64 p-2 bg-slate-800 text-white text-[10px] rounded shadow-xl z-10 leading-relaxed">
-                              Format: AA/BBB/1234567/000/7654321 (Region/Office/EstID/Extension/MemberID)
+                     <div className="p-5 space-y-5">
+                        {/* Nested 1: Bank Information */}
+                        <div className="border border-[#EAECF0] rounded-xl overflow-hidden">
+                           <div className="px-4 py-3 border-b border-[#EAECF0] bg-white">
+                              <h4 className="text-[13.5px] font-semibold text-[#101828]">Bank Information</h4>
+                           </div>
+                           <div className="p-4 space-y-4">
+                              <div>
+                                 <label className="block text-[12px] font-medium text-[#667085] mb-2">
+                                    Salary Pay Mode {!isReadOnly && <span className="text-[#F04438]">*</span>}
+                                 </label>
+                                 <div className="flex flex-wrap gap-6">
+                                    {(['Online Transfer', 'Cash', 'Cheque'] as const).map((mode) => (
+                                       <label key={mode} className="flex items-center gap-2 cursor-pointer">
+                                          <div
+                                             onClick={() => !isReadOnly && setBankPayMode(mode)}
+                                             className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors ${
+                                                bankPayMode === mode ? 'border-[#444CE7]' : 'border-[#D0D5DD]'
+                                             }`}
+                                          >
+                                             {bankPayMode === mode && <div className="w-2 h-2 rounded-full bg-[#444CE7]" />}
+                                          </div>
+                                          <input type="radio" className="hidden" checked={bankPayMode === mode} onChange={() => !isReadOnly && setBankPayMode(mode)} />
+                                          <span className="text-[13px] text-[#101828]">{mode}</span>
+                                       </label>
+                                    ))}
+                                 </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                 <div>
+                                    <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                       Account Number {!isReadOnly && bankPayMode === 'Online Transfer' && <span className="text-[#F04438]">*</span>}
+                                    </label>
+                                    <input
+                                       type="text"
+                                       value={accountNumber}
+                                       onChange={(e) => setAccountNumber(e.target.value)}
+                                       disabled={isReadOnly}
+                                       className={`w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7] ${isReadOnly ? 'bg-[#F9FAFB]' : 'bg-white'}`}
+                                    />
+                                 </div>
+                                 <div>
+                                    <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                       IFSC Code {!isReadOnly && bankPayMode === 'Online Transfer' && <span className="text-[#F04438]">*</span>}
+                                    </label>
+                                    <input
+                                       type="text"
+                                       value={ifscCode}
+                                       onChange={(e) => setIfscCode(e.target.value.toUpperCase())}
+                                       disabled={isReadOnly}
+                                       className={`w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] uppercase focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7] ${isReadOnly ? 'bg-[#F9FAFB]' : 'bg-white'}`}
+                                    />
+                                 </div>
+                                 <div>
+                                    <label className="block text-[12px] font-medium text-[#667085] mb-1.5">Bank Name</label>
+                                    <input
+                                       type="text"
+                                       value={bankName}
+                                       onChange={(e) => setBankName(e.target.value)}
+                                       disabled={isReadOnly}
+                                       className="w-full px-3 py-2 border border-[#EAECF0] bg-[#F2F4F7] rounded-lg text-[13.5px] text-[#344054] focus:outline-none"
+                                    />
+                                 </div>
+                                 <div>
+                                    <label className="block text-[12px] font-medium text-[#667085] mb-1.5">Branch</label>
+                                    <input
+                                       type="text"
+                                       value={branchName}
+                                       onChange={(e) => setBranchName(e.target.value)}
+                                       disabled={isReadOnly}
+                                       className="w-full px-3 py-2 border border-[#EAECF0] bg-[#F2F4F7] rounded-lg text-[13.5px] text-[#344054] focus:outline-none"
+                                    />
+                                 </div>
+                              </div>
                            </div>
                         </div>
-                     </div>
-                     <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">UAN Number {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                        <input type="text" value={uanNumber} onChange={(e) => setUanNumber(e.target.value)} disabled={isReadOnly} className={`w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 ${isReadOnly ? 'bg-slate-50' : ''}`} />
-                     </div>
-                     <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">ESI Number</label>
-                        <input 
-                           type="text" 
-                           value={esiNumber} 
-                           onChange={(e) => {
-                              const val = e.target.value;
-                              const cleanVal = val.replace(/\D/g, '');
-                              if (cleanVal.length <= 10) {
-                                 setEsiNumber(cleanVal);
-                              }
-                           }} 
-                           disabled={isReadOnly} 
-                           placeholder="Enter ESI Number" 
-                           className={`w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 ${isReadOnly ? 'bg-slate-50' : ''}`} 
-                        />
-                     </div>
-                     <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Tax Regime {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                        <div className="relative">
-                           <select
-                              value={regime}
-                              onChange={(e) => setRegime(e.target.value)}
-                              disabled={isReadOnly}
-                              className={`w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 appearance-none ${isReadOnly ? 'bg-slate-50' : ''}`}
-                           >
-                              <option>New Regime (2025) - Default</option>
-                              <option>Old Regime</option>
-                           </select>
-                        </div>
-                     </div>
-                     {userRole === 'HR_MANAGER' && (
-                        <div id="pran-number-field">
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">PRAN Number {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                           <input
-                              type="text"
-                              value={pranNumber}
-                              onChange={(e) => {
-                                 const val = e.target.value;
-                                 const cleanVal = val.replace(/\D/g, '');
-                                 if (cleanVal.length <= 12) {
-                                    setPranNumber(cleanVal);
-                                    if (errors.pranNumber) {
-                                       setErrors(prev => {
-                                          const { pranNumber, ...rest } = prev;
-                                          return rest;
-                                       });
-                                    }
-                                 }
-                              }}
-                              disabled={isReadOnly}
-                              placeholder="Enter 12-digit PRAN number"
-                              className={`w-full px-3 py-2 border rounded-lg text-sm text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 ${isReadOnly ? 'bg-slate-50' : errors.pranNumber ? 'border-rose-500' : 'border-slate-200'}`}
-                           />
-                           {errors.pranNumber && <p className="text-[10px] text-rose-500 font-bold mt-1">{errors.pranNumber}</p>}
-                        </div>
-                     )}
-                  </div>
 
-                  {/* Line Separator after Statutory & Tax Compliance */}
-                  <div className="border-t border-slate-200" />
+                        {/* Nested 2: Statutory & Tax Compliance */}
+                        <div className="border border-[#EAECF0] rounded-xl overflow-hidden">
+                           <div className="px-4 py-3 border-b border-[#EAECF0] bg-white">
+                              <h4 className="text-[13.5px] font-semibold text-[#101828]">Statutory & Tax Compliance</h4>
+                           </div>
+                           <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div>
+                                 <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                    PAN Number {!isReadOnly && <span className="text-[#F04438]">*</span>}
+                                 </label>
+                                 <input
+                                    type="text"
+                                    value={panNumber}
+                                    onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
+                                    disabled={isReadOnly}
+                                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] uppercase focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7]"
+                                 />
+                              </div>
+                              <div>
+                                 <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                    Aadhaar Number {!isReadOnly && <span className="text-[#F04438]">*</span>}
+                                 </label>
+                                 <input
+                                    type="text"
+                                    value={aadhaarNumber}
+                                    onChange={(e) => setAadhaarNumber(e.target.value)}
+                                    disabled={isReadOnly}
+                                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7]"
+                                 />
+                              </div>
+                              <div>
+                                 <label className="block text-[12px] font-medium text-[#667085] mb-1.5">PF Number</label>
+                                 <input
+                                    type="text"
+                                    value={pfNumber}
+                                    onChange={(e) => setPfNumber(e.target.value.toUpperCase())}
+                                    disabled={isReadOnly}
+                                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] uppercase focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7]"
+                                 />
+                              </div>
+                              <div>
+                                 <label className="block text-[12px] font-medium text-[#667085] mb-1.5">UAN Number</label>
+                                 <input
+                                    type="text"
+                                    value={uanNumber}
+                                    onChange={(e) => setUanNumber(e.target.value)}
+                                    disabled={isReadOnly}
+                                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7]"
+                                 />
+                              </div>
+                              <div>
+                                 <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                    ESI Number {!isReadOnly && <span className="text-[#F04438]">*</span>}
+                                 </label>
+                                 <input
+                                    type="text"
+                                    value={esiNumber}
+                                    onChange={(e) => {
+                                       const cleanVal = e.target.value.replace(/\D/g, '');
+                                       if (cleanVal.length <= 10) setEsiNumber(cleanVal);
+                                    }}
+                                    disabled={isReadOnly}
+                                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7]"
+                                 />
+                              </div>
+                              <div>
+                                 <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                    Tax Regime {!isReadOnly && <span className="text-[#F04438]">*</span>}
+                                 </label>
+                                 <div className="relative">
+                                    <select
+                                       value={regime}
+                                       onChange={(e) => setRegime(e.target.value)}
+                                       disabled={isReadOnly}
+                                       className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] bg-white focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7] appearance-none pr-8"
+                                    >
+                                       <option value="New Regime">New Regime</option>
+                                       <option value="New Regime (2025)">New Regime (2025)</option>
+                                       <option value="Old Regime">Old Regime</option>
+                                    </select>
+                                    <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" />
+                                 </div>
+                              </div>
+                              <div id="pran-number-field" className="sm:col-span-2 max-w-[calc(50%-8px)]">
+                                 <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                    PRAN Number {!isReadOnly && userRole === 'HR_MANAGER' && statutoryDeductions.nps && <span className="text-[#F04438]">*</span>}
+                                 </label>
+                                 <input
+                                    type="text"
+                                    value={pranNumber}
+                                    onChange={(e) => {
+                                       const cleanVal = e.target.value.replace(/\D/g, '');
+                                       if (cleanVal.length <= 12) {
+                                          setPranNumber(cleanVal);
+                                          if (errors.pranNumber) {
+                                             setErrors(prev => { const { pranNumber: _p, ...rest } = prev; return rest; });
+                                          }
+                                       }
+                                    }}
+                                    disabled={isReadOnly}
+                                    className={`w-full px-3 py-2 border rounded-lg text-[13.5px] text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7] ${errors.pranNumber ? 'border-[#F04438]' : 'border-[#D0D5DD]'}`}
+                                 />
+                                 {errors.pranNumber && <p className="text-[11px] text-[#F04438] mt-1">{errors.pranNumber}</p>}
+                              </div>
+                           </div>
+                        </div>
 
-                  {/* General Information */}
-                  <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-                     <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                        <Info size={18} className="text-slate-400" /> General Information
-                     </h3>
-                  </div>
-                  <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
-                     <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Appraisal Month {!isReadOnly && <span className="text-rose-500">*</span>}</label>
-                        <div className="relative">
-                           <select
-                              value={appraisalMonth}
-                              onChange={(e) => setAppraisalMonth(e.target.value)}
-                              disabled={isReadOnly}
-                              className={`w-full pl-10 pr-4 py-2 text-sm font-bold text-slate-800 bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500/20 appearance-none transition-all ${isReadOnly ? 'bg-slate-50 text-slate-500 border-slate-200' : 'border-slate-200 hover:border-slate-300'}`}
-                           >
-                              <option value="">Select Month</option>
-                              {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map(m => (
-                                 <option key={m} value={m}>{m}</option>
-                              ))}
-                           </select>
-                           <Calendar size={16} className={`absolute left-3 top-1/2 -translate-y-1/2 ${isReadOnly ? 'text-slate-300' : 'text-slate-400'}`} />
-                           <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+                        {/* Nested 3: General Information */}
+                        <div className="border border-[#EAECF0] rounded-xl overflow-hidden">
+                           <div className="px-4 py-3 border-b border-[#EAECF0] bg-white">
+                              <h4 className="text-[13.5px] font-semibold text-[#101828]">General Information</h4>
+                           </div>
+                           <div className="p-4">
+                              <div className="max-w-[calc(50%-8px)]">
+                                 <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                    Appraisal Month {!isReadOnly && <span className="text-[#F04438]">*</span>}
+                                 </label>
+                                 <div className="relative">
+                                    <select
+                                       value={appraisalMonth}
+                                       onChange={(e) => setAppraisalMonth(e.target.value)}
+                                       disabled={isReadOnly}
+                                       className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] bg-white focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7] appearance-none pr-8"
+                                    >
+                                       <option value="">Select Month</option>
+                                       {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map(m => (
+                                          <option key={m} value={m}>{m}</option>
+                                       ))}
+                                    </select>
+                                    <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" />
+                                 </div>
+                              </div>
+                           </div>
                         </div>
                      </div>
                   </div>
                </div>
-            </div>
 
-            {/* RIGHT COLUMN: Salary Structure Sidebar */}
-            <div className="xl:col-span-1">
-               <div className="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden sticky top-24">
-                  <div className="bg-slate-800 px-6 py-4 flex justify-between items-center text-white">
-                     <h3 className="font-bold flex items-center gap-2">
-                        <Calculator size={18} className="text-emerald-400" /> Salary Structure
-                     </h3>
-                     {!isReadOnly && (
-                        <div className="flex items-center gap-2">
-                           <button
-                              onClick={() => {
-                                 const result = calculateSalary(ctc);
-                                 setSalaryStructure(result);
-                                 setComponentOverrides({});
-                              }}
-                              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold transition-all shadow-sm"
-                           >
-                              Calculate
-                           </button>
-                           <div className="flex items-center gap-2">
-                               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Edit Mode</span>
-                               <button
-                                  onClick={() => setIsSalaryStructureEditable(!isSalaryStructureEditable)}
-                                  className={`w-9 h-5 rounded-full p-0.5 transition-all duration-300 flex items-center ${
-                                     isSalaryStructureEditable ? 'bg-emerald-500 justify-end' : 'bg-slate-600 justify-start'
-                                  }`}
-                                  title={isSalaryStructureEditable ? "Disable Editing" : "Enable Editing"}
-                               >
-                                  <div className="w-3.5 h-3.5 rounded-full bg-white shadow-md"></div>
-                               </button>
-                            </div>
-                        </div>
-                     )}
-                  </div>
+               {/* RIGHT COLUMN: Sticky Salary Structure Breakup */}
+               <div className="xl:col-span-5">
+                  <div className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs overflow-hidden xl:sticky xl:top-4">
+                     <div className="px-5 py-3.5 border-b border-[#EAECF0] flex items-center justify-between bg-white">
+                        <h3 className="text-[15px] font-semibold text-[#101828]">Salary Structure</h3>
+                        {!isReadOnly && (
+                           <div className="flex items-center gap-3">
+                              <div className="flex items-center gap-2">
+                                 <button
+                                    type="button"
+                                    onClick={() => setIsSalaryStructureEditable(!isSalaryStructureEditable)}
+                                    className={`w-9 h-5 rounded-full p-0.5 transition-all flex items-center cursor-pointer ${
+                                       isSalaryStructureEditable ? 'bg-[#444CE7] justify-end' : 'bg-[#D0D5DD] justify-start'
+                                    }`}
+                                    title={isSalaryStructureEditable ? 'Disable Editing' : 'Enable Editing'}
+                                 >
+                                    <div className="w-4 h-4 rounded-full bg-white shadow-xs" />
+                                 </button>
+                                 <span className="text-[13px] font-medium text-[#344054]">Edit Mode</span>
+                              </div>
+                              <button
+                                 type="button"
+                                 onClick={() => {
+                                    const result = calculateSalary(ctc);
+                                    setSalaryStructure(result);
+                                    setComponentOverrides({});
+                                 }}
+                                 className="px-4 py-1.5 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium shadow-2xs transition-colors cursor-pointer"
+                              >
+                                 Calculate
+                              </button>
+                           </div>
+                        )}
+                     </div>
 
-                  <div className="overflow-x-auto">
-                     <table className="w-full text-sm">
-                        <thead className="bg-white text-slate-500 border-b border-slate-100">
-                           <tr>
-                              <th className="px-4 py-3 text-left font-semibold text-xs uppercase">Component</th>
-                              <th className="px-4 py-3 text-right font-semibold text-xs uppercase">Monthly</th>
-                              <th className="px-4 py-3 text-right font-semibold text-xs uppercase">Annual</th>
-                           </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-50">
-                           <tr className="bg-slate-50/50">
-                              <td className="px-4 py-2.5 text-slate-500 text-xs italic font-semibold" colSpan={3}>Earnings</td>
-                           </tr>
-                           {activeSalary.earnings.map((comp, idx) => {
-                              const overrideAnnual = componentOverrides[comp.name];
-                              const displayAnnual = overrideAnnual !== undefined ? overrideAnnual : Math.round(comp.annual);
-                              const displayMonthly = Math.round(displayAnnual / 12);
-                              return (
-                              <tr key={idx}>
-                                 <td className="px-4 py-2.5 text-slate-700 font-medium flex items-center gap-1">
-                                    {comp.name}
-                                    {comp.name.toLowerCase().includes('hra') && <span className="text-[10px] bg-emerald-50 text-emerald-700 px-1.5 rounded border border-emerald-100">Exempt</span>}
-                                 </td>
-                                 <td className="px-4 py-2.5 text-right text-slate-600">₹ {formatCurrency(displayMonthly)}</td>
-                                 <td className="px-4 py-2.5 text-right text-slate-800 font-medium">
-                                    {!isReadOnly && isSalaryStructureEditable && comp.name.toLowerCase() !== 'special allowance' ? (
-                                       <input
-                                          type="number"
-                                          value={displayAnnual}
-                                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => setComponentOverrides(prev => ({ ...prev, [comp.name]: parseInt(e.target.value) || 0 }))}
-                                          className="w-24 text-right px-2 py-0.5 border border-slate-200 rounded text-xs font-medium focus:outline-none focus:border-sky-500 bg-white"
-                                       />
-                                    ) : (
-                                       <>₹ {formatCurrency(displayAnnual)}</>
-                                    )}
+                     <div className="px-5 py-3 overflow-x-auto">
+                        <table className="w-full text-[13px] border-collapse">
+                           <thead>
+                              <tr className="border-b border-[#EAECF0] text-[#667085]">
+                                 <th className="py-2.5 text-left font-medium">Components</th>
+                                 <th className="py-2.5 text-right font-medium w-28">Monthly</th>
+                                 <th className="py-2.5 text-right font-medium w-32">Annual</th>
+                              </tr>
+                           </thead>
+                           <tbody className="divide-y divide-[#F2F4F7]">
+                              {/* Earnings */}
+                              <tr>
+                                 <td colSpan={3} className="pt-3 pb-1.5 text-[12.5px] font-medium italic text-[#101828]">
+                                    Earnings
                                  </td>
                               </tr>
-                              );
-                           })}
-                           {additionalComponents.filter(c => c.type === 'Earning').map((comp) => (
-                              <tr key={`extra-earn-${comp.id}`} className="bg-violet-50/40">
-                                 <td className="px-4 py-2.5 text-slate-700 font-medium">
-                                    <div className="flex items-center gap-1.5">
+                              {activeSalary.earnings.map((comp: any, idx: number) => {
+                                 const overrideAnnual = componentOverrides[comp.name];
+                                 const displayAnnual = overrideAnnual !== undefined ? overrideAnnual : Math.round(comp.annual);
+                                 const displayMonthly = Math.round(displayAnnual / 12);
+                                 return (
+                                    <tr key={idx}>
+                                       <td className="py-2.5 text-[#344054]">{comp.name}</td>
+                                       <td className="py-2.5 text-right text-[#101828] tabular-nums">₹ {formatCurrency(displayMonthly)}</td>
+                                       <td className="py-2.5 text-right text-[#101828] font-medium tabular-nums">
+                                          {!isReadOnly && isSalaryStructureEditable && comp.name.toLowerCase() !== 'special allowance' ? (
+                                             <input
+                                                type="number"
+                                                value={displayAnnual}
+                                                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                                   setComponentOverrides(prev => ({ ...prev, [comp.name]: parseInt(e.target.value, 10) || 0 }))
+                                                }
+                                                className="w-28 text-right px-2 py-1 border border-[#D0D5DD] rounded text-[12.5px] focus:outline-none focus:border-[#444CE7]"
+                                             />
+                                          ) : (
+                                             <>₹ {formatCurrency(displayAnnual)}</>
+                                          )}
+                                       </td>
+                                    </tr>
+                                 );
+                              })}
+                              {additionalComponents.filter(c => c.type === 'Earning').map((comp) => (
+                                 <tr key={`extra-earn-${comp.id}`} className="bg-[#F5F8FF]/50">
+                                    <td className="py-2.5 text-[#344054] flex items-center gap-1.5">
                                        {comp.name}
-                                       <span className="text-[10px] bg-violet-100 text-violet-700 px-1.5 rounded border border-violet-200 font-bold">Custom</span>
                                        {!isReadOnly && (
-                                          <button
-                                             onClick={() => setAdditionalComponents(prev => prev.filter(c => c.id !== comp.id))}
-                                             className="ml-1 text-rose-400 hover:text-rose-600"
-                                             title="Remove"
-                                          >
+                                          <button type="button" onClick={() => setAdditionalComponents(prev => prev.filter(c => c.id !== comp.id))} className="text-[#F04438] cursor-pointer">
                                              <X size={12} />
                                           </button>
                                        )}
-                                    </div>
-                                 </td>
-                                 <td className="px-4 py-2.5 text-right text-slate-600">₹ {formatCurrency(Math.round(comp.amount / 12))}</td>
-                                 <td className="px-4 py-2.5 text-right text-slate-800 font-medium">₹ {formatCurrency(Math.round(comp.amount))}</td>
-                              </tr>
-                           ))}
-
-                           {(activeSalary.employeeDeductions.length > 0 || additionalComponents.some(c => c.type === 'Deduction')) && (
-                              <>
-                                 <tr className="bg-slate-50/50">
-                                    <td className="px-4 py-2.5 text-slate-500 text-xs italic font-semibold" colSpan={3}>Deductions (Employee Share)</td>
+                                    </td>
+                                    <td className="py-2.5 text-right text-[#101828] tabular-nums">₹ {formatCurrency(comp.amount / 12)}</td>
+                                    <td className="py-2.5 text-right font-medium text-[#101828] tabular-nums">₹ {formatCurrency(comp.amount)}</td>
                                  </tr>
-                                 {activeSalary.employeeDeductions.map((comp, idx) => {
-                                    const overrideAnnual = componentOverrides[comp.name];
-                                    const displayAnnual = overrideAnnual !== undefined ? overrideAnnual : Math.round(comp.annual);
-                                    const displayMonthly = Math.round(displayAnnual / 12);
-                                    return (
-                                       <tr key={`emp-ded-${idx}`}>
-                                          <td className="px-4 py-2.5 text-slate-700">{comp.name}</td>
-                                          <td className="px-4 py-2.5 text-right text-slate-600">₹ {formatCurrency(displayMonthly)}</td>
-                                          <td className="px-4 py-2.5 text-right text-slate-800 font-medium">
-                                             {!isReadOnly && isSalaryStructureEditable ? (
-                                                <input
-                                                   type="number"
-                                                   value={displayAnnual}
-                                                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setComponentOverrides(prev => ({ ...prev, [comp.name]: parseInt(e.target.value) || 0 }))}
-                                                   className="w-24 text-right px-2 py-0.5 border border-slate-200 rounded text-xs font-medium focus:outline-none focus:border-sky-500 bg-white"
-                                                />
-                                             ) : (
-                                                <>₹ {formatCurrency(displayAnnual)}</>
-                                             )}
-                                          </td>
-                                       </tr>
-                                    );
-                                 })}
-                                 {additionalComponents.filter(c => c.type === 'Deduction').map((comp) => (
-                                    <tr key={`extra-ded-${comp.id}`} className="bg-violet-50/40">
-                                       <td className="px-4 py-2.5 text-slate-700">
-                                          <div className="flex items-center gap-1.5">
+                              ))}
+                              <tr className="border-t border-[#EAECF0]">
+                                 <td className="py-3 font-semibold text-[#101828]">Total Gross</td>
+                                 <td className="py-3 text-right font-semibold text-[#101828] tabular-nums">
+                                    ₹ {formatCurrency(activeSalary.monthlyGross + additionalEarningsMonthly)}
+                                 </td>
+                                 <td className="py-3 text-right font-semibold text-[#101828] tabular-nums">
+                                    ₹ {formatCurrency(activeSalary.annualGross + additionalEarningsMonthly * 12)}
+                                 </td>
+                              </tr>
+
+                              {/* Deductions (Employee Share) */}
+                              {(activeSalary.employeeDeductions.length > 0 || additionalComponents.some(c => c.type === 'Deduction')) && (
+                                 <>
+                                    <tr className="border-t border-[#EAECF0]">
+                                       <td colSpan={3} className="pt-3 pb-1.5 text-[12.5px] font-medium italic text-[#101828]">
+                                          Deductions (Employee Share)
+                                       </td>
+                                    </tr>
+                                    {activeSalary.employeeDeductions.map((comp: any, idx: number) => {
+                                       const overrideAnnual = componentOverrides[comp.name];
+                                       const displayAnnual = overrideAnnual !== undefined ? overrideAnnual : Math.round(comp.annual);
+                                       const displayMonthly = Math.round(displayAnnual / 12);
+                                       return (
+                                          <tr key={`emp-ded-${idx}`}>
+                                             <td className="py-2.5 text-[#344054]">{comp.name}</td>
+                                             <td className="py-2.5 text-right text-[#101828] tabular-nums">₹ {formatCurrency(displayMonthly)}</td>
+                                             <td className="py-2.5 text-right font-medium text-[#101828] tabular-nums">
+                                                {!isReadOnly && isSalaryStructureEditable ? (
+                                                   <input
+                                                      type="number"
+                                                      value={displayAnnual}
+                                                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                                         setComponentOverrides(prev => ({ ...prev, [comp.name]: parseInt(e.target.value, 10) || 0 }))
+                                                      }
+                                                      className="w-28 text-right px-2 py-1 border border-[#D0D5DD] rounded text-[12.5px] focus:outline-none focus:border-[#444CE7]"
+                                                   />
+                                                ) : (
+                                                   <>₹ {formatCurrency(displayAnnual)}</>
+                                                )}
+                                             </td>
+                                          </tr>
+                                       );
+                                    })}
+                                    {additionalComponents.filter(c => c.type === 'Deduction').map((comp) => (
+                                       <tr key={`extra-ded-${comp.id}`} className="bg-[#F5F8FF]/50">
+                                          <td className="py-2.5 text-[#344054] flex items-center gap-1.5">
                                              {comp.name}
-                                             <span className="text-[10px] bg-violet-100 text-violet-700 px-1.5 rounded border border-violet-200 font-bold">Custom</span>
                                              {!isReadOnly && (
-                                                <button
-                                                   onClick={() => setAdditionalComponents(prev => prev.filter(c => c.id !== comp.id))}
-                                                   className="ml-1 text-rose-400 hover:text-rose-600"
-                                                   title="Remove"
-                                                >
+                                                <button type="button" onClick={() => setAdditionalComponents(prev => prev.filter(c => c.id !== comp.id))} className="text-[#F04438] cursor-pointer">
                                                    <X size={12} />
                                                 </button>
                                              )}
-                                          </div>
+                                          </td>
+                                          <td className="py-2.5 text-right text-[#101828] tabular-nums">₹ {formatCurrency(comp.amount / 12)}</td>
+                                          <td className="py-2.5 text-right font-medium text-[#101828] tabular-nums">₹ {formatCurrency(comp.amount)}</td>
+                                       </tr>
+                                    ))}
+                                    <tr className="border-t border-[#EAECF0]">
+                                       <td className="py-3 font-semibold text-[#F04438]">Total Employee Deductions</td>
+                                       <td className="py-3 text-right font-semibold text-[#F04438] tabular-nums">
+                                          ₹ {formatCurrency(totalDeductionsMonthly + additionalDeductionsMonthly)}
                                        </td>
-                                       <td className="px-4 py-2.5 text-right text-slate-600">₹ {formatCurrency(Math.round(comp.amount / 12))}</td>
-                                       <td className="px-4 py-2.5 text-right text-slate-800 font-medium">₹ {formatCurrency(Math.round(comp.amount))}</td>
+                                       <td className="py-3 text-right font-semibold text-[#F04438] tabular-nums">
+                                          ₹ {formatCurrency(totalDeductionsAnnual + additionalDeductionsMonthly * 12)}
+                                       </td>
                                     </tr>
-                                 ))}
-                              </>
-                           )}
+                                 </>
+                              )}
 
-                           {activeSalary.employerContributions.length > 0 && (
-                              <>
-                                 <tr className="bg-slate-50/50">
-                                    <td className="px-4 py-2.5 text-slate-500 text-xs italic font-semibold" colSpan={3}>Employer Contributions</td>
-                                 </tr>
-                                 {activeSalary.employerContributions.map((comp, idx) => (
-                                    <tr key={`empr-cont-${idx}`}>
-                                       <td className="px-4 py-2.5 text-slate-700">{comp.name}</td>
-                                       <td className="px-4 py-2.5 text-right text-slate-600">₹ {formatCurrency(Math.round(comp.monthly))}</td>
-                                       <td className="px-4 py-2.5 text-right text-slate-800 font-medium">₹ {formatCurrency(Math.round(comp.annual))}</td>
+                              {/* Employer Contributions */}
+                              {activeSalary.employerContributions.length > 0 && (
+                                 <>
+                                    <tr className="border-t border-[#EAECF0]">
+                                       <td colSpan={3} className="pt-3 pb-1.5 text-[12.5px] font-medium italic text-[#101828]">
+                                          Employer Contributions
+                                       </td>
                                     </tr>
-                                 ))}
-                              </>
-                           )}
-                        </tbody>
-                        <tfoot className="bg-slate-800 text-white border-t border-slate-200">
-                           <tr>
-                              <td className="px-4 py-3 font-bold">Total CTC</td>
-                              <td className="px-4 py-3 text-right opacity-60 text-xs">-</td>
-                              <td className="px-4 py-3 text-right font-bold">₹ {formatCurrency(ctc)}</td>
-                           </tr>
-                           <tr className="border-t border-slate-700/50">
-                              <td className="px-4 py-2.5 font-bold text-slate-400 text-xs uppercase tracking-wider">Total Deductions</td>
-                              <td className="px-4 py-2.5 text-right opacity-40 text-xs">-</td>
-                              <td className="px-4 py-2.5 text-right font-bold text-rose-400">₹ {formatCurrency(Math.round(totalDeductionsAnnual))}</td>
-                           </tr>
-                           <tr>
-                              <td className="px-4 py-2.5 font-bold text-slate-300">Total gross</td>
-                              <td className="px-4 py-2.5 text-right opacity-40 text-xs">-</td>
-                              <td className="px-4 py-2.5 text-right font-bold text-slate-100">₹ {formatCurrency(Math.round(activeSalary.annualGross))}</td>
-                           </tr>
-                           <tr className="bg-slate-900 border-t border-slate-700">
-                              <td className="px-4 py-3 font-bold text-emerald-400">Monthly take-home</td>
-                              <td className="px-4 py-3 text-right opacity-40 text-xs text-slate-400">
-                                 -₹{formatCurrency(Math.round(totalDeductionsMonthly))}
-                              </td>
-                              <td className="px-4 py-3 text-right font-bold text-emerald-400">
-                                 ₹ {formatCurrency(Math.round(monthlyTakeHome))}
-                              </td>
-                           </tr>
-                        </tfoot>
-                     </table>
-                  </div>
+                                    {activeSalary.employerContributions.map((comp: any, idx: number) => (
+                                       <tr key={`empr-cont-${idx}`}>
+                                          <td className="py-2.5 text-[#344054]">{comp.name}</td>
+                                          <td className="py-2.5 text-right text-[#101828] tabular-nums">₹ {formatCurrency(comp.monthly)}</td>
+                                          <td className="py-2.5 text-right font-medium text-[#101828] tabular-nums">₹ {formatCurrency(comp.annual)}</td>
+                                       </tr>
+                                    ))}
+                                    <tr className="border-t border-[#EAECF0]">
+                                       <td className="py-3 font-semibold text-[#F04438]">Total Employer Deductions</td>
+                                       <td className="py-3 text-right font-semibold text-[#F04438] tabular-nums">₹ {formatCurrency(totalEmprMonthly)}</td>
+                                       <td className="py-3 text-right font-semibold text-[#F04438] tabular-nums">₹ {formatCurrency(totalEmprAnnual)}</td>
+                                    </tr>
+                                 </>
+                              )}
 
-                  {!isReadOnly && (
-                     <div className="p-4 bg-yellow-50 border-t border-yellow-100 flex gap-3">
-                        <AlertCircle size={16} className="text-yellow-600 shrink-0 mt-0.5" />
-                        <p className="text-xs text-yellow-800 leading-relaxed">
-                           Changes to CTC will be effective from the selected date. Arrears will be calculated automatically in the corresponding payroll run.
-                        </p>
+                              {/* Bottom Totals */}
+                              <tr className="border-t border-[#EAECF0]">
+                                 <td className="py-3 font-semibold text-[#101828]">Total CTC</td>
+                                 <td className="py-3 text-right font-semibold text-[#101828] tabular-nums">₹ {formatCurrency(ctc / 12)}</td>
+                                 <td className="py-3 text-right font-semibold text-[#101828] tabular-nums">₹ {formatCurrency(ctc)}</td>
+                              </tr>
+                              <tr className="border-t border-[#EAECF0]">
+                                 <td className="py-3 font-semibold text-[#17B26A]">Net Pay (Before Tax)</td>
+                                 <td className="py-3 text-right font-semibold text-[#17B26A] tabular-nums">₹ {formatCurrency(monthlyTakeHome)}</td>
+                                 <td className="py-3 text-right font-semibold text-[#17B26A] tabular-nums">₹ {formatCurrency(monthlyTakeHome * 12)}</td>
+                              </tr>
+                           </tbody>
+                        </table>
                      </div>
-                  )}
+                  </div>
                </div>
             </div>
          </div>
       </div>
+
+      {/* Salary Breakup History Slide-over Drawer */}
+      <SalaryBreakupDrawer
+         isOpen={isHistoryDrawerOpen}
+         onClose={() => setIsHistoryDrawerOpen(false)}
+         employee={{
+            id: employeeId || '',
+            name: fullName,
+            eid: employeeCode,
+            ctc,
+            salary_structure_id: selectedStructureId || null,
+            effective_date: effectiveFrom || null
+         }}
+         liveBreakdown={{
+            ctc,
+            effectiveDate: effectiveFrom,
+            structureName: salaryStructures.find(s => s.id === selectedStructureId)?.name,
+            earnings: activeSalary.earnings.map((e: any) => ({ name: e.name, monthly: Math.round(e.monthly || 0), annual: Math.round(e.annual || 0) })),
+            employeeDeductions: activeSalary.employeeDeductions.map((d: any) => ({ name: d.name, monthly: Math.round(d.monthly || 0), annual: Math.round(d.annual || 0) })),
+            employerContributions: activeSalary.employerContributions.map((c: any) => ({ name: c.name, monthly: Math.round(c.monthly || 0), annual: Math.round(c.annual || 0) }))
+         }}
+      />
 
       {/* Add Extra Salary Component Modal */}
       {showAddExtraCompModal && (

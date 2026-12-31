@@ -41,7 +41,7 @@ const STATUTORY_ROWS = [
     { key: 'lwf', label: 'Labour Welfare Fund (LWF)' },
     { key: 'nps', label: 'National Pension System (NPS)' },
     { key: 'pf', label: 'Provident Fund (PF)' },
-    { key: 'tds', label: 'TDS Configuration' },
+    { key: 'tds', label: 'TDS' },
 ] as const;
 
 const formatAuditTimestamp = (iso?: string | null) => {
@@ -269,6 +269,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 setLwfEmployeeContribution(config.lwfEmployeeContribution ?? '0');
                 setLwfEmployerContribution(config.lwfEmployerContribution ?? '0');
                 setLwfEffectiveFrom(config.lwfEffectiveFrom ?? '2023-01-01');
+                setEnablePt(config.enablePt ?? true);
                 setPtState(config.ptState ?? 'Karnataka');
                 setPtNumber(config.ptNumber ?? '');
                 setPtEffectiveFrom(config.ptEffectiveFrom ?? '2023-01-01');
@@ -378,6 +379,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 setLwfEmployeeContribution('0');
                 setLwfEmployerContribution('0');
                 setLwfEffectiveFrom('2023-01-01');
+                setEnablePt(true);
                 setPtState('Karnataka');
                 setPtNumber('');
                 setEnableNps(true);
@@ -486,6 +488,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
     const [lwfEffectiveFrom, setLwfEffectiveFrom] = useState('2023-01-01');
 
     // PT State
+    const [enablePt, setEnablePt] = useState(true);
     const [ptState, setPtState] = useState('Karnataka');
     const [ptNumber, setPtNumber] = useState('');
     const [ptProcessArrear, setPtProcessArrear] = useState(false);
@@ -551,7 +554,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
             lwfProcessBasis, lwfProcessBasisType, lwfProcessArrear, lwfProcessSettlement, lwfProvisionEmployerCtc, lwfProvisionCtc,
             lwfEmployeeContribution, lwfEmployerContribution,
             lwfEffectiveFrom,
-            ptState, ptNumber,
+            enablePt, ptState, ptNumber,
             ptEffectiveFrom,
             ptProcessArrear, ptExemptionDisabled, ptExemptionSenior, ptExemptionLimit, ptMonthlyContribution,
             enableNps, npsRegistrationId, cboRegistrationNumber, npsIncludeInEarnings, npsDeductionCycle, npsContributionBase: [...npsContributionBase], npsEmpRate, npsEmprRate, npsWageCeiling, npsIncludeInCtc, npsIncludeEmployerInPayslip,
@@ -590,7 +593,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 lwfProcessBasis, lwfProcessBasisType, lwfProcessArrear, lwfProcessSettlement, lwfProvisionEmployerCtc, lwfProvisionCtc,
                 lwfEmployeeContribution, lwfEmployerContribution,
                 lwfEffectiveFrom,
-                ptState, ptNumber,
+                enablePt, ptState, ptNumber,
                 ptEffectiveFrom,
                 ptProcessArrear, ptExemptionDisabled, ptExemptionSenior, ptExemptionLimit, ptMonthlyContribution,
                 enableNps, npsRegistrationId, cboRegistrationNumber, npsIncludeInEarnings, npsDeductionCycle, npsContributionBase, npsEmpRate, npsEmprRate, npsWageCeiling, npsIncludeInCtc, npsIncludeEmployerInPayslip,
@@ -629,6 +632,8 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                     nextFields,
                     updatedBy: DEFAULT_UPDATED_BY,
                     nowIso,
+                    // NPS has no Effective From field: record a version whenever any detail changes
+                    versionOnFieldChange: editingSection === 'nps',
                 });
                 if (updatedHistory) {
                     setAuditHistory(updatedHistory);
@@ -715,6 +720,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
             setLwfEmployeeContribution(backupState.lwfEmployeeContribution ?? '0');
             setLwfEmployerContribution(backupState.lwfEmployerContribution ?? '0');
             setLwfEffectiveFrom(backupState.lwfEffectiveFrom);
+            setEnablePt(backupState.enablePt ?? true);
             setPtState(backupState.ptState);
             setPtNumber(backupState.ptNumber);
             setPtEffectiveFrom(backupState.ptEffectiveFrom);
@@ -781,13 +787,13 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
 
     const getDrawerMeta = (sec: string) => {
         switch (sec) {
-            case 'pt': return { title: 'Professional Tax', icon: <Landmark size={18} className="text-sky-600" />, hasToggle: false };
+            case 'pt': return { title: 'Professional Tax', icon: <Landmark size={18} className="text-sky-600" />, hasToggle: true, enabled: enablePt, toggle: () => setEnablePt(!enablePt) };
             case 'esi': return { title: 'Employee State Insurance (ESI)', icon: <Activity size={18} className="text-sky-600" />, hasToggle: true, enabled: enableEsi, toggle: () => setEnableEsi(!enableEsi) };
             case 'gratuity': return { title: 'Gratuity', icon: <Award size={18} className="text-sky-600" />, hasToggle: true, enabled: enableGratuity, toggle: () => setEnableGratuity(!enableGratuity) };
             case 'lwf': return { title: 'Labour Welfare Fund (LWF)', icon: <Shield size={18} className="text-sky-600" />, hasToggle: true, enabled: enableLwf, toggle: () => setEnableLwf(!enableLwf) };
             case 'nps': return { title: 'National Pension System (NPS)', icon: <Briefcase size={18} className="text-sky-600" />, hasToggle: true, enabled: enableNps, toggle: () => setEnableNps(!enableNps) };
             case 'pf': return { title: 'Provident Fund (PF)', icon: <Shield size={18} className="text-sky-600" />, hasToggle: false };
-            case 'tds': return { title: 'TDS Configuration', icon: <Calculator size={18} className="text-sky-600" />, hasToggle: false };
+            case 'tds': return { title: 'TDS', icon: <Calculator size={18} className="text-sky-600" />, hasToggle: false };
             default: return { title: '', icon: null, hasToggle: false };
         }
     };
@@ -806,7 +812,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                     enableEsi, esiNumber, esiEstablishmentName, esiCoverageDate, esiEffectiveFrom, esiEmpRate, esiEmprRate, includeEmprContriEsi, esiMappedComponents, esiMaxMonthlySalary, allowEsiOverride, esiRoundOff, esiNegativeArrearImpact, esiProvisionInCtc, esiProcessOvertime, esiProcessArrear,
                     enableGratuity, includeInCtcGratuity, includeGratuityInPayslip, gratuityMode, gratuityCriteria, selectedGratuityDepts, gratuityCalculationComponents, minServicePeriod, customServiceYears, gratuityTenureYears, gratuityTenureMonths, gratuityProvisionRate, gratuityTaxFreeLimit, customMaxGratuityAmount, gratuityEmployeeEligibility, gratuityRoundOff, gratuityProrationIncompleteYear, gratuityWaiveMinServiceDeathDisablement, gratuityPaymentReminder, gratuityCalculateProRata, includeGratuityInProcessedCtc, gratuityEffectiveFrom,
                     enableLwf, lwfState, lwfEstablishmentId, lwfRegistrationDate, lwfProcessBasis, lwfProcessBasisType, lwfProcessArrear, lwfProcessSettlement, lwfProvisionEmployerCtc, lwfProvisionCtc, lwfEmployeeContribution, lwfEmployerContribution, lwfEffectiveFrom,
-                    ptState, ptNumber, ptEffectiveFrom, ptProcessArrear, ptExemptionDisabled, ptExemptionSenior, ptExemptionLimit, ptMonthlyContribution,
+                    enablePt, ptState, ptNumber, ptEffectiveFrom, ptProcessArrear, ptExemptionDisabled, ptExemptionSenior, ptExemptionLimit, ptMonthlyContribution,
                     enableNps, npsRegistrationId, cboRegistrationNumber, npsIncludeInEarnings, npsDeductionCycle, npsContributionBase, npsEmpRate, npsEmprRate, npsWageCeiling, npsIncludeInCtc, npsIncludeEmployerInPayslip, npsEffectiveFrom,
                 };
 
@@ -888,17 +894,15 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                             </td>
                                             <td className="px-6 py-4 text-right">
                                                 <div className="inline-flex items-center justify-end gap-1">
-                                                    {row.key !== 'tds' && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openAuditHistory(row.key)}
-                                                            title={`Audit History - ${row.label}`}
-                                                            aria-label={`Audit History ${row.label}`}
-                                                            className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors inline-flex items-center justify-center"
-                                                        >
-                                                            <AuditHistoryIcon size={16} />
-                                                        </button>
-                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openAuditHistory(row.key)}
+                                                        title={`Audit History - ${row.label}`}
+                                                        aria-label={`Audit History ${row.label}`}
+                                                        className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors inline-flex items-center justify-center"
+                                                    >
+                                                        <AuditHistoryIcon size={16} />
+                                                    </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => {
@@ -1817,6 +1821,7 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
 
                                         {editingSection === 'pt' && (
                                             <div className="space-y-6">
+                        {enablePt ? (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                             <div>
                                 <div className="max-w-xs">
@@ -1964,6 +1969,11 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                 </div>
                             </div>
                         </div>
+                        ) : (
+                            <div className="p-6 text-center text-sm text-slate-500 bg-slate-50 rounded-xl border border-slate-200">
+                                Professional Tax is currently disabled. Toggle Enable above to configure settings.
+                            </div>
+                        )}
                                             </div>
                                         )}
 
@@ -2027,16 +2037,6 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                              </select>
                                              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
                                          </div>
-                                     </div>
-                                     <div className="max-w-xs w-full">
-                                         <label className="block text-sm font-bold text-slate-700 mb-2">Effective From <span className="text-rose-500">*</span></label>
-                                         <input
-                                             type="date"
-                                             value={npsEffectiveFrom}
-                                             onChange={(e) => setNpsEffectiveFrom(e.target.value)}
-                                             disabled={!isEditing}
-                                             className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-600 focus:outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:cursor-not-allowed"
-                                         />
                                      </div>
                                  </div>
 
@@ -2113,6 +2113,8 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                 const versions = getSectionVersions(historySection);
                 const activeVersion = versions.find(v => v.id === selectedVersionId) || versions[0];
                 const isLatestSelected = activeVersion?.id === versions[0]?.id;
+                // Sections without an Effective From field: versions are listed by save time
+                const isChangeBasedHistory = historySection === 'tds' || historySection === 'nps';
                 const displayFields = (activeVersion?.fields || []).filter(f => f.label !== 'Effective From');
                 const primaryFields = displayFields.slice(0, 6);
                 const otherFields = displayFields.slice(6);
@@ -2156,7 +2158,9 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                     </h3>
                                     <span
                                         className="group relative inline-flex items-center text-slate-400 hover:text-slate-600 cursor-help shrink-0"
-                                        title="Shows field snapshots recorded whenever Effective From date changes."
+                                        title={isChangeBasedHistory
+                                            ? `Shows field snapshots recorded whenever ${historySection === 'nps' ? 'NPS' : 'TDS'} details are changed and saved.`
+                                            : 'Shows field snapshots recorded whenever Effective From date changes.'}
                                     >
                                         <Info size={16} />
                                     </span>
@@ -2203,12 +2207,21 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                     {/* Audit Metadata Footer Section */}
                                     <div className="mt-6 pt-6 border-t border-slate-100">
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-5">
-                                            <div>
-                                                <div className="text-xs font-medium text-slate-400 mb-1.5">Effective From</div>
-                                                <div className="text-sm font-medium text-slate-800">
-                                                    {formatDisplayDate(activeVersion?.effectiveFrom)}
+                                            {isChangeBasedHistory ? (
+                                                <div>
+                                                    <div className="text-xs font-medium text-slate-400 mb-1.5">Changes</div>
+                                                    <div className="text-sm font-medium text-slate-800 break-words leading-relaxed">
+                                                        {activeVersion?.changeSummary || 'Initial Configuration'}
+                                                    </div>
                                                 </div>
-                                            </div>
+                                            ) : (
+                                                <div>
+                                                    <div className="text-xs font-medium text-slate-400 mb-1.5">Effective From</div>
+                                                    <div className="text-sm font-medium text-slate-800">
+                                                        {formatDisplayDate(activeVersion?.effectiveFrom)}
+                                                    </div>
+                                                </div>
+                                            )}
                                             <div>
                                                 <div className="text-xs font-medium text-slate-400 mb-1.5">Status</div>
                                                 <div className="text-sm font-medium text-slate-800">
@@ -2256,9 +2269,18 @@ const StatutorySettings: React.FC<StatutorySettingsProps> = ({ userRole }) => {
                                                             : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50'
                                                     }`}
                                                 >
-                                                    <span className="text-sm font-medium text-slate-800 tabular-nums">
-                                                        {formatDisplayDate(ver.effectiveFrom)}
-                                                    </span>
+                                                    {isChangeBasedHistory ? (
+                                                        <span className="min-w-0">
+                                                            <span className="block text-sm font-medium text-slate-800 tabular-nums">
+                                                                {ver.updatedAtLabel || DEFAULT_UPDATED_ON}
+                                                            </span>
+                                                            <span className="block text-[11px] text-slate-400 mt-0.5">Version {ver.version}</span>
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-sm font-medium text-slate-800 tabular-nums">
+                                                            {formatDisplayDate(ver.effectiveFrom)}
+                                                        </span>
+                                                    )}
                                                     {isLatest && (
                                                         <span className="px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 shrink-0">
                                                             Current

@@ -984,29 +984,37 @@ const InfoTip: React.FC<{ text: string }> = ({ text }) => (
 const Card: React.FC<{
   title?: string;
   subtitle?: string;
+  badge?: string;
   icon?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   action?: React.ReactNode;
   info?: string;
-}> = ({ title, subtitle, icon, children, className, action, info }) => (
-  <div className={`bg-white p-5 rounded-xl border border-slate-200 shadow-sm ${className || ''}`}>
+  bodyClassName?: string;
+}> = ({ title, subtitle, badge, icon, children, className, action, info, bodyClassName }) => (
+  <div className={`bg-white rounded-lg border border-[#EAECF0] h-full flex flex-col min-w-0 ${className || ''}`}>
     {title && (
-      <div className={`flex justify-between ${subtitle ? 'items-start' : 'items-center'} mb-3`}>
-        <div>
-          <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-            {icon}
+      <div className="border-b border-[#EAECF0] min-h-[50px] 2xl:min-h-[58px] px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <h3 className="font-semibold text-[#101828] text-sm truncate flex items-center gap-2">
             {title}
-            {info && <InfoTip text={info} />}
           </h3>
+          {badge && (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#EEF4FF] text-[#3538CD] border border-[#C7D7FE] whitespace-nowrap shrink-0">
+              {badge}
+            </span>
+          )}
+          {info && <InfoTip text={info} />}
           {subtitle && (
-            <p className="text-xs text-slate-400 font-medium mt-0.5 ml-6">{subtitle}</p>
+            <span className="text-xs text-[#667085] font-medium truncate">{subtitle}</span>
           )}
         </div>
-        {action}
+        {action && <div className="shrink-0 flex items-center gap-2">{action}</div>}
       </div>
     )}
-    {children}
+    <div className={`p-4 flex-1 min-w-0 ${bodyClassName || ''}`}>
+      {children}
+    </div>
   </div>
 );
 
@@ -1958,27 +1966,22 @@ const KpiCard: React.FC<{
   icon: React.ReactNode;
   iconBg: string;
   helperText?: string;
-}> = ({ label, value, sub, trend, trendLabel, icon, iconBg, helperText }) => (
-  <div className="bg-slate-50/70 hover:bg-slate-50 p-4 rounded-xl border border-slate-200/80 shadow-2xs flex items-start justify-between transition-colors">
-    <div>
-      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-      <p className="text-2xl font-black text-slate-900 mt-1">{value}</p>
-      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-        {sub && (
-          <p className={`text-[11px] font-semibold flex items-center gap-1 ${trend === 'up' ? 'text-emerald-600' : trend === 'down' ? 'text-rose-600' : 'text-slate-400'}`}>
-            {trend === 'up' && <TrendingUp size={11} />}
-            {trend === 'down' && <TrendingDown size={11} />}
-            <span>{sub}</span>
-          </p>
-        )}
-        {helperText && (
-          <span className="text-[11px] font-medium text-slate-400">
-            {sub ? `• ${helperText}` : helperText}
-          </span>
-        )}
+  info?: string;
+}> = ({ label, value, sub, icon, iconBg, helperText, info }) => (
+  <div className="bg-white p-3.5 rounded-xl border border-[#EAECF0] flex items-center justify-between gap-3 min-w-0">
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5">
+        <p className="text-xs font-medium text-[#475467] truncate">{label}</p>
+        {info && <InfoTip text={info} />}
       </div>
+      <p className="text-2xl font-bold text-[#101828] mt-1.5 tabular-nums truncate">{value}</p>
+      {(sub || helperText) && (
+        <p className="text-[11px] font-medium text-[#667085] mt-1 truncate">
+          {sub || helperText}
+        </p>
+      )}
     </div>
-    <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${iconBg}`}>{icon}</div>
+    <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${iconBg}`}>{icon}</div>
   </div>
 );
 
@@ -2385,111 +2388,326 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
     return currentLoanTrendData.reduce((acc, d) => acc + (d.pendingRequests || 0), 0);
   }, [currentLoanTrendData]);
 
+  const taxTotalCount = currentBuProfile.employees;
+  const taxNewCount = Math.round(taxTotalCount * 0.69);
+  const taxOldCount = Math.max(0, taxTotalCount - taxNewCount);
+  const taxNewPct = taxTotalCount > 0 ? ((taxNewCount / taxTotalCount) * 100).toFixed(2) : '0.00';
+  const taxOldPct = taxTotalCount > 0 ? ((taxOldCount / taxTotalCount) * 100).toFixed(2) : '0.00';
+  const taxRegimePieData = [
+    { name: 'New Regime', value: taxNewCount, fill: '#8098F9' },
+    { name: 'Old Regime', value: taxOldCount, fill: '#FDB022' },
+  ];
+
+  const taxProofPieData = [
+    { name: 'Approved', value: currentBuProfile.approvedTax, pct: currentBuProfile.taxApprovedPct, fill: '#47CD89' },
+    { name: 'Pending', value: currentBuProfile.pendingTax, pct: currentBuProfile.taxPendingPct, fill: '#FDB022' },
+    { name: 'Not Submitted', value: currentBuProfile.notSubmittedTax, pct: currentBuProfile.taxNotSubmittedPct, fill: '#F97066' },
+  ];
+
+  const activeTotalCompliance = Math.round(currentStatutoryInfo.totalCompliance * currentBuProfile.ratio);
+  const activeEmployerContrib = Math.round(currentStatutoryInfo.employerContrib * currentBuProfile.ratio);
+  const activeEmployeeContrib = Math.round(currentStatutoryInfo.employeeContrib * currentBuProfile.ratio);
+
+  const avgMonthlyTdsVal = Math.round((tdsGraphData.reduce((acc, curr) => acc + curr.tds, 0) / (tdsGraphData.length || 1)) * 100000);
+  const totalTdsVal = Math.round(tdsGraphData.reduce((acc, curr) => acc + curr.tds, 0) * 100000);
+  const highestTdsEntry = [...tdsGraphData].sort((a, b) => b.tds - a.tds)[0];
+
   return (
-    <div className="p-4 lg:p-8 w-full space-y-6 animate-in fade-in duration-300">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Payroll Dashboard</h1>
-          <p className="text-sm text-slate-500">Company-wide payroll health, compliance, and cost insights</p>
-        </div>
+    <div className="w-full min-w-0 bg-[#F2F4F7] min-h-full overflow-x-hidden animate-in fade-in duration-300">
+      {/* Staging Subheader Bar: Title on left, Select Business Unit on right */}
+      <div className="bg-white border-b border-[#EAECF0] px-4 lg:px-5 py-2 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-base font-semibold text-[#101828]">Payroll Dashboard</h1>
         <BusinessUnitDropdown value={selectedBus} onChange={setSelectedBus} />
       </div>
 
-      {/* ===================== SECTION A: Executive Summary KPI Cards ===================== */}
-      <div className="bg-white p-5 lg:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-        {/* Section Header with Title & Corner Filter */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-800">Payroll Overview</h2>
-            <p className="text-xs text-slate-500">Summary of payroll metrics and workforce costs</p>
+      {/* Exact 12-Column Responsive Staging Grid with All 14 Widgets */}
+      <div className="p-3 2xl:p-4 grid grid-cols-1 md:grid-cols-6 xl:grid-cols-12 gap-3 2xl:gap-4">
+
+        {/* 1. Payroll Overview */}
+        <Card
+          title="Payroll Overview"
+          info="Key payroll metrics for the selected period, based on processed payroll."
+          className="md:col-span-6 xl:col-span-12"
+          action={<DateRangeFilterDropdown value={timeRange} onChange={setTimeRange} />}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 2xl:gap-4">
+            <KpiCard
+              label="Total Payroll Cost"
+              value={displayKpi.totalCost}
+              info="Total cost to the company for the selected period which includes gross salary + employer statutory contributions + bonus/incentives."
+              icon={<Wallet size={17} />}
+              iconBg="border-[#C7D7FE] bg-[#EEF4FF] text-[#6172F3]"
+            />
+            <KpiCard
+              label="Net Payable"
+              value={displayKpi.netPayable}
+              info="Total of net take home amount payable to employees after all deductions."
+              icon={<Landmark size={17} />}
+              iconBg="border-emerald-200 bg-emerald-50 text-emerald-600"
+            />
+            <KpiCard
+              label="Eligible Employees"
+              value={displayKpi.activeEmployees}
+              sub={currentKpiBase.activeEmployeesSub}
+              info="Unique active employees (including new joiners and employees on hold) whose payroll was processed in the selected period excluding relieved employees."
+              icon={<Users size={17} />}
+              iconBg="border-sky-200 bg-sky-50 text-sky-600"
+            />
+            <KpiCard
+              label="Statutory Liability"
+              value={displayKpi.statutory}
+              info="Total amount payable to government authorities for employee deductions and employer contributions towards PF, ESI, PT, TDS and LWF."
+              icon={<ShieldCheck size={17} />}
+              iconBg="border-purple-200 bg-purple-50 text-purple-600"
+            />
+          </div>
+        </Card>
+
+        {/* 2. Tax Regime Split */}
+        <Card
+          title="Tax Regime Split"
+          info="Breakdown of employees by chosen tax regime for the current financial year."
+          className="md:col-span-2 xl:col-span-4"
+          action={
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border border-[#C7D7FE] bg-[#EEF4FF] text-[#3538CD]">
+              FY 2026-27
+            </span>
+          }
+          bodyClassName="flex items-center justify-between gap-4"
+        >
+          <div className="relative w-28 h-28 2xl:w-36 2xl:h-36 shrink-0 flex items-center justify-center">
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <span className="text-lg 2xl:text-xl font-bold text-[#101828] leading-none tabular-nums">{taxTotalCount}</span>
+              <span className="text-[10px] font-medium text-[#667085] mt-1">Total Employees</span>
+            </div>
+            <ResponsiveContainer width="100%" height="100%">
+              <RechartsPieChart>
+                <Pie
+                  data={taxRegimePieData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius="68%"
+                  outerRadius="95%"
+                  paddingAngle={2}
+                  dataKey="value"
+                  stroke="#ffffff"
+                  strokeWidth={2}
+                >
+                  {taxRegimePieData.map((entry, idx) => (
+                    <Cell key={idx} fill={entry.fill} />
+                  ))}
+                </Pie>
+              </RechartsPieChart>
+            </ResponsiveContainer>
           </div>
 
-          <DateRangeFilterDropdown value={timeRange} onChange={setTimeRange} />
-        </div>
+          <div className="flex-1 min-w-0 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-indigo-100 bg-[#F5F8FF] text-xs font-semibold text-[#3538CD]">
+              <span className="flex items-center gap-2 truncate">
+                <span className="w-2 h-2 rounded-full bg-[#8098F9] shrink-0" />
+                <span className="truncate">New Regime</span>
+              </span>
+              <span className="shrink-0 tabular-nums">{taxNewCount} <span className="font-normal">({taxNewPct}%)</span></span>
+            </div>
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-amber-100 bg-amber-50/50 text-xs font-semibold text-amber-700">
+              <span className="flex items-center gap-2 truncate">
+                <span className="w-2 h-2 rounded-full bg-[#FDB022] shrink-0" />
+                <span className="truncate">Old Regime</span>
+              </span>
+              <span className="shrink-0 tabular-nums">{taxOldCount} <span className="font-normal">({taxOldPct}%)</span></span>
+            </div>
+          </div>
+        </Card>
 
-        {/* 4 KPI Cards Grid (Avg Cost / Employee removed) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <KpiCard
-            label="Total Payroll Cost"
-            value={displayKpi.totalCost}
-            icon={<Wallet size={18} className="text-indigo-600" />}
-            iconBg="bg-indigo-50"
-          />
-          <KpiCard
-            label="Net Payable"
-            value={displayKpi.netPayable}
-            icon={<Landmark size={18} className="text-emerald-600" />}
-            iconBg="bg-emerald-50"
-          />
-          <KpiCard
-            label="Eligible Employees"
-            value={displayKpi.activeEmployees}
-            sub={currentKpiBase.activeEmployeesSub}
-            trend="up"
-            icon={<Users size={18} className="text-blue-600" />}
-            iconBg="bg-blue-50"
-          />
-          <KpiCard
-            label="Statutory Liability"
-            value={displayKpi.statutory}
-            icon={<ShieldCheck size={18} className="text-purple-600" />}
-            iconBg="bg-purple-50"
-          />
-        </div>
-      </div>
+        {/* 3. Tax Proof Submission Funnel */}
+        <Card
+          title="Tax Proof Submission Funnel"
+          info="Status of employees' investment proof submissions for the current financial year: approved, pending review, or not submitted."
+          className="md:col-span-2 xl:col-span-4"
+          action={
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border border-[#C7D7FE] bg-[#EEF4FF] text-[#3538CD]">
+              FY 2026-27
+            </span>
+          }
+          bodyClassName="flex items-center justify-between gap-4"
+        >
+          <div className="relative w-28 h-28 2xl:w-36 2xl:h-36 shrink-0 flex items-center justify-center">
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-0">
+              <span className="text-base 2xl:text-lg font-bold text-[#101828] leading-none tabular-nums">{currentBuProfile.taxApprovedPct}%</span>
+              <span className="text-[10px] font-semibold text-[#17B26A] mt-0.5">Approved</span>
+            </div>
+            <ResponsiveContainer width="100%" height="100%" className="relative z-10">
+              <RechartsPieChart>
+                <Pie
+                  data={taxProofPieData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius="68%"
+                  outerRadius="95%"
+                  paddingAngle={2}
+                  dataKey="value"
+                  stroke="#ffffff"
+                  strokeWidth={2}
+                >
+                  {taxProofPieData.map((entry, idx) => (
+                    <Cell key={idx} fill={entry.fill} />
+                  ))}
+                </Pie>
+                <RechartsTooltip content={<TaxDeclarationTooltip />} wrapperStyle={{ zIndex: 1000, pointerEvents: 'none' }} />
+              </RechartsPieChart>
+            </ResponsiveContainer>
+          </div>
 
-      {/* ===================== SECTION B: CEO / Top Management Strategic Widgets ===================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="flex-1 min-w-0 space-y-2">
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-emerald-100 bg-emerald-50/50 text-xs font-semibold text-emerald-700">
+              <span className="flex items-center gap-2 truncate">
+                <span className="w-2 h-2 rounded-full bg-[#47CD89] shrink-0" />
+                <span className="truncate">Approved</span>
+              </span>
+              <span className="shrink-0 tabular-nums">{currentBuProfile.approvedTax} <span className="font-normal">({currentBuProfile.taxApprovedPct}%)</span></span>
+            </div>
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-amber-100 bg-amber-50/50 text-xs font-semibold text-amber-700">
+              <span className="flex items-center gap-2 truncate">
+                <span className="w-2 h-2 rounded-full bg-[#FDB022] shrink-0" />
+                <span className="truncate">Pending</span>
+              </span>
+              <span className="shrink-0 tabular-nums">{currentBuProfile.pendingTax} <span className="font-normal">({currentBuProfile.taxPendingPct}%)</span></span>
+            </div>
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-rose-100 bg-rose-50/50 text-xs font-semibold text-rose-700">
+              <span className="flex items-center gap-2 truncate">
+                <span className="w-2 h-2 rounded-full bg-[#F97066] shrink-0" />
+                <span className="truncate">Not Submitted</span>
+              </span>
+              <span className="shrink-0 tabular-nums">{currentBuProfile.notSubmittedTax} <span className="font-normal">({currentBuProfile.taxNotSubmittedPct}%)</span></span>
+            </div>
+          </div>
+        </Card>
+
+        {/* 4. Payroll Status */}
+        <Card
+          title="Payroll Status"
+          info="Status of the latest completed payroll month: how many employees are processed, on hold, or in full & final settlement, and any upcoming payroll month that is overdue."
+          className="md:col-span-2 xl:col-span-4"
+          action={
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border border-[#C7D7FE] bg-[#EEF4FF] text-[#3538CD]">
+              Payroll Month: Nov 2026
+            </span>
+          }
+          bodyClassName="flex flex-col justify-between gap-2.5"
+        >
+          <div className="flex items-center justify-end gap-2">
+            <div className="relative min-w-[160px]">
+              <select
+                value={activeRunBu}
+                onChange={(e) => {
+                  const idx = selectedBus.indexOf(e.target.value);
+                  if (idx >= 0) setRunStatusBuIndex(idx);
+                }}
+                aria-label="Payroll Status Business Unit"
+                className="w-full h-8 pl-3 pr-7 bg-white border border-[#D0D5DD] rounded-md text-xs font-medium text-[#101828] appearance-none cursor-pointer focus:outline-none focus:border-[#444CE7]"
+              >
+                {(selectedBus.length > 0 ? selectedBus : BUSINESS_UNITS_LIST).map(bu => (
+                  <option key={bu} value={bu}>{bu}</option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={onNavigateToPayrollRun}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-emerald-100 bg-emerald-50/50 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <CheckCircle2 size={14} className="text-[#17B26A]" />
+                Processed
+              </span>
+              <span className="tabular-nums font-bold">{activeRunBuProfile.processed}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onNavigateToPayrollRun}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-amber-100 bg-amber-50/50 text-xs font-semibold text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Clock size={14} className="text-[#FDB022]" />
+                On Hold
+              </span>
+              <span className="tabular-nums font-bold">{activeRunBuProfile.onHold}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onNavigateToPayrollRun}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-blue-100 bg-[#F5F8FF] text-xs font-semibold text-[#3538CD] hover:bg-[#EEF4FF] transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <FileText size={14} className="text-[#444CE7]" />
+                F&amp;F Settlement
+              </span>
+              <span className="tabular-nums font-bold">{activeRunBuProfile.fnfSettlement}</span>
+            </button>
+          </div>
+        </Card>
+
+        {/* 5. Monthly Payroll Cost */}
         <Card
           title="Monthly Payroll Cost"
-          icon={<TrendingUp size={16} className="text-indigo-600" />}
-          className="lg:col-span-2"
-          action={
-            <div className="flex items-center gap-x-3 gap-y-1 flex-wrap justify-end text-xs font-semibold text-slate-600">
-              <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-[#22c55e]"></span>Net Pay</span>
-              <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-[#fb7185]"></span>Employee Deductions</span>
-              <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-[#818cf8]"></span>Employer Contributions</span>
-            </div>
-          }
+          badge="12 Months"
+          info="Month-wise net pay, employee deductions and employer contributions over the last 12 months, along with the gross salary and total payroll cost."
+          className="md:col-span-6 xl:col-span-12"
         >
-          <div className="h-64 w-full">
+          <div className="flex items-center justify-end gap-4 flex-wrap text-xs font-medium text-[#475467] mb-3">
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#47CD89]"></span>Net Pay</span>
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#F97066]"></span>Employee Deductions</span>
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#8098F9]"></span>Employer Contributions</span>
+          </div>
+          <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={currentPayrollCostData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} tickFormatter={(v: any) => formatLakhValueAsINR(v)} width={90} />
-                <RechartsTooltip content={<MonthlyPayrollCostTooltip />} cursor={{ fill: '#f8fafc' }} />
-                {/* Stacked bottom to top: Net Pay + Employee Deductions = Gross; + Employer Contributions = Total Payroll Cost */}
-                <Bar dataKey="net" stackId="payrollCost" fill="#22c55e" name="Net Pay" maxBarSize={36} />
-                <Bar dataKey="employeeDeductions" stackId="payrollCost" fill="#fb7185" name="Employee Deductions" maxBarSize={36} />
-                <Bar dataKey="employerDeductions" stackId="payrollCost" fill="#818cf8" radius={[4, 4, 0, 0]} name="Employer Contributions" maxBarSize={36} />
+              <ComposedChart data={currentPayrollCostData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
+                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={8} />
+                <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} tickFormatter={(v: any) => formatLakhValueAsINR(v)} width={88} />
+                <RechartsTooltip content={<MonthlyPayrollCostTooltip />} cursor={{ fill: '#F9FAFB' }} />
+                <Bar dataKey="net" stackId="payrollCost" fill="#47CD89" name="Net Pay" maxBarSize={34} />
+                <Bar dataKey="employeeDeductions" stackId="payrollCost" fill="#F97066" name="Employee Deductions" maxBarSize={34} />
+                <Bar dataKey="employerDeductions" stackId="payrollCost" fill="#8098F9" radius={[4, 4, 0, 0]} name="Employer Contributions" maxBarSize={34} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
-          <p className="text-center text-xs font-semibold text-slate-400 mt-2">12 Months</p>
         </Card>
 
+        {/* 6. Variable Pay Summary */}
         <Card
           title="Variable Pay Summary"
-          icon={<TrendingUp size={16} className="text-amber-500" />}
+          info="Month-by-month view of total variable pay including bonuses, incentives and other variable pay paid to employees."
+          className="md:col-span-3 xl:col-span-6"
           action={<DateRangeFilterDropdown value={varPayTimeRange} onChange={setVarPayTimeRange} />}
         >
-          <div className="h-56 w-full">
+          <div className="flex justify-end mb-2">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-[#475467]">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#FDB022]"></span>Variable Pay
+            </span>
+          </div>
+          <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={currentVarPayData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} tickFormatter={(v: any) => formatLakhValueAsINR(v)} width={90} />
-                <RechartsTooltip content={<VariablePayTooltip />} wrapperStyle={{ zIndex: 1000, pointerEvents: 'none' }} cursor={{ fill: '#f8fafc' }} />
-                <Bar dataKey="variable" fill="#f59e0b" radius={[4, 4, 0, 0]} name="Variable Pay" maxBarSize={32} />
+              <BarChart data={currentVarPayData} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
+                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={8} />
+                <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} tickFormatter={(v: any) => formatLakhValueAsINR(v)} width={84} />
+                <RechartsTooltip content={<VariablePayTooltip />} wrapperStyle={{ zIndex: 1000, pointerEvents: 'none' }} cursor={{ fill: '#F9FAFB' }} />
+                <Bar dataKey="variable" fill="#FDB022" radius={[4, 4, 0, 0]} name="Variable Pay" maxBarSize={28} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
 
+        {/* 7. Payroll Growth vs Headcount Growth */}
         <Card
           title="Payroll Growth vs Headcount Growth"
-          icon={<TrendingUp size={16} className="text-indigo-600" />}
+          info="Compares the month-on-month % change in payroll cost with the % change in headcount."
+          className="md:col-span-3 xl:col-span-6"
           action={
             <DateRangeFilterDropdown
               value={growthTimeRange}
@@ -2498,245 +2716,83 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
             />
           }
         >
-          <div className="h-56 w-full">
+          <div className="flex justify-end gap-4 mb-2 text-xs font-medium text-[#475467]">
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#444CE7]"></span>Payroll Growth %</span>
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#8098F9]"></span>Headcount Growth %</span>
+          </div>
+          <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={currentGrowthData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={10} />
+              <BarChart data={currentGrowthData} margin={{ top: 8, right: 10, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
+                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={8} />
                 <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} unit="%" />
-                <RechartsTooltip content={<PayrollGrowthTooltip />} wrapperStyle={{ zIndex: 1000, pointerEvents: 'none' }} cursor={{ fill: '#f8fafc' }} />
-                <Bar dataKey="payrollGrowth" fill="#4f46e5" radius={[4, 4, 0, 0]} name="Payroll Growth %" maxBarSize={32} />
-                <Bar dataKey="headcountGrowth" fill="#a5b4fc" radius={[4, 4, 0, 0]} name="Headcount Growth %" maxBarSize={32} />
+                <RechartsTooltip content={<PayrollGrowthTooltip />} wrapperStyle={{ zIndex: 1000, pointerEvents: 'none' }} cursor={{ fill: '#F9FAFB' }} />
+                <Bar dataKey="payrollGrowth" fill="#444CE7" radius={[4, 4, 0, 0]} name="Payroll Growth %" maxBarSize={28} />
+                <Bar dataKey="headcountGrowth" fill="#8098F9" radius={[4, 4, 0, 0]} name="Headcount Growth %" maxBarSize={28} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
 
-        {/* Side-by-Side under Variable Pay Summary: Payroll Run Status & Tax Declaration Submission Funnel */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 self-start">
-          {showPayrollRunStatus && (
-            <PayrollRunStatusCard
-              businessUnit={activeRunBu}
-              counts={{
-                employees: activeRunBuProfile.employees,
-                processed: activeRunBuProfile.processed,
-                onHold: activeRunBuProfile.onHold,
-                fnfSettlement: activeRunBuProfile.fnfSettlement
-              }}
-              onRunPayroll={onNavigateToPayrollRun}
-              pager={selectedBus.length > 1 ? (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[11px] font-bold text-slate-500 mr-0.5 select-none whitespace-nowrap">
-                  {safeRunIndex + 1} of {selectedBus.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setRunStatusBuIndex(Math.max(0, safeRunIndex - 1))}
-                  disabled={safeRunIndex === 0}
-                  title="Previous Business Unit"
-                  className="w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-2xs"
-                >
-                  <ChevronLeft size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRunStatusBuIndex(Math.min(selectedBus.length - 1, safeRunIndex + 1))}
-                  disabled={safeRunIndex === selectedBus.length - 1}
-                  title="Next Business Unit"
-                  className="w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer shadow-2xs"
-                >
-                  <ChevronRight size={13} />
-                </button>
-              </div>
-              ) : undefined}
-            />
-          )}
-
-          <Card
-            title="Tax Proof Submission Funnel"
-            subtitle="(FY 2026-27)"
-            icon={<ShieldCheck size={16} className="text-indigo-600" />}
-            className="flex flex-col justify-start"
-          >
-            <div className="flex items-center gap-3 sm:gap-4 my-auto">
-              {/* Donut Chart with Center Metric (Left) */}
-              <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
-                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-0">
-                  <span className="text-xs font-black text-slate-800 leading-none">{currentBuProfile.taxApprovedPct}%</span>
-                  <span className="text-[7px] font-bold text-emerald-600 uppercase tracking-tight mt-0.5">Approved</span>
-                </div>
-                <ResponsiveContainer width="100%" height="100%" className="relative z-10">
-                  <RechartsPieChart>
-                    <Pie
-                      data={currentTaxDeclarationData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={24}
-                      outerRadius={34}
-                      paddingAngle={3}
-                      dataKey="value"
-                    >
-                      {currentTaxDeclarationData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.fill} stroke="#ffffff" strokeWidth={2} />
-                      ))}
-                    </Pie>
-                    <RechartsTooltip content={<TaxDeclarationTooltip />} wrapperStyle={{ zIndex: 1000, pointerEvents: 'none' }} />
-                  </RechartsPieChart>
-                </ResponsiveContainer>
-              </div>
-
-              {/* Status Breakdown (Right) */}
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <div className="flex items-center justify-between p-1.5 px-2 rounded-lg bg-emerald-50/70 border border-emerald-100">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-                    <span className="text-[10px] font-semibold text-slate-700 truncate">Approved</span>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <span className="text-[10px] font-bold text-emerald-700">{currentBuProfile.approvedTax}</span>
-                    <span className="text-[9px] text-emerald-600 ml-1 font-medium">({currentBuProfile.taxApprovedPct}%)</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between p-1.5 px-2 rounded-lg bg-amber-50/70 border border-amber-100">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
-                    <span className="text-[10px] font-semibold text-slate-700 truncate" title="Proof Verification Pending">Pending</span>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <span className="text-[10px] font-bold text-amber-700">{currentBuProfile.pendingTax}</span>
-                    <span className="text-[9px] text-amber-600 ml-1 font-medium">({currentBuProfile.taxPendingPct}%)</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between p-1.5 px-2 rounded-lg bg-rose-50/70 border border-rose-100">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
-                    <span className="text-[10px] font-semibold text-slate-700 truncate">Not Submitted</span>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <span className="text-[10px] font-bold text-rose-700">{currentBuProfile.notSubmittedTax}</span>
-                    <span className="text-[9px] text-rose-600 ml-1 font-medium">({currentBuProfile.taxNotSubmittedPct}%)</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </Card>
-        </div>
-
-        {/* Right side under Payroll Growth: Statutory Contribution Breakdown */}
-        <Card
-          title="Statutory Contribution Breakdown"
-          icon={<ShieldCheck size={16} className="text-purple-600" />}
-          action={<DateRangeFilterDropdown value={statutoryTimeRange} onChange={setStatutoryTimeRange} />}
-          className="w-full"
-        >
-          {/* KPI Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
-            <div className="bg-purple-50/70 border border-purple-100 rounded-xl p-3 min-w-0">
-              <span className="text-[10px] xl:text-[11px] font-bold text-purple-700 uppercase tracking-tight block truncate" title="Total Statutory Compliance">Total Statutory Compliance</span>
-              <p className="text-base xl:text-lg font-black text-purple-950 mt-0.5">{formatL(Math.round(currentStatutoryInfo.totalCompliance * currentBuProfile.ratio))}</p>
-            </div>
-            <div className="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3 min-w-0">
-              <span className="text-[10px] xl:text-[11px] font-bold text-indigo-700 uppercase tracking-tight block truncate" title="Employer Contribution">Employer Contribution</span>
-              <p className="text-base xl:text-lg font-black text-indigo-950 mt-0.5">{formatL(Math.round(currentStatutoryInfo.employerContrib * currentBuProfile.ratio))}</p>
-            </div>
-            <div className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-3 min-w-0">
-              <span className="text-[10px] xl:text-[11px] font-bold text-emerald-700 uppercase tracking-tight block truncate" title="Employee Contribution">Employee Contribution</span>
-              <p className="text-base xl:text-lg font-black text-emerald-950 mt-0.5">{formatL(Math.round(currentStatutoryInfo.employeeContrib * currentBuProfile.ratio))}</p>
-            </div>
-          </div>
-
-          {/* Modern styled table without Total Outflow column */}
-          <div className="overflow-x-auto rounded-xl border border-slate-100 shadow-2xs">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="bg-slate-50/80 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200/80">
-                  <th className="py-2.5 px-3 sm:px-4">Statutory Component</th>
-                  <th className="py-2.5 px-3 sm:px-4 text-right">Employer Contribution</th>
-                  <th className="py-2.5 px-3 sm:px-4 text-right">Employee Contribution</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {currentStatutoryList.map(s => (
-                  <tr key={s.name} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-2.5 px-3 sm:px-4">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: s.fill }}></span>
-                        <span className="font-bold text-slate-800">{s.name}</span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 sm:px-4 text-right font-semibold text-slate-700">
-                      {s.employer > 0 ? formatL(s.employer * 100000) : '-'}
-                    </td>
-                    <td className="py-2.5 px-3 sm:px-4 text-right font-semibold text-slate-700">
-                      {s.employee > 0 ? formatL(s.employee * 100000) : '-'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      </div>
-
-      {/* ===================== SECTION E: Distribution & Composition ===================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-6">
+        {/* 8. Compensation Range Distribution */}
         <Card
           title="Compensation Range Distribution"
-          icon={<Users size={16} className="text-indigo-600" />}
-          action={
-            <div className="flex items-center gap-2 flex-wrap justify-end">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-indigo-50/80 border border-indigo-100 text-indigo-700 rounded-xl text-xs font-semibold whitespace-nowrap shadow-2xs">
-                <Users size={12} className="text-indigo-600 shrink-0" />
-                <span>Total Employees: <strong className="font-extrabold text-indigo-950">{totalCompEmployees}</strong></span>
-              </span>
-              <DateRangeFilterDropdown value={compRangeFilter} onChange={setCompRangeFilter} />
-            </div>
-          }
+          info="Shows how employees are spread across annual CTC ranges in the selected period."
+          className="md:col-span-3 xl:col-span-6"
+          action={<DateRangeFilterDropdown value={compRangeFilter} onChange={setCompRangeFilter} />}
         >
-          <div className="h-56 w-full">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-xs font-medium text-[#667085]">
+              Total Employees: <strong className="text-[#101828]">{totalCompEmployees}</strong>
+            </span>
+            <span className="flex items-center gap-1.5 text-xs font-medium text-[#475467]">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#8098F9]"></span>Employees
+            </span>
+          </div>
+          <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={currentCompData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="band" axisLine={false} tickLine={false} tick={CHART_TICK} dy={10} />
+              <BarChart data={currentCompData} margin={{ top: 8, right: 10, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
+                <XAxis dataKey="band" axisLine={false} tickLine={false} tick={CHART_TICK} dy={8} />
                 <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} allowDecimals={false} />
-                <RechartsTooltip content={<CompensationRangeTooltip />} cursor={{ fill: '#f8fafc' }} />
-                <Bar dataKey="count" fill="#4f46e5" radius={[4, 4, 0, 0]} name="Employees" maxBarSize={40} />
+                <RechartsTooltip content={<CompensationRangeTooltip />} cursor={{ fill: '#F9FAFB' }} />
+                <Bar dataKey="count" fill="#8098F9" radius={[4, 4, 0, 0]} name="Employees" maxBarSize={36} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
 
+        {/* 9. Department-wise Headcount & Cost */}
         <Card
           title="Department-wise Headcount & Cost"
-          icon={<Building2 size={16} className="text-indigo-600" />}
+          info="Compares headcount and total payroll cost across departments for the selected period. Use the toggle to switch between them."
+          className="md:col-span-3 xl:col-span-6"
           action={<DateRangeFilterDropdown value={deptCostFilter} onChange={setDeptCostFilter} />}
         >
-          <div className="h-56 w-full">
+          <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={currentDeptHeadcountCost} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="dept" axisLine={false} tickLine={false} tick={CHART_TICK} dy={10} />
+              <BarChart data={currentDeptHeadcountCost} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
+                <XAxis dataKey="dept" axisLine={false} tickLine={false} tick={CHART_TICK} dy={8} />
                 {deptMetric === 'cost' ? (
-                  <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} tickFormatter={(v: any) => formatLakhValueAsINR(v)} width={90} />
+                  <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} tickFormatter={(v: any) => formatLakhValueAsINR(v)} width={84} />
                 ) : (
-                  <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} allowDecimals={false} width={90} />
+                  <YAxis axisLine={false} tickLine={false} tick={CHART_TICK} allowDecimals={false} width={48} />
                 )}
-                <RechartsTooltip content={<DeptHeadcountCostTooltip metric={deptMetric} />} cursor={{ fill: '#f8fafc' }} />
+                <RechartsTooltip content={<DeptHeadcountCostTooltip metric={deptMetric} />} cursor={{ fill: '#F9FAFB' }} />
                 <Bar
                   key={deptMetric}
                   dataKey={deptMetric}
-                  fill={DEPT_METRIC_OPTIONS.find(o => o.value === deptMetric)?.color}
+                  fill={DEPT_METRIC_OPTIONS.find(o => o.value === deptMetric)?.color || '#444CE7'}
                   radius={[4, 4, 0, 0]}
                   name={DEPT_METRIC_OPTIONS.find(o => o.value === deptMetric)?.label}
-                  maxBarSize={40}
+                  maxBarSize={36}
                 />
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <div className="flex justify-center mt-3">
-            <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 p-1" role="tablist" aria-label="Department chart metric">
+          <div className="flex justify-center mt-2">
+            <div className="inline-flex items-center gap-1 rounded-full border border-[#EAECF0] bg-[#F9FAFB] p-1" role="tablist" aria-label="Department chart metric">
               {DEPT_METRIC_OPTIONS.map(o => (
                 <button
                   key={o.value}
@@ -2744,8 +2800,8 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
                   role="tab"
                   aria-selected={deptMetric === o.value}
                   onClick={() => setDeptMetric(o.value)}
-                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                    deptMetric === o.value ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-700 hover:text-indigo-700'
+                  className={`px-4 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    deptMetric === o.value ? 'bg-[#444CE7] text-white shadow-2xs' : 'text-[#475467] hover:text-[#101828]'
                   }`}
                 >
                   {o.label}
@@ -2755,43 +2811,11 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
           </div>
         </Card>
 
-        {/* Tax Regime Split */}
-        <Card
-          title="Tax Regime Split"
-          subtitle="(FY 2026-27)"
-          icon={<PieChartIcon size={16} className="text-indigo-600" />}
-        >
-          <div className="py-2 w-full flex flex-col sm:flex-row items-center justify-around gap-6 sm:gap-8">
-            {/* Left: Pixel-perfect Donut Chart strictly matching Screenshot 4 */}
-            <TaxRegimeDonutChart />
-
-            {/* Right: Clean Legend matching Screenshot 4 */}
-            <div className="w-full sm:w-auto flex flex-col justify-center space-y-4 sm:pl-2">
-              <div className="flex items-center gap-3.5">
-                <span className="w-4 h-4 rounded-full bg-[#5b6cf9] shrink-0 shadow-xs" />
-                <div>
-                  <h4 className="font-extrabold text-slate-800 text-base leading-tight">New Regime</h4>
-                  <p className="text-sm font-medium text-slate-500 mt-0.5">312 employees</p>
-                </div>
-              </div>
-
-              <div className="w-full border-t border-slate-100" />
-
-              <div className="flex items-center gap-3.5">
-                <span className="w-4 h-4 rounded-full bg-[#f97316] shrink-0 shadow-xs" />
-                <div>
-                  <h4 className="font-extrabold text-slate-800 text-base leading-tight">Old Regime</h4>
-                  <p className="text-sm font-medium text-slate-500 mt-0.5">140 employees</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        {/* Upcoming Payroll Cost Forecast (Right side of Tax Regime Split) */}
+        {/* 10. Payroll Cost Projection */}
         <Card
           title="Payroll Cost Projection"
-          icon={<TrendingUp size={16} className="text-indigo-600" />}
+          info="Actual payroll cost to date, with a projection for the next 3 months based on confirmed increments, new joiners and exits."
+          className="md:col-span-6 xl:col-span-6"
           action={
             <DateRangeFilterDropdown
               value={forecastTimeRange}
@@ -2801,617 +2825,354 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
             />
           }
         >
-          <div className="h-64 w-full">
+          <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={currentCostForecastData} margin={{ top: 10, right: 30, left: 10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={10} />
+              <LineChart data={currentCostForecastData} margin={{ top: 10, right: 20, left: 6, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
+                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={8} />
                 <YAxis
                   axisLine={false}
                   tickLine={false}
                   tick={CHART_TICK}
                   tickFormatter={(v: any) => formatLakhValueAsINR(v)}
                   domain={['auto', 'auto']}
-                  width={95}
+                  width={88}
                 />
                 <RechartsTooltip content={<CostForecastTooltip />} />
                 <Legend
                   verticalAlign="top"
                   height={28}
-                  formatter={(value: string) => <span style={{ color: '#475569', fontSize: 12, fontWeight: 600 }}>{value}</span>}
+                  formatter={(value: string) => <span style={{ color: '#475467', fontSize: 12, fontWeight: 500 }}>{value}</span>}
                 />
                 {(() => {
                   const bridgeMonth = currentCostForecastData.find((d: any) => d.actual != null && d.forecast != null)?.month;
                   return bridgeMonth ? (
                     <ReferenceLine
                       x={bridgeMonth}
-                      stroke="#cbd5e1"
+                      stroke="#D0D5DD"
                       strokeDasharray="4 4"
-                      label={{ value: 'Today', position: 'insideTopRight', fill: '#94a3b8', fontSize: 10, fontWeight: 700 }}
+                      label={{ value: 'Today', position: 'insideTopRight', fill: '#667085', fontSize: 10, fontWeight: 600 }}
                     />
                   ) : null;
                 })()}
-                <Line type="monotone" dataKey="actual" stroke="#4f46e5" strokeWidth={2.5} dot={{ r: 4 }} connectNulls name="Actual" />
-                <Line type="monotone" dataKey="forecast" stroke="#a5b4fc" strokeWidth={2.5} strokeDasharray="5 4" dot={{ r: 4 }} connectNulls name="Forecast (next 3 months)" />
+                <Line type="monotone" dataKey="actual" stroke="#444CE7" strokeWidth={2.5} dot={{ r: 3.5 }} connectNulls name="Actual" />
+                <Line type="monotone" dataKey="forecast" stroke="#8098F9" strokeWidth={2.5} strokeDasharray="5 4" dot={{ r: 3.5 }} connectNulls name="Projection" />
               </LineChart>
             </ResponsiveContainer>
           </div>
         </Card>
-      </div>
 
-      {/* 2-Column Grid: TDS Deductions & Expense Reimbursement Side-by-Side */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-6 items-start">
-        {/* Left Column: TDS Deductions Over Time */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4 self-start">
-          {/* Header & Filters */}
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-purple-100 text-purple-600 rounded-lg shrink-0">
-                <ShieldCheck size={18} />
+        {/* 11. Statutory Contribution Breakdown */}
+        <Card
+          title="Statutory Contribution Breakdown"
+          info="Component-wise split of statutory contributions (PF, NPS, ESI, PT, TDS, LWF) between employer and employee for the selected period."
+          className="md:col-span-6 xl:col-span-6"
+          action={<DateRangeFilterDropdown value={statutoryTimeRange} onChange={setStatutoryTimeRange} />}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
+            <div className="border border-[#EAECF0] bg-white rounded-xl p-3 min-w-0">
+              <div className="flex items-center gap-1">
+                <span className="text-xs font-medium text-[#475467] truncate">Total Statutory Compliance</span>
+                <InfoTip text="Total of employee deductions and employer contributions across all the statutory components." />
               </div>
-              <div>
-                <h3 className="font-bold text-slate-800 text-base leading-tight">TDS Deductions Over Time</h3>
-              </div>
+              <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">{formatL(activeTotalCompliance)}</p>
             </div>
-
-            <DateRangeFilterDropdown
-              value={tdsTimeRange}
-              onChange={setTdsTimeRange}
-              presets={['This Quarter', 'Last Quarter', 'This Year', 'Last Year']}
-            />
-          </div>
-
-          {/* Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between">
-              <div className="min-w-0 pr-1">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight truncate">Total TDS</p>
-                <p className="text-sm xl:text-base font-bold text-slate-800 mt-0.5 truncate">
-                  ₹ {Math.round(tdsGraphData.reduce((acc, curr) => acc + curr.tds, 0) * 100000).toLocaleString('en-IN')}
-                </p>
-                <p className="text-[11px] font-semibold text-slate-500 mt-0.5">
-                  ({(tdsGraphData[tdsGraphData.length - 1]?.employees || 1842).toLocaleString('en-IN')} employees)
-                </p>
-              </div>
+            <div className="border border-[#EAECF0] bg-white rounded-xl p-3 min-w-0">
+              <span className="text-xs font-medium text-[#475467] block truncate">Employer Contribution</span>
+              <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">{formatL(activeEmployerContrib)}</p>
             </div>
-
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between">
-              <div className="min-w-0 pr-1">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight truncate">Average Monthly TDS</p>
-                <p className="text-sm xl:text-base font-bold text-slate-800 mt-0.5 truncate">
-                  ₹ {Math.round(Number((tdsGraphData.reduce((acc, curr) => acc + curr.tds, 0) / (tdsGraphData.length || 1)).toFixed(2)) * 100000).toLocaleString('en-IN')}
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between">
-              <div className="min-w-0 pr-1">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight truncate">Highest TDS Month</p>
-                <p className="text-sm xl:text-base font-bold text-slate-800 mt-0.5 flex flex-wrap items-baseline gap-1">
-                  <span>Nov '25</span>
-                  <span className="text-[11px] xl:text-xs font-semibold text-emerald-600">₹ {(22.4 * 100000).toLocaleString('en-IN')}</span>
-                </p>
-              </div>
-              <div className="h-8 w-8 shrink-0 rounded-full bg-white border border-slate-200 flex items-center justify-center text-emerald-600 shadow-xs">
-                <TrendingUp size={15} />
-              </div>
+            <div className="border border-[#EAECF0] bg-white rounded-xl p-3 min-w-0">
+              <span className="text-xs font-medium text-[#475467] block truncate">Employee Contribution</span>
+              <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">{formatL(activeEmployeeContrib)}</p>
             </div>
           </div>
 
-          {/* Main Graph (fills the 50% card) */}
-          <div className="w-full bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between h-[310px]">
-            {/* Chart Area with Y-axis */}
+          <div className="overflow-x-auto rounded-lg border border-[#EAECF0]">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-[#F9FAFB] text-left text-[11px] font-semibold text-[#475467] border-b border-[#EAECF0]">
+                  <th className="py-2.5 px-3">Statutory Component</th>
+                  <th className="py-2.5 px-3 text-right">Employer Contribution</th>
+                  <th className="py-2.5 px-3 text-right">Employee Contribution</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EAECF0] bg-white">
+                {currentStatutoryList.map(s => (
+                  <tr key={s.name} className="hover:bg-[#F9FAFB] transition-colors">
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: s.fill }}></span>
+                        <span className="font-medium text-[#101828]">{s.name}</span>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-[#475467] tabular-nums">
+                      {s.employer > 0 ? formatL(s.employer * 100000) : '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-[#475467] tabular-nums">
+                      {s.employee > 0 ? formatL(s.employee * 100000) : '-'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
+        {/* 12. TDS Deductions Over Time */}
+        <Card
+          title="TDS Deductions Over Time"
+          info="Tracks the TDS deducted from employee salaries each month in the selected period."
+          className="md:col-span-3 xl:col-span-6"
+          action={
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsTdsReportOpen(true)}
+                className="px-2.5 py-1.5 text-xs font-semibold text-[#3538CD] bg-[#EEF4FF] border border-[#C7D7FE] rounded-md hover:bg-[#E0EAFF] transition-colors cursor-pointer"
+              >
+                View Report
+              </button>
+              <DateRangeFilterDropdown value={tdsTimeRange} onChange={setTdsTimeRange} />
+            </div>
+          }
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
+            <div className="border border-[#EAECF0] bg-white rounded-xl p-3 min-w-0">
+              <p className="text-xs font-medium text-[#475467] truncate">Average Monthly TDS</p>
+              <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">₹ {avgMonthlyTdsVal.toLocaleString('en-IN')}</p>
+            </div>
+            <div className="border border-[#EAECF0] bg-white rounded-xl p-3 min-w-0">
+              <p className="text-xs font-medium text-[#475467] truncate">Total TDS</p>
+              <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">₹ {totalTdsVal.toLocaleString('en-IN')}</p>
+            </div>
+            <div className="border border-[#EAECF0] bg-white rounded-xl p-3 min-w-0">
+              <p className="text-xs font-medium text-[#475467] truncate">Highest TDS Month</p>
+              <p className="text-lg font-bold text-[#101828] mt-1 truncate">{highestTdsEntry?.period || '-'}</p>
+            </div>
+          </div>
+
+          <div className="w-full h-64 flex flex-col justify-between">
             <div className="flex-1 min-h-0 flex gap-2">
-              {/* Y-Axis Labels */}
-              <div className="w-20 shrink-0 flex flex-col justify-between text-[10px] font-semibold text-slate-400 text-right pr-2 select-none">
+              <div className="w-20 shrink-0 flex flex-col justify-between text-[10px] font-medium text-[#667085] text-right pr-2 select-none">
                 <span>₹{Math.round(yAxisMax * 100000).toLocaleString('en-IN')}</span>
                 <span>₹{Math.round(yAxisMax * 0.75 * 100000).toLocaleString('en-IN')}</span>
                 <span>₹{Math.round(yAxisMax * 0.5 * 100000).toLocaleString('en-IN')}</span>
                 <span>₹{Math.round(yAxisMax * 0.25 * 100000).toLocaleString('en-IN')}</span>
                 <span>₹0</span>
               </div>
-
-              {/* SVG Area */}
               <div className="flex-1 min-h-0 relative">
-                <svg viewBox="0 0 1000 300" className="absolute inset-0 w-full h-full overflow-visible" preserveAspectRatio="none">
+                <svg viewBox="0 0 1000 300" className="w-full h-full overflow-hidden" preserveAspectRatio="none">
                   {[0, 1, 2, 3, 4].map(i => (
-                    <line key={i} x1="0" y1={300 - (i * 75)} x2="1000" y2={300 - (i * 75)} stroke="#f1f5f9" strokeWidth="1" />
+                    <line key={i} x1="0" y1={300 - (i * 75)} x2="1000" y2={300 - (i * 75)} stroke="#EAECF0" strokeWidth="1" />
                   ))}
-
                   {tdsGraphData.map((d, i) => {
                     const slotWidth = 1000 / tdsGraphData.length;
-                    const barWidth = Math.min(48, Math.max(22, slotWidth * 0.52));
+                    const barWidth = Math.min(44, Math.max(20, slotWidth * 0.48));
                     const barHeight = Math.max(4, (d.tds / yAxisMax) * 300);
                     const barX = i * slotWidth + (slotWidth - barWidth) / 2;
                     const barY = 300 - barHeight;
                     const isHovered = hoveredPoint === i;
-
                     return (
-                      <g
-                        key={i}
-                        onMouseEnter={() => setHoveredPoint(i)}
-                        onMouseLeave={() => setHoveredPoint(null)}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        {isHovered && (
-                          <rect
-                            x={i * slotWidth + 2}
-                            y={0}
-                            width={slotWidth - 4}
-                            height={300}
-                            fill="#faf5ff"
-                            rx="6"
-                          />
-                        )}
-                        <rect
-                          x={barX}
-                          y={barY}
-                          width={barWidth}
-                          height={barHeight}
-                          rx="4"
-                          ry="4"
-                          fill={isHovered ? '#7e22ce' : '#9333ea'}
-                          className="transition-colors"
-                        />
-                        <rect
-                          x={i * slotWidth}
-                          y={0}
-                          width={slotWidth}
-                          height={300}
-                          fill="transparent"
-                        />
+                      <g key={i} onMouseEnter={() => setHoveredPoint(i)} onMouseLeave={() => setHoveredPoint(null)} style={{ cursor: 'pointer' }}>
+                        <rect x={barX} y={barY} width={barWidth} height={barHeight} rx="4" ry="4" fill={isHovered ? '#3538CD' : '#8098F9'} />
+                        <rect x={i * slotWidth} y={0} width={slotWidth} height={300} fill="transparent" />
                       </g>
                     );
                   })}
                 </svg>
-
-                {/* Tooltip */}
-                {hoveredPoint !== null && (() => {
-                  const slotWidth = 1000 / tdsGraphData.length;
-                  const barWidth = Math.min(48, Math.max(22, slotWidth * 0.52));
-                  const barHeight = Math.max(4, (tdsGraphData[hoveredPoint].tds / yAxisMax) * 300);
-                  const barX = hoveredPoint * slotWidth + (slotWidth - barWidth) / 2;
-                  const barY = 300 - barHeight;
-
-                  return (
-                    <div
-                      className="absolute bg-slate-900 text-white text-xs rounded-xl p-3 shadow-2xl z-30 pointer-events-none min-w-[200px]"
-                      style={{
-                        left: `${(barX + barWidth / 2) / 10}%`,
-                        top: `${(barY / 300) * 100}%`,
-                        transform: 'translate(-50%, -120%)'
-                      }}
-                    >
-                      <div className="font-bold border-b border-slate-700 pb-1.5 mb-1.5">
-                        <span className="text-slate-200 font-extrabold">{tdsGraphData[hoveredPoint].period}</span>
-                      </div>
-                      <div className="space-y-1.5 text-[11px]">
-                        <div className="flex justify-between text-slate-300 gap-3">
-                          <span>Total TDS:</span>
-                          <span className="font-bold text-purple-300">₹{Math.round(tdsGraphData[hoveredPoint].tds * 100000).toLocaleString('en-IN')}</span>
-                        </div>
-                        <div className="flex justify-between text-slate-300 gap-3">
-                          <span>Employees:</span>
-                          <span className="font-semibold text-slate-200">{tdsGraphData[hoveredPoint].employees}</span>
-                        </div>
-                        <div className="flex justify-between text-slate-400 pt-1.5 border-t border-slate-700/80 gap-3">
-                          <span>Total Taxable Salary:</span>
-                          <span className="font-semibold text-white">{tdsGraphData[hoveredPoint].gross}</span>
-                        </div>
-                      </div>
-                      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-full border-4 border-transparent border-t-slate-900" />
-                    </div>
-                  );
-                })()}
+                {hoveredPoint !== null && tdsGraphData[hoveredPoint] && (
+                  <div className="absolute top-2 right-2 bg-slate-900 text-white text-xs rounded-lg px-3 py-2 shadow-lg pointer-events-none">
+                    <div className="font-semibold">{tdsGraphData[hoveredPoint].period}</div>
+                    <div>TDS: ₹{Math.round(tdsGraphData[hoveredPoint].tds * 100000).toLocaleString('en-IN')}</div>
+                  </div>
+                )}
               </div>
             </div>
-
-            {/* X-Axis Labels aligned with the SVG */}
-            <div className="flex items-center pl-[88px] pr-2 pt-2.5 mt-2 border-t border-slate-100">
-              <div className="flex-1 flex text-[11px] font-semibold text-slate-500">
+            <div className="flex items-center pl-20 pt-2 border-t border-[#EAECF0]">
+              <div className="flex-1 flex justify-between text-[10px] font-medium text-[#667085]">
                 {tdsGraphData.map((d, i) => (
-                  <span key={i} className="flex-1 text-center truncate">{d.period.split(' ')[0]}</span>
+                  <span key={i} className="text-center flex-1 truncate">{d.period}</span>
                 ))}
               </div>
             </div>
           </div>
-        </div>
+        </Card>
 
-        {/* Right Column: Expense & Reimbursement Trend */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
-          {/* Header & Filters */}
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-blue-100 text-blue-600 rounded-lg shrink-0">
-                <Wallet size={18} />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-800 text-base leading-tight">Expense & Reimbursement Trend</h3>
-              </div>
+        {/* 13. Expense & Reimbursement Trend */}
+        <Card
+          title="Expense & Reimbursement Trend"
+          info="Tracks the total value of employee expense and reimbursement claims each month in the selected period, split into approved, pending and settled."
+          className="md:col-span-3 xl:col-span-6"
+          action={
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsExpenseModalOpen(true)}
+                className="px-2.5 py-1.5 text-xs font-semibold text-[#3538CD] bg-[#EEF4FF] border border-[#C7D7FE] rounded-md hover:bg-[#E0EAFF] transition-colors cursor-pointer"
+              >
+                View Details
+              </button>
+              <DateRangeFilterDropdown value={expenseTimeRange} onChange={setExpenseTimeRange} />
             </div>
-
-            <DateRangeFilterDropdown value={expenseTimeRange} onChange={setExpenseTimeRange} />
-          </div>
-
-          {/* Summary KPI Cards (Moved Above Graph) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between">
-              <div className="min-w-0 pr-1">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight truncate">Most Expensive Month</p>
-                <p className="text-sm xl:text-base font-bold text-slate-800 mt-0.5 truncate">
-                  {mostExpensiveMonth.month}
-                </p>
-              </div>
-              <div className="h-8 w-8 shrink-0 rounded-full bg-white border border-slate-200 flex items-center justify-center text-blue-600 shadow-xs">
-                <TrendingUp size={15} />
-              </div>
+          }
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-4">
+            <div className="border border-[#EAECF0] bg-white rounded-xl p-3 min-w-0">
+              <p className="text-xs font-medium text-[#475467] truncate">Most Expensive Month</p>
+              <p className="text-lg font-bold text-[#101828] mt-1 truncate">{mostExpensiveMonth.month || '-'}</p>
             </div>
-
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between">
-              <div className="min-w-0 pr-1">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight truncate">Least Expensive Month</p>
-                <p className="text-sm xl:text-base font-bold text-slate-800 mt-0.5 truncate">
-                  {leastExpensiveMonth.month}
-                </p>
-              </div>
-              <div className="h-8 w-8 shrink-0 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-400 shadow-xs">
-                <TrendingDown size={15} />
-              </div>
+            <div className="border border-[#EAECF0] bg-white rounded-xl p-3 min-w-0">
+              <p className="text-xs font-medium text-[#475467] truncate">Least Expensive Month</p>
+              <p className="text-lg font-bold text-[#101828] mt-1 truncate">{leastExpensiveMonth.month || '-'}</p>
             </div>
           </div>
 
-          {/* Main Graph (fills the 50% card) */}
-          <div className="w-full bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between h-[310px]">
-            {/* Chart Area with Y-axis */}
+          <div className="w-full h-64 flex flex-col justify-between">
             <div className="flex-1 min-h-0 flex gap-2">
-              {/* Y-Axis Left (INR) */}
-              <div className="w-10 shrink-0 flex flex-col justify-between text-[10px] font-semibold text-slate-400 text-right pr-2 select-none">
+              <div className="w-10 shrink-0 flex flex-col justify-between text-[10px] font-medium text-[#667085] text-right pr-2 select-none">
                 {[5, 4, 3, 2, 1, 0].map(step => (
                   <span key={step}>{step === 0 ? '0' : `${Math.round((maxExpenseStacked * step) / 5000)}K`}</span>
                 ))}
               </div>
-
-              {/* Chart Grid & Bars */}
-              <div className="flex-1 min-h-0 relative border-l border-b border-slate-100">
-                {/* Horizontal Grid Lines */}
+              <div className="flex-1 min-h-0 relative border-l border-b border-[#EAECF0]">
                 {[0, 1, 2, 3, 4, 5].map(i => (
-                  <div
-                    key={i}
-                    className="absolute w-full border-t border-slate-50"
-                    style={{ bottom: `${(i / 5) * 100}%` }}
-                  />
+                  <div key={i} className="absolute w-full border-t border-slate-100" style={{ bottom: `${(i / 5) * 100}%` }} />
                 ))}
-
-                {/* Bars Columns */}
                 <div className="absolute inset-0 flex items-end">
                   {currentExpenseData.map((d, i) => {
                     const approvedVal = d.approved ?? Math.round(d.amount * 0.8);
                     const pendingVal = d.pending ?? Math.round(d.amount * 0.2);
                     const settledVal = d.settled ?? Math.round(approvedVal * 0.85);
                     const totalStatusVal = approvedVal + pendingVal + settledVal;
-
                     return (
                       <div
                         key={i}
                         onMouseEnter={() => setHoveredExpenseIndex(i)}
                         onMouseLeave={() => setHoveredExpenseIndex(null)}
-                        className="flex-1 flex flex-col items-center justify-end h-full relative group cursor-pointer transition-colors hover:bg-slate-50/70"
+                        className="flex-1 flex flex-col items-center justify-end h-full cursor-pointer"
                       >
-                        {totalStatusVal > 0 ? (
+                        {totalStatusVal > 0 && (
                           <div
-                            className={`${
-                              currentExpenseData.length === 1
-                                ? 'w-12 sm:w-16'
-                                : currentExpenseData.length <= 4
-                                  ? 'w-8 sm:w-10'
-                                  : 'w-4 sm:w-5'
-                            } flex flex-col justify-end rounded-t-sm overflow-hidden transition-all ${
-                              hoveredExpenseIndex === i ? 'shadow-md shadow-indigo-200 ring-2 ring-indigo-400/50' : ''
-                            }`}
+                            className="w-4 sm:w-5 flex flex-col justify-end rounded-t-sm overflow-hidden"
                             style={{ height: `${(totalStatusVal / maxExpenseStacked) * 100}%` }}
                           >
-                            {/* Top segment: Pending (Amber) */}
-                            <div
-                              className="w-full bg-amber-400 hover:bg-amber-500 transition-colors"
-                              style={{ height: `${(pendingVal / totalStatusVal) * 100}%` }}
-                              title={`Pending: ₹${pendingVal.toLocaleString('en-IN')}`}
-                            />
-                            {/* Middle segment: Approved (Blue) */}
-                            <div
-                              className="w-full bg-blue-500 hover:bg-blue-600 transition-colors"
-                              style={{ height: `${(approvedVal / totalStatusVal) * 100}%` }}
-                              title={`Approved: ₹${approvedVal.toLocaleString('en-IN')}`}
-                            />
-                            {/* Bottom segment: Settled (Green) */}
-                            <div
-                              className="w-full bg-emerald-500 hover:bg-emerald-600 transition-colors"
-                              style={{ height: `${(settledVal / totalStatusVal) * 100}%` }}
-                              title={`Settled: ₹${settledVal.toLocaleString('en-IN')}`}
-                            />
+                            <div className="w-full bg-[#FDB022]" style={{ height: `${(pendingVal / totalStatusVal) * 100}%` }} />
+                            <div className="w-full bg-[#8098F9]" style={{ height: `${(approvedVal / totalStatusVal) * 100}%` }} />
+                            <div className="w-full bg-[#47CD89]" style={{ height: `${(settledVal / totalStatusVal) * 100}%` }} />
                           </div>
-                        ) : (
-                          <div className="w-3 sm:w-4 h-0.5 bg-slate-200 rounded-full mb-0.5" />
                         )}
                       </div>
                     );
                   })}
                 </div>
-
-                {/* Tooltip */}
-                {hoveredExpenseIndex !== null && currentExpenseData[hoveredExpenseIndex] && (
-                  <div
-                    className="absolute bg-slate-900 text-white text-xs rounded-xl p-2.5 shadow-2xl z-30 pointer-events-none min-w-[190px] transition-all duration-75"
-                    style={{
-                      left: `${((hoveredExpenseIndex + 0.5) / currentExpenseData.length) * 100}%`,
-                      top: '10px',
-                      transform: currentExpenseData.length === 1
-                        ? 'translateX(-50%)'
-                        : hoveredExpenseIndex <= 1
-                          ? 'translateX(-10%)'
-                          : hoveredExpenseIndex >= currentExpenseData.length - 2
-                            ? 'translateX(-90%)'
-                            : 'translateX(-50%)'
-                    }}
-                  >
-                    <div className="font-bold border-b border-slate-700 pb-1 mb-1 flex justify-between items-center">
-                      <span className="text-slate-200 font-bold">{currentExpenseData[hoveredExpenseIndex].month}</span>
-                    </div>
-                    {(() => {
-                      const item = currentExpenseData[hoveredExpenseIndex];
-                      const approvedVal = item.approved ?? Math.round(item.amount * 0.8);
-                      const pendingVal = item.pending ?? Math.round(item.amount * 0.2);
-                      const settledVal = item.settled ?? Math.round(approvedVal * 0.85);
-                      const totalStatusVal = approvedVal + pendingVal + settledVal;
-
-                      return (
-                        <div className="space-y-1.5 text-[11px]">
-                          <div className="flex justify-between text-slate-300 gap-3">
-                            <span className="flex items-center gap-1.5 text-slate-300">
-                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                              Approved:
-                            </span>
-                            <span className="font-semibold text-blue-400">
-                              ₹ {approvedVal.toLocaleString('en-IN')}
-                            </span>
-                          </div>
-                          <div className="flex justify-between text-slate-300 gap-3">
-                            <span className="flex items-center gap-1.5 text-slate-300">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-                              Pending:
-                            </span>
-                            <span className="font-semibold text-amber-300">
-                              ₹ {pendingVal.toLocaleString('en-IN')}
-                            </span>
-                          </div>
-                          <div className="flex justify-between text-slate-300 gap-3">
-                            <span className="flex items-center gap-1.5 text-slate-300">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                              Settled:
-                            </span>
-                            <span className="font-semibold text-emerald-400">
-                              ₹ {settledVal.toLocaleString('en-IN')}
-                            </span>
-                          </div>
-                          <div className="flex justify-between text-slate-200 pt-1.5 border-t border-slate-700/80 gap-3 font-semibold">
-                            <span className="flex items-center gap-1.5 text-slate-200 font-bold">
-                              <span className="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
-                              Total:
-                            </span>
-                            <span className="font-extrabold text-white">
-                              ₹ {totalStatusVal.toLocaleString('en-IN')}
-                            </span>
-                          </div>
-                          <div className="flex justify-between text-slate-400 pt-1.5 border-t border-slate-700/80 gap-3">
-                            <span>Employees:</span>
-                            <span className="font-semibold text-slate-200">
-                              {item.count}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                    <div
-                      className="absolute -bottom-1 border-4 border-transparent border-t-slate-900"
-                      style={{
-                        left: currentExpenseData.length === 1
-                          ? '50%'
-                          : hoveredExpenseIndex <= 1
-                            ? '15%'
-                            : hoveredExpenseIndex >= currentExpenseData.length - 2
-                              ? '85%'
-                              : '50%',
-                        transform: 'translateX(-50%)'
-                      }}
-                    />
-                  </div>
-                )}
               </div>
             </div>
-
-            {/* X-Axis Labels aligned with the Bars */}
-            <div className="flex items-center pl-[48px] pr-0 pt-2.5 mt-2 border-t border-slate-100">
-              <div className="flex-1 flex justify-between text-[10px] font-semibold text-slate-500">
+            <div className="flex items-center pl-10 pt-2">
+              <div className="flex-1 flex justify-between text-[10px] font-medium text-[#667085]">
                 {currentExpenseData.map((d, i) => (
-                  <span key={i} className={`text-center flex-1 truncate transition-colors ${hoveredExpenseIndex === i ? 'text-blue-600 font-bold' : 'text-slate-500'}`}>
-                    {currentExpenseData.length === 1 ? d.month : d.month.split(' ')[0]}
-                  </span>
+                  <span key={i} className="text-center flex-1 truncate">{d.month.split(' ')[0]}</span>
                 ))}
               </div>
             </div>
+            <div className="flex justify-center items-center gap-4 pt-2 text-xs font-medium text-[#475467]">
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#8098F9]"></span>Approved</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#FDB022]"></span>Pending</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#47CD89]"></span>Settled</span>
+            </div>
           </div>
+        </Card>
 
-          {/* Legend */}
-          <div className="flex justify-center items-center gap-4 pt-1 flex-wrap text-xs font-semibold text-slate-600">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-blue-500"></span>
-              Approved
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-amber-400"></span>
-              Pending
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500"></span>
-              Settled
-            </span>
+        {/* 14. Loans & Advances Summary (2-column split inside full-width card matching Staging) */}
+        <Card
+          title="Loans & Advances Summary"
+          info="A snapshot of employee loans and salary advances, covering amounts disbursed, recovered and still outstanding."
+          className="md:col-span-6 xl:col-span-12"
+          action={
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsLoanModalOpen(true)}
+                className="px-2.5 py-1.5 text-xs font-semibold text-[#3538CD] bg-[#EEF4FF] border border-[#C7D7FE] rounded-md hover:bg-[#E0EAFF] transition-colors cursor-pointer"
+              >
+                View Details
+              </button>
+              <DateRangeFilterDropdown value={loanTimeRange} onChange={setLoanTimeRange} />
+            </div>
+          }
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* Left: 7 KPI mini-cards in 2-col grid matching Staging */}
+            <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-medium text-[#475467]">Total Outstanding</span>
+                  <InfoTip text="Total amount still to be recovered from employees across all active loans and salary advances." />
+                </div>
+                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">₹ 48,20,000</p>
+                <p className="text-[11px] text-[#667085] mt-0.5">37 employees</p>
+              </div>
+              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
+                <span className="text-xs font-medium text-[#475467] block">Active Loans</span>
+                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">₹ 38,70,000</p>
+                <p className="text-[11px] text-[#667085] mt-0.5">24 employees</p>
+              </div>
+              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
+                <span className="text-xs font-medium text-[#475467] block">Salary Advances</span>
+                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">₹ 9,50,000</p>
+                <p className="text-[11px] text-[#667085] mt-0.5">13 employees</p>
+              </div>
+              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-medium text-[#475467] truncate">Upcoming Payroll Deduction</span>
+                  <InfoTip text="Loan and advance EMIs that will be recovered from employee salaries in the next payroll." />
+                </div>
+                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">₹ 3,85,000</p>
+                <p className="text-[11px] text-[#667085] mt-0.5">Nov 2026</p>
+              </div>
+              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
+                <span className="text-xs font-medium text-[#475467] block">Total Disbursed</span>
+                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">{formatINR(totalLoanDisbursed)}</p>
+              </div>
+              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
+                <span className="text-xs font-medium text-[#475467] block">Total Recovered</span>
+                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">{formatINR(totalLoanRecovered)}</p>
+              </div>
+              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white sm:col-span-2">
+                <span className="text-xs font-medium text-[#475467] block">Pending Approval</span>
+                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">{formatINR(totalLoanPending)}</p>
+                <p className="text-[11px] text-[#667085] mt-0.5">{totalLoanPendingRequests} {totalLoanPendingRequests === 1 ? 'request' : 'requests'}</p>
+              </div>
+            </div>
+
+            {/* Right: Bar Chart */}
+            <div className="lg:col-span-7 min-w-0 flex flex-col justify-between">
+              <div className="flex justify-end gap-4 mb-2 text-xs font-medium text-[#475467]">
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#47CD89]"></span>Recovered</span>
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#8098F9]"></span>Disbursed</span>
+              </div>
+              <div className="h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={currentLoanTrendData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
+                    <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={8} />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={CHART_TICK}
+                      tickFormatter={(v: any) => v >= 100000 ? `₹${(v / 100000).toFixed(v % 100000 === 0 ? 0 : 1)}L` : `₹${v}`}
+                      width={70}
+                    />
+                    <RechartsTooltip content={<LoansAdvancesTooltip />} cursor={{ fill: '#F9FAFB' }} />
+                    <Bar dataKey="recovered" stackId="loans" fill="#47CD89" name="Recovered" maxBarSize={32} />
+                    <Bar dataKey="disbursed" stackId="loans" fill="#8098F9" radius={[4, 4, 0, 0]} name="Disbursed" maxBarSize={32} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
           </div>
-        </div>
+        </Card>
+
       </div>
-
-      {/* ===================== Loans & Advances Summary (Comprehensive KPI Card) ===================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-6">
-        {/* Section: Loans & Advances Summary */}
-        <div className="bg-white p-5 lg:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 hover:border-slate-300 transition-all flex flex-col justify-between">
-          {/* Card Header */}
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-blue-50 text-blue-700 rounded-xl border border-blue-100 shadow-2xs">
-                <Landmark size={20} />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-800 text-base leading-tight">Loans & Advances Summary</h3>
-              </div>
-            </div>
-
-            <DateRangeFilterDropdown value={loanTimeRange} onChange={setLoanTimeRange} />
-          </div>
-
-          {/* Primary Hero Section: Total Outstanding & Upcoming Payroll Deduction */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-stretch">
-            {/* Left: Total Outstanding (Col 7) */}
-            <div className="sm:col-span-7 bg-gradient-to-br from-slate-50 to-blue-50/30 border border-slate-200/80 rounded-xl p-4 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Outstanding</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md shadow-2xs">
-                    <Users size={12} className="text-slate-500" />
-                    37 employees
-                  </span>
-                </div>
-                <p className="text-2xl lg:text-3xl font-black text-slate-900 tracking-tight">₹48,20,000</p>
-              </div>
-
-              {/* Secondary breakdown embedded inside */}
-              <div className="pt-3 mt-3 border-t border-slate-200/60 grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span className="text-[10px] font-medium text-slate-400 block truncate">Active Loans</span>
-                  <span className="font-bold text-slate-800 text-xs sm:text-sm">₹38,70,000</span>
-                  <span className="text-[10px] text-slate-400 ml-1">(24 emp)</span>
-                </div>
-                <div className="border-l border-slate-200/60 pl-2.5">
-                  <span className="text-[10px] font-medium text-slate-400 block truncate">Salary Advances</span>
-                  <span className="font-bold text-slate-800 text-xs sm:text-sm">₹9,50,000</span>
-                  <span className="text-[10px] text-slate-400 ml-1">(13 emp)</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Upcoming Payroll Deduction (Col 5) */}
-            <div className="sm:col-span-5 bg-blue-50/60 border border-blue-100 rounded-xl p-4 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Upcoming Payroll Deduction</span>
-                  <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
-                </div>
-                <p className="text-xl lg:text-2xl font-black text-blue-950 tracking-tight">₹3,85,000</p>
-                <p className="text-xs font-bold text-blue-600 mt-1">Nov 2025</p>
-              </div>
-            </div>
-          </div>
-
-
-          {/* Summary KPI Cards: Total Disbursed, Total Recovered, Net Change */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between">
-              <div className="min-w-0 pr-1">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight truncate">Total Disbursed</p>
-                <p className="text-sm xl:text-base font-bold text-slate-800 mt-0.5 truncate">
-                  {formatINR(totalLoanDisbursed)}
-                </p>
-              </div>
-              <div className="h-8 w-8 shrink-0 rounded-full bg-white border border-slate-200 flex items-center justify-center text-indigo-600 shadow-xs">
-                <ArrowUpRight size={15} />
-              </div>
-            </div>
-
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between">
-              <div className="min-w-0 pr-1">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight truncate">Total Recovered</p>
-                <p className="text-sm xl:text-base font-bold text-slate-800 mt-0.5 truncate">
-                  {formatINR(totalLoanRecovered)}
-                </p>
-              </div>
-              <div className="h-8 w-8 shrink-0 rounded-full bg-white border border-slate-200 flex items-center justify-center text-emerald-600 shadow-xs">
-                <CheckCircle2 size={15} />
-              </div>
-            </div>
-
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between">
-              <div className="min-w-0 pr-1">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight truncate">Pending Approval</p>
-                <div className="flex items-baseline gap-1 mt-0.5">
-                  <p className="text-sm xl:text-base font-bold text-amber-600 truncate">
-                    {formatINR(totalLoanPending)}
-                  </p>
-                </div>
-                <p className="text-[10px] font-medium text-slate-500 mt-0.5 truncate">
-                  ({totalLoanPendingRequests} {totalLoanPendingRequests === 1 ? 'request' : 'requests'})
-                </p>
-              </div>
-              <div className="h-8 w-8 shrink-0 rounded-full bg-white border border-slate-200 flex items-center justify-center text-amber-600 shadow-xs">
-                <Clock size={15} />
-              </div>
-            </div>
-          </div>
-
-          {/* Stacked Bar Chart: Disbursed & Recovered Trend */}
-          <div className="w-full bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-bold text-slate-700">Disbursed vs Recovered Trend</span>
-              <div className="flex items-center gap-4 text-xs font-semibold">
-                <span className="flex items-center gap-1.5 text-slate-600">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-[#4f46e5]"></span>
-                  Disbursed
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-600">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-[#10b981]"></span>
-                  Recovered
-                </span>
-              </div>
-            </div>
-
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={currentLoanTrendData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={10} />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={CHART_TICK}
-                    tickFormatter={(v: any) => v >= 100000 ? `₹${(v / 100000).toFixed(v % 100000 === 0 ? 0 : 1)}L` : `₹${v}`}
-                    width={70}
-                  />
-                  <RechartsTooltip content={<LoansAdvancesTooltip />} cursor={{ fill: '#f8fafc' }} />
-                  <Bar dataKey="recovered" stackId="loans" fill="#10b981" name="Total Recovered" maxBarSize={32} />
-                  <Bar dataKey="disbursed" stackId="loans" fill="#4f46e5" radius={[4, 4, 0, 0]} name="Total Disbursed" maxBarSize={32} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Dev-only preview of every Payroll Run Status state, kept at the end of the dashboard for review */}
-      <PayrollRunStatePreview
-        counts={{
-          employees: activeRunBuProfile.employees,
-          processed: activeRunBuProfile.processed,
-          onHold: activeRunBuProfile.onHold,
-          fnfSettlement: activeRunBuProfile.fnfSettlement
-        }}
-        onRunPayroll={onNavigateToPayrollRun}
-      />
 
       {/* TDS Full Report Modal */}
       {isTdsReportOpen && (

@@ -62,6 +62,7 @@ const strVal = (val?: any, fallback = 'Not configured'): string => {
 
 export function buildPtFields(c: Record<string, any>): AuditFieldItem[] {
     return [
+        { label: 'PT Enabled', value: yesNo(c.enablePt ?? true) },
         { label: 'Effective From', value: formatDisplayDate(c.ptEffectiveFrom ?? DEFAULT_EFFECTIVE_FROM) },
         { label: 'State', value: strVal(c.ptState, 'Karnataka') },
         { label: 'PT Number / Registration ID', value: strVal(c.ptNumber, 'Not set') },
@@ -189,13 +190,19 @@ export function buildTdsFields(c: Record<string, any>, orgConfig?: Record<string
         { label: 'TDS Enabled', value: yesNo(c.enableTds ?? true) },
         { label: 'Effective From', value: formatDisplayDate(c.tdsEffectiveFrom ?? DEFAULT_EFFECTIVE_FROM) },
         { label: 'Financial Year', value: strVal(c.financialYear, 'Not selected') },
+        { label: 'Company Name', value: strVal(c.companyName, 'Not set') },
         { label: 'TAN Number', value: strVal(c.tan ?? orgConfig?.tanNumber, 'Not set in Organization Tax Details') },
         { label: 'PAN Number', value: strVal(c.orgPanNumber ?? orgConfig?.panNumber, 'Not set in Organization Tax Details') },
         { label: 'GST Number', value: strVal(c.orgGstin ?? orgConfig?.gstin, 'Not set in Organization Tax Details') },
+        { label: 'Deductor Name', value: strVal(c.deductorName, 'Not set') },
+        { label: 'Deductor Branch', value: strVal(c.deductorBranch, 'Not set') },
         { label: 'Address', value: strVal(c.address ?? c.tdsAddress ?? orgConfig?.address, 'Not set') },
         { label: 'Country / State', value: `${strVal(c.country ?? c.tdsCountry ?? orgConfig?.country, '-')} / ${strVal(c.state ?? c.tdsState ?? orgConfig?.state, '-')}` },
         { label: 'Town / City', value: strVal(c.townCity ?? c.tdsTownCity ?? orgConfig?.townCity, 'Not set') },
         { label: 'Zip / Postal Code', value: strVal(c.zipCode ?? c.tdsZipCode ?? orgConfig?.zipCode, 'Not set') },
+        { label: 'Address Change', value: strVal(c.deductorAddressChange, 'Not set') },
+        { label: 'STD Code / Phone Number', value: c.deductorStdCode || c.deductorPhone ? `${strVal(c.deductorStdCode, '-')} / ${strVal(c.deductorPhone, '-')}` : 'Not set' },
+        { label: 'Deductor Email Address', value: strVal(c.deductorEmail, 'Not set') },
         { label: 'Responsible Person Name', value: strVal(c.respName, 'Rajesh Kumar') },
         { label: 'Responsible Person Designation', value: strVal(c.respDesg, 'Finance Manager') },
         { label: "Father's Name", value: strVal(c.respFatherName, 'Not set') },
@@ -230,6 +237,7 @@ export async function recordStatutoryAuditVersion({
     nextFields,
     updatedBy = DEFAULT_AUDIT_USER,
     nowIso = new Date().toISOString(),
+    versionOnFieldChange = false,
 }: {
     target: string;
     section: StatutorySectionKey;
@@ -239,6 +247,8 @@ export async function recordStatutoryAuditVersion({
     nextFields: AuditFieldItem[];
     updatedBy?: string;
     nowIso?: string;
+    /** Create a new version whenever any field value changes (used by TDS, which has no Effective From). */
+    versionOnFieldChange?: boolean;
 }): Promise<AuditHistoryMap | null> {
     const configKey = `statutory_audit_history:${target}`;
     const { data, error: fetchError } = await supabase
@@ -261,7 +271,35 @@ export async function recordStatutoryAuditVersion({
     const effChanged = (previousEffectiveFrom || DEFAULT_EFFECTIVE_FROM) !== (nextEffectiveFrom || DEFAULT_EFFECTIVE_FROM);
     const updatedAtLabel = formatAuditTimestamp(nowIso);
 
-    if (existingList.length === 0) {
+    if (versionOnFieldChange) {
+        const before = new Map((previousFields || []).map(f => [f.label, f.value]));
+        const changed = nextFields
+            .filter(f => f.label !== 'Effective From' && before.has(f.label) && before.get(f.label) !== f.value)
+            .map(f => f.label);
+        const nextVersion = existingList.reduce((max, item) => Math.max(max, item.version || 0), 0) + 1;
+        const entry = (version: number, fields: AuditFieldItem[], changeSummary: string, idOffset = 0): AuditVersionEntry => ({
+            id: `${section}-v${version}-${Date.now() - idOffset}`,
+            version,
+            effectiveFrom: nextEffectiveFrom || DEFAULT_EFFECTIVE_FROM,
+            updatedBy,
+            updatedAt: nowIso,
+            updatedAtLabel,
+            changeSummary,
+            fields,
+        });
+        if (existingList.length === 0) {
+            if (previousFields && changed.length > 0) {
+                existingList.push(entry(1, previousFields, 'Initial Configuration', 1));
+                existingList.push(entry(2, nextFields, `Updated: ${changed.join(', ')}`));
+            } else {
+                existingList.push(entry(1, nextFields, 'Initial Configuration'));
+            }
+        } else if (changed.length > 0) {
+            existingList.push(entry(nextVersion, nextFields, `Updated: ${changed.join(', ')}`));
+        } else {
+            return historyMap; // nothing changed: no new entry
+        }
+    } else if (existingList.length === 0) {
         if (effChanged && previousFields) {
             existingList.push({
                 id: `${section}-v1-${Date.now() - 1}`,

@@ -98,6 +98,8 @@ const App: React.FC = () => {
   const [userRole, setUserRole] = useState<UserRole>('HR_MANAGER');
   const [currentView, setCurrentView] = useState<ViewState>(ViewState.HR_DASHBOARD_NEW);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [configSubModule, setConfigSubModule] = useState<string>('organization');
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -179,24 +181,28 @@ const App: React.FC = () => {
   }, [currentView, userRole, companies, auditLogs, employees]);
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden">
-      <Sidebar
-        currentView={currentView}
-        onChangeView={setCurrentView}
-        isOpen={isSidebarOpen}
-        setIsOpen={setIsSidebarOpen}
+    <div className="flex flex-col h-screen bg-[#F2F4F7] overflow-hidden">
+      <Header
+        toggleSidebar={toggleSidebar}
+        onAiClick={() => setIsAiModalOpen(true)}
         userRole={userRole}
+        onRoleSwitch={handleRoleSwitch}
       />
 
-      <div className="flex-1 flex flex-col h-screen overflow-hidden relative">
-        <Header
-          toggleSidebar={toggleSidebar}
-          onAiClick={() => setIsAiModalOpen(true)}
+      <div className="flex flex-1 min-h-0 overflow-hidden relative">
+        <Sidebar
+          currentView={currentView}
+          onChangeView={setCurrentView}
+          isOpen={isSidebarOpen}
+          setIsOpen={setIsSidebarOpen}
           userRole={userRole}
-          onRoleSwitch={handleRoleSwitch}
+          isCollapsed={isSidebarCollapsed}
+          onToggleCollapse={() => setIsSidebarCollapsed(prev => !prev)}
+          activeConfigSubModule={configSubModule}
+          onSelectConfigSubModule={setConfigSubModule}
         />
 
-        <div className="flex-1 overflow-y-auto scroll-smooth">
+        <div className="flex-1 min-w-0 h-full overflow-y-auto scroll-smooth bg-[#F2F4F7]">
           <ErrorBoundary>
 
             {/* SUPER ADMIN ROUTES */}
@@ -303,7 +309,7 @@ const App: React.FC = () => {
                 )}
                 {currentView === ViewState.HR_EXPENSES_CONFIG && <ExpenseSettings />}
                 {currentView === ViewState.LOANS_ADVANCES && <LoansAdvances userRole={userRole} />}
-                {currentView === ViewState.SETTINGS && <GlobalSettings userRole={userRole} />}
+                {currentView === ViewState.SETTINGS && <GlobalSettings userRole={userRole} initialModule={configSubModule} />}
                 {currentView === ViewState.HR_OPERATIONAL_CONFIG && <OperationalConfig />}
                 {currentView === ViewState.CHALLAN && <ChallanSettings />}
                 {currentView === ViewState.HR_UPLOAD_FORM16 && <UploadForm16 />}

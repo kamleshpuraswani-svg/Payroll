@@ -37,7 +37,12 @@ import {
   Wallet,
   Users,
   Percent,
-  Palmtree
+  Palmtree,
+  Home,
+  ArrowUpDown,
+  Filter,
+  Receipt,
+  CheckCircle
 } from 'lucide-react';
 import {
   ComposedChart,
@@ -848,11 +853,19 @@ const DateRangePickerDropdown: React.FC<DateRangePickerDropdownProps> = ({
 };
 
 const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, employeeId, onEdit, userRole }) => {
-  const [activeTab, setActiveTab] = useState<'HISTORY' | 'PROFILE' | 'INSIGHTS'>('HISTORY');
+  const [activeTab, setActiveTab] = useState<'PROFILE' | 'HISTORY' | 'INSIGHTS'>('PROFILE');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [employeeData, setEmployeeData] = useState<any>(null);
   const [appraisalMonth, setAppraisalMonth] = useState('');
+  const [arrearsPayoutMonth, setArrearsPayoutMonth] = useState('');
+  const [pfNumber, setPfNumber] = useState('');
+  const [esiNumber, setEsiNumber] = useState('');
   const [pranNumber, setPranNumber] = useState('');
+  const [dbPayslips, setDbPayslips] = useState<SalaryHistoryRow[]>([]);
+  const [historyPerPage, setHistoryPerPage] = useState<number>(10);
+  const [historySortKey, setHistorySortKey] = useState<'period' | 'gross' | 'deductions' | 'net' | 'status' | 'date'>('period');
+  const [historySortDir, setHistorySortDir] = useState<'asc' | 'desc'>('desc');
+  const [breakdownChartType, setBreakdownChartType] = useState<'donut' | 'bar'>('donut');
   const [isDataLoading, setIsDataLoading] = useState(false);
   const [lopYear, setLopYear] = useState('2025');
   const [reimbursementYear, setReimbursementYear] = useState('2025');
@@ -1121,12 +1134,78 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
               if (configData.config_value.appraisal_month) {
                 setAppraisalMonth(configData.config_value.appraisal_month);
               }
+              if (configData.config_value.arrears_payout_month) {
+                setArrearsPayoutMonth(configData.config_value.arrears_payout_month);
+              }
+              if (configData.config_value.pf_no) {
+                setPfNumber(configData.config_value.pf_no);
+              }
+              if (configData.config_value.esi_no) {
+                setEsiNumber(configData.config_value.esi_no);
+              }
               if (configData.config_value.pran_no) {
                 setPranNumber(configData.config_value.pran_no);
               }
             }
           } catch (e) {
             console.error('Error fetching appraisal month config:', e);
+          }
+
+          // Fetch real payslips for this employee from Supabase
+          try {
+            const empFilter = data.eid
+              ? `employee_id.eq.${employeeId},employee_id.eq.${data.eid}`
+              : `employee_id.eq.${employeeId}`;
+            const { data: slips } = await supabase
+              .from('payslips')
+              .select('id, employee_id, month, year, credited_date, net_pay, earnings, deductions, tax_donut, created_at')
+              .or(empFilter)
+              .order('year', { ascending: false });
+
+            if (Array.isArray(slips) && slips.length > 0) {
+              const monthNames = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+              const maskedBank = data.bank_account_no
+                ? `XXXX${String(data.bank_account_no).slice(-4)}`
+                : '-';
+              const mapped: SalaryHistoryRow[] = slips.map((p: any, idx: number) => {
+                const mNum = Number(p.month || 1);
+                const mLabel = monthNames[mNum] || String(p.month || '');
+                const periodLabel = `${mLabel} ${p.year || new Date().getFullYear()}`.trim();
+                const earningsArr = Array.isArray(p.earnings) ? p.earnings : [];
+                const deductionsArr = Array.isArray(p.deductions) ? p.deductions : [];
+                const sumItems = (arr: any[]) => arr.reduce((s, item) => s + Number(item?.amount || 0), 0);
+                const dedTotal = sumItems(deductionsArr);
+                const pfItem = deductionsArr.find((d: any) => /pf|provident/i.test(String(d?.name || '')));
+                const tdsItem = deductionsArr.find((d: any) => /tds|income\s*tax|^tax$/i.test(String(d?.name || '')));
+                const pfVal = pfItem ? Number(pfItem.amount || 0) : Number(p.tax_donut?.pf || 0);
+                const tdsVal = tdsItem ? Number(tdsItem.amount || 0) : Number(p.tax_donut?.tds || 0);
+                const netVal = Number(p.net_pay || 0);
+                const grossVal = earningsArr.length > 0 ? sumItems(earningsArr) : netVal + dedTotal;
+                const dateSrc = p.credited_date || p.created_at;
+                return {
+                  id: p.id || `slip-${idx}`,
+                  period: periodLabel,
+                  gross: grossVal,
+                  deductions: {
+                    pf: pfVal,
+                    tds: tdsVal,
+                    others: Math.max(0, dedTotal - pfVal - tdsVal),
+                  },
+                  net: netVal,
+                  status: 'Disbursed' as any,
+                  date: dateSrc ? new Date(dateSrc).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '/') : '-',
+                  bankAcc: maskedBank,
+                  createdBy: 'Super User',
+                  lastModifiedBy: 'Super User',
+                };
+              });
+              setDbPayslips(mapped);
+            } else {
+              setDbPayslips([]);
+            }
+          } catch (slipErr) {
+            console.warn('Could not load payslips for employee:', slipErr);
+            setDbPayslips([]);
           }
         }
       } catch (err) {
@@ -1217,11 +1296,36 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
     return SALARY_BREAKDOWN_DATA;
   }, [breakdownYear]);
 
-  // Pagination State
+  // Pagination & Sorting State
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
-  const totalPages = Math.ceil(MOCK_HISTORY_ROWS.length / itemsPerPage);
-  const paginatedRows = MOCK_HISTORY_ROWS.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const effectiveHistoryRows = useMemo(() => {
+    const rows = [...dbPayslips];
+    rows.sort((a, b) => {
+      const aDed = a.deductions.pf + a.deductions.tds + a.deductions.others;
+      const bDed = b.deductions.pf + b.deductions.tds + b.deductions.others;
+      let cmp = 0;
+      if (historySortKey === 'gross') cmp = a.gross - b.gross;
+      else if (historySortKey === 'deductions') cmp = aDed - bDed;
+      else if (historySortKey === 'net') cmp = a.net - b.net;
+      else if (historySortKey === 'status') cmp = a.status.localeCompare(b.status);
+      else if (historySortKey === 'date') cmp = a.date.localeCompare(b.date);
+      else cmp = a.period.localeCompare(b.period);
+      return historySortDir === 'asc' ? cmp : -cmp;
+    });
+    return rows;
+  }, [dbPayslips, historySortKey, historySortDir]);
+
+  const totalPages = Math.max(1, Math.ceil(effectiveHistoryRows.length / historyPerPage));
+  const paginatedRows = effectiveHistoryRows.slice((currentPage - 1) * historyPerPage, currentPage * historyPerPage);
+
+  const toggleHistorySort = (key: 'period' | 'gross' | 'deductions' | 'net' | 'status' | 'date') => {
+    if (historySortKey === key) {
+      setHistorySortDir(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setHistorySortKey(key);
+      setHistorySortDir('desc');
+    }
+  };
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -1731,172 +1835,256 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
   ];
   const peerMaxCtc = Math.max(...PEER_COMPARISON_DATA.map(p => p.ctc), 1);
 
+  const rawCtcValue = Number(employeeData?.ctc || 0);
+  const hasAssignedSalary = Boolean(employeeData?.salary_structure_id || rawCtcValue > 0);
+  const formatShortJoinDate = (val?: string | null) => {
+    if (!val) return '-';
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return val;
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mon = d.toLocaleString('en-GB', { month: 'short' });
+    return `${dd}/${mon}/${d.getFullYear()}`;
+  };
+  const formatShortMonthYear = (val?: string | null) => {
+    if (!val) return '-';
+    const str = String(val).trim();
+    const d = new Date(str);
+    if (!isNaN(d.getTime()) && /^\d{4}-\d{2}/.test(str)) {
+      return `${d.toLocaleString('en-GB', { month: 'short' })} ${d.getFullYear()}`;
+    }
+    const parts = str.split(/\s+/);
+    if (parts.length === 2) return `${parts[0].slice(0, 3)} ${parts[1]}`;
+    return str;
+  };
+  const employeeInitials = (() => {
+    const parts = String(employeeData?.name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'E';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  })();
+  const monthlyNetDisplay = hasAssignedSalary && salary
+    ? Math.max(0, Math.round(salary.monthlyGross - salary.employeeDeductions.reduce((sum: number, d: any) => sum + (d.monthly || 0), 0)))
+    : hasAssignedSalary
+    ? Math.round(rawCtcValue / 12)
+    : 0;
+
   return (
     <>
-    <div className="p-4 lg:p-8 max-w-[1600px] mx-auto animate-in fade-in duration-300">
-
-      {/* Navigation Header */}
-      <div className="flex items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-4">
-          <button
-            onClick={onBack}
-            className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors"
-          >
-            <ArrowLeft size={20} />
-          </button>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800">Employee Details</h1>
-            <p className="text-sm text-slate-500">View comprehensive payroll and profile history</p>
-          </div>
-        </div>
-
-        <button 
-           onClick={() => onEdit?.(employeeId)}
-           className="px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-xl font-bold text-sm hover:bg-slate-50 hover:text-sky-600 shadow-sm transition-all active:scale-95 flex items-center gap-2 group"
+    <div className="min-h-full bg-[#F2F4F7] flex flex-col animate-in fade-in duration-200">
+      {/* Staging Breadcrumb Bar */}
+      <div className="bg-white border-b border-[#EAECF0] px-6 py-3 flex items-center gap-2 text-[13px] text-[#667085]">
+        <button
+          type="button"
+          onClick={onBack}
+          className="hover:text-[#3538CD] transition-colors cursor-pointer flex items-center"
+          title="Employees Compensation"
         >
-           <Pencil size={18} className="group-hover:scale-110 transition-transform" />
-           <span>Edit Profile</span>
+          <Home size={15} />
         </button>
+        <span className="text-[#D0D5DD]">&gt;</span>
+        <button
+          type="button"
+          onClick={onBack}
+          className="hover:text-[#3538CD] transition-colors cursor-pointer font-medium"
+        >
+          Employees Compensation
+        </button>
+        <span className="text-[#D0D5DD]">&gt;</span>
+        <span className="text-[#444CE7] font-medium truncate">
+          {employeeData?.name || 'Employee Profile'}
+        </span>
       </div>
 
-      <div className="w-full">
+      <div className="p-6 space-y-5 max-w-[1600px] mx-auto w-full">
+        {/* 1. Staging Top Employee Header Card */}
+        <div className="bg-white rounded-xl border border-[#EAECF0] p-5 shadow-2xs flex flex-col lg:flex-row lg:items-start gap-5">
+          {/* Initials Circle */}
+          <div className="w-16 h-16 rounded-full bg-[#8098F9] text-white flex items-center justify-center font-semibold text-xl shrink-0">
+            {employeeData?.avatar_url ? (
+              <img src={employeeData.avatar_url} alt={employeeData?.name} className="w-full h-full rounded-full object-cover" />
+            ) : (
+              employeeInitials
+            )}
+          </div>
 
-        {/* Main Content Area */}
-        <div className="space-y-6">
-
-          {/* 1. Employee Header Card */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden p-6 flex flex-col md:flex-row gap-6 items-start md:items-center">
-            <div className="w-24 h-24 rounded-full bg-slate-100 border-4 border-slate-50 shadow-sm flex items-center justify-center overflow-hidden shrink-0">
-              <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?ixlib=rb-1.2.1&auto=format&fit=facearea&facepad=2&w=256&h=256&q=80" alt="Priya Sharma" className="w-full h-full object-cover" />
-            </div>
-
-            <div className="flex-1 space-y-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-2xl font-bold text-slate-800">{employeeData?.name || 'Loading...'}</h2>
-                <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-lg border border-indigo-100">{employeeData?.eid || '---'}</span>
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <h1 className="text-[19px] font-semibold text-[#101828]">
+                  {employeeData?.name || 'Loading...'}
+                </h1>
+                <span className="text-[15px] text-[#667085] font-normal">
+                  ({employeeData?.eid || '---'})
+                </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-x-8 gap-y-2 text-sm">
-                <div className="flex flex-col">
-                  <span className="text-slate-400 font-medium">Department</span>
-                  <span className="text-slate-700 font-semibold">{employeeData?.department || '---'}</span>
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-slate-400 font-medium">Date of Joining</span>
-                  <span className="text-slate-700 font-semibold">{employeeData?.join_date || '---'}</span>
-                </div>
-                {/* Hidden per user request */}
-                <div className="flex flex-col">
-                  <span className="text-slate-400 font-medium">Next Appraisal Due</span>
-                  <span className="text-purple-600 font-bold">
-                    {appraisalMonth ? `${appraisalMonth.substring(0, 3)} ${new Date().getFullYear()}` : '---'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                {/* Hidden per user request */}
-                {false && (
-                  <div className="flex items-center gap-1.5 px-3 py-1 bg-slate-50 border border-slate-200 rounded-full text-[11px] font-bold text-slate-600">
-                    <Clock size={12} className="text-slate-400" />
-                    Last Disbursal: 30 Nov 2025
-                  </div>
-                )}
+              <div className="flex items-center gap-2.5 shrink-0">
                 <button
-                  onClick={() => setShowAnnexureModal(true)}
-                  className="flex items-center gap-1.5 px-3 py-1 bg-indigo-50 border border-indigo-200 rounded-full text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 transition-colors"
+                  type="button"
+                  disabled={!hasAssignedSalary}
+                  onClick={() => hasAssignedSalary && setShowAnnexureModal(true)}
+                  className={`px-3.5 py-2 rounded-lg text-[13px] font-medium flex items-center gap-2 border transition-colors ${
+                    hasAssignedSalary
+                      ? 'bg-white border-[#8098F9] text-[#3538CD] hover:bg-[#F5F8FF] cursor-pointer'
+                      : 'bg-white border-[#EAECF0] text-[#98A2B3] cursor-not-allowed opacity-60'
+                  }`}
                 >
-                  <FileText size={12} /> View Salary Annexure
+                  <FileText size={15} />
+                  <span>View Salary Annexure</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEdit?.(employeeId)}
+                  className="px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium flex items-center gap-2 shadow-2xs transition-colors cursor-pointer"
+                >
+                  <Pencil size={15} />
+                  <span>Edit Payroll Profile</span>
                 </button>
               </div>
             </div>
-          </div>
 
-          {/* 2. Tab Navigation */}
-          <div className="flex border-b border-slate-200 gap-8 shrink-0 bg-white px-6 rounded-t-xl">
-            <button
-              onClick={() => setActiveTab('HISTORY')}
-              className={`py-4 text-sm font-bold border-b-2 transition-all ${activeTab === 'HISTORY' ? 'border-purple-600 text-purple-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-            >
-              Salary History
-            </button>
-            <button
-              onClick={() => setActiveTab('PROFILE')}
-              className={`py-4 text-sm font-bold border-b-2 transition-all ${activeTab === 'PROFILE' ? 'border-purple-600 text-purple-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-            >
-              Profile Details
-            </button>
-            <button
-              onClick={() => setActiveTab('INSIGHTS')}
-              className={`py-4 text-sm font-bold border-b-2 transition-all ${activeTab === 'INSIGHTS' ? 'border-purple-600 text-purple-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-            >
-              Salary Insights
-            </button>
+            {/* 7 Metadata Columns */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-5 mt-4 pt-1">
+              <div>
+                <div className="text-[12px] text-[#667085]">Department</div>
+                <div className="text-[13.5px] font-medium text-[#101828] mt-1">{employeeData?.department || '-'}</div>
+              </div>
+              <div>
+                <div className="text-[12px] text-[#667085]">Date of Joining</div>
+                <div className="text-[13.5px] font-medium text-[#101828] mt-1">{formatShortJoinDate(employeeData?.join_date)}</div>
+              </div>
+              <div>
+                <div className="text-[12px] text-[#667085]">Current CTC</div>
+                <div className="text-[13.5px] font-medium text-[#101828] mt-1 tabular-nums">
+                  {hasAssignedSalary ? formatINR(rawCtcValue) : '-'}
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] text-[#667085]">Monthly Net</div>
+                <div className="text-[13.5px] font-medium text-[#101828] mt-1 tabular-nums">
+                  {hasAssignedSalary ? formatINR(monthlyNetDisplay) : '-'}
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] text-[#667085]">Effective From</div>
+                <div className="text-[13.5px] font-medium text-[#101828] mt-1">
+                  {hasAssignedSalary ? formatShortMonthYear(employeeData?.effective_date) : '-'}
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] text-[#667085]">Arrears Payout Month</div>
+                <div className="text-[13.5px] font-medium text-[#101828] mt-1">
+                  {hasAssignedSalary ? formatShortMonthYear(arrearsPayoutMonth || employeeData?.effective_date) : '-'}
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] text-[#667085]">Appraisal Month</div>
+                <div className="text-[13.5px] font-medium text-[#101828] mt-1">
+                  {appraisalMonth || '-'}
+                </div>
+              </div>
+            </div>
           </div>
+        </div>
+
+        {/* 2. Staging 3-Tab Pill Navigation Strip */}
+        <div className="bg-white rounded-xl border border-[#EAECF0] px-3 py-2 flex items-center gap-2 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setActiveTab('PROFILE')}
+            className={`px-4 py-2 rounded-lg text-[13.5px] transition-colors cursor-pointer ${
+              activeTab === 'PROFILE'
+                ? 'bg-[#EEF4FF] text-[#3538CD] font-semibold'
+                : 'text-[#475467] hover:text-[#101828] hover:bg-[#F9FAFB] font-medium'
+            }`}
+          >
+            Salary Profile
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('HISTORY')}
+            className={`px-4 py-2 rounded-lg text-[13.5px] transition-colors cursor-pointer ${
+              activeTab === 'HISTORY'
+                ? 'bg-[#EEF4FF] text-[#3538CD] font-semibold'
+                : 'text-[#475467] hover:text-[#101828] hover:bg-[#F9FAFB] font-medium'
+            }`}
+          >
+            Salary History
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('INSIGHTS')}
+            className={`px-4 py-2 rounded-lg text-[13.5px] transition-colors cursor-pointer ${
+              activeTab === 'INSIGHTS'
+                ? 'bg-[#EEF4FF] text-[#3538CD] font-semibold'
+                : 'text-[#475467] hover:text-[#101828] hover:bg-[#F9FAFB] font-medium'
+            }`}
+          >
+            Salary Insights
+          </button>
+        </div>
+
+        <div className="space-y-5">
 
           {activeTab === 'INSIGHTS' ? (
-            <div className="space-y-6 animate-in fade-in duration-300">
-
-              {/* 3. Salary Trend Graphs Container */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full items-stretch">
-                
-                {/* Gross vs. Net Pay Trend */}
-                <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm w-full col-span-1 lg:col-span-2">
-                <div className="flex justify-between items-center mb-4">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                    <TrendingUp size={18} className="text-purple-600" />
-                    Gross vs. Net Pay Trend
-                  </h3>
-                  <div className="flex items-center gap-6">
-                    <DateRangePickerDropdown
-                      selectedPreset={grossDatePreset}
-                      customRange={grossCustomRange}
-                      isOpen={grossDateDropdownOpen}
-                      onToggle={() => setGrossDateDropdownOpen((prev) => !prev)}
-                      onSelectPreset={(id) => {
-                        setGrossDatePreset(id);
-                        setGrossDateDropdownOpen(false);
-                      }}
-                      onApplyCustom={(val) => {
-                        setGrossCustomRange(val);
-                        setGrossDatePreset('CUSTOM');
-                        setGrossDateDropdownOpen(false);
-                      }}
-                      dropdownRef={grossDropdownRef}
-                      label={getDateRangeLabel(grossDatePreset, grossCustomRange)}
-                    />
+            <div className="space-y-5 animate-in fade-in duration-200">
+              {/* 1. Gross vs. Net Pay Trend (Full Width Staging Card) */}
+              <div className="bg-white p-6 rounded-xl border border-[#EAECF0] shadow-2xs w-full">
+                <div className="flex flex-wrap justify-between items-center gap-3 mb-3">
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-[15px] font-semibold text-[#101828]">Gross vs. Net Pay Trend</h3>
+                    <span title="Monthly comparison of Gross Salary and Net Pay">
+                      <Info size={14} className="text-[#98A2B3]" />
+                    </span>
                   </div>
+                  <DateRangePickerDropdown
+                    selectedPreset={grossDatePreset}
+                    customRange={grossCustomRange}
+                    isOpen={grossDateDropdownOpen}
+                    onToggle={() => setGrossDateDropdownOpen((prev) => !prev)}
+                    onSelectPreset={(id) => {
+                      setGrossDatePreset(id);
+                      setGrossDateDropdownOpen(false);
+                    }}
+                    onApplyCustom={(val) => {
+                      setGrossCustomRange(val);
+                      setGrossDatePreset('CUSTOM');
+                      setGrossDateDropdownOpen(false);
+                    }}
+                    dropdownRef={grossDropdownRef}
+                    label={getDateRangeLabel(grossDatePreset, grossCustomRange)}
+                  />
                 </div>
-                <div className="flex justify-center items-center gap-6 mb-4 text-xs font-bold text-slate-600 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 bg-[#4f46e5] rounded-sm"></div> Gross Salary
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 bg-[#22c55e] rounded-sm"></div> Net Pay
-                  </div>
+                <div className="flex justify-end items-center gap-5 mb-4 text-[12px] font-medium text-[#475467]">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-[#8098F9]"></span> Gross Salary
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-[#47CD89]"></span> Net Pay
+                  </span>
                 </div>
                 <div className="h-64 w-full">
                   {graphData.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={graphData} margin={{ top: 20, right: 0, left: 0, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                        <XAxis dataKey="monthLabel" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} dy={10} />
-                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} allowDecimals={false} />
+                      <ComposedChart data={graphData} margin={{ top: 10, right: 12, left: 10, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
+                        <XAxis dataKey="monthLabel" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#667085' }} dy={8} />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#667085' }} tickFormatter={(v) => Number(v).toLocaleString('en-IN')} />
                         <RechartsTooltip
-                          cursor={{ fill: '#f8fafc' }}
+                          cursor={{ fill: '#F9FAFB' }}
                           content={({ active, payload, label }) => {
                             if (active && payload && payload.length) {
                               const gross = payload.find((p: any) => p.dataKey === 'gross')?.value || 0;
                               const net = payload.find((p: any) => p.dataKey === 'net')?.value || 0;
                               return (
-                                <div className="bg-white p-3 border border-slate-200 rounded-lg shadow-lg text-xs min-w-[160px]">
-                                  <p className="font-bold text-slate-800 mb-2 border-b border-slate-100 pb-1.5">{label}</p>
-                                  <div className="space-y-1.5">
-                                    <div className="flex justify-between items-center text-[#4f46e5]">
-                                      <span>Gross:</span>
+                                <div className="bg-white p-3 border border-[#EAECF0] rounded-lg shadow-lg text-xs min-w-[160px]">
+                                  <p className="font-semibold text-[#101828] mb-2 border-b border-[#EAECF0] pb-1.5">{label}</p>
+                                  <div className="space-y-1">
+                                    <div className="flex justify-between items-center text-[#3538CD]">
+                                      <span>Gross Salary:</span>
                                       <span className="font-semibold">{formatINR(gross as number)}</span>
                                     </div>
-                                    <div className="flex justify-between items-center text-[#22c55e]">
+                                    <div className="flex justify-between items-center text-[#17B26A]">
                                       <span>Net Pay:</span>
                                       <span className="font-semibold">{formatINR(net as number)}</span>
                                     </div>
@@ -1907,25 +2095,27 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
                             return null;
                           }}
                         />
-                        <Bar dataKey="gross" fill="#4f46e5" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="net" fill="#22c55e" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="gross" fill="#8098F9" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                        <Bar dataKey="net" fill="#47CD89" radius={[4, 4, 0, 0]} maxBarSize={28} />
                       </ComposedChart>
                     </ResponsiveContainer>
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-slate-400 text-sm italic">
+                    <div className="w-full h-full flex items-center justify-center text-[#667085] text-sm">
                       No salary data available for selected range
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Salary Revision History */}
-              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm w-full col-span-1 lg:col-span-2">
-                <div className="flex justify-between items-center mb-4">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                    <TrendingUp size={18} className="text-purple-600" />
-                    Salary Revision History
-                  </h3>
+              {/* 2. Salary Revision History */}
+              <div className="bg-white p-6 rounded-xl border border-[#EAECF0] shadow-2xs w-full">
+                <div className="flex flex-wrap justify-between items-center gap-3 mb-3">
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-[15px] font-semibold text-[#101828]">Salary Revision History</h3>
+                    <span title="Monthly CTC revision milestones">
+                      <Info size={14} className="text-[#98A2B3]" />
+                    </span>
+                  </div>
                   <DateRangePickerDropdown
                     selectedPreset={salaryTrendDatePreset}
                     customRange={salaryTrendCustomRange}
@@ -1946,323 +2136,66 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
                     isYearOnly={true}
                   />
                 </div>
-
-                <div className="h-72 w-full">
+                <div className="flex justify-end items-center gap-5 mb-4 text-[12px] font-medium text-[#475467]">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-[#8098F9]"></span> Monthly CTC
+                  </span>
+                  <span className="text-[#444CE7]">↑ Increment</span>
+                  <span className="text-[#F04438]">↓ Decrement</span>
+                </div>
+                <div className="h-64 w-full">
                   {salaryTrendData.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={salaryTrendData} margin={{ top: 38, right: 30, left: 10, bottom: 8 }}>
-                        <defs>
-                          <linearGradient id="salaryTrendLineGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                            {salaryTrendGradientStops.map((stop, i) => (
-                              <stop key={i} offset={stop.offset} stopColor={stop.stopColor} />
-                            ))}
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                        <XAxis dataKey="monthLabel" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} dy={10} />
-                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} allowDecimals={false} domain={[0, 'auto']} />
+                      <ComposedChart data={salaryTrendData} margin={{ top: 24, right: 20, left: 10, bottom: 4 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
+                        <XAxis dataKey="monthLabel" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#667085' }} dy={8} />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#667085' }} allowDecimals={false} domain={[0, 'auto']} tickFormatter={(v) => Number(v).toLocaleString('en-IN')} />
                         <RechartsTooltip
-                          cursor={{ fill: 'rgba(241, 245, 249, 0.6)' }}
+                          cursor={{ fill: '#F9FAFB' }}
                           content={({ active, payload }) => {
                             if (active && payload && payload.length) {
                               const row = payload[0].payload;
                               return (
-                                <div className="bg-white p-3 border border-slate-200 rounded-lg shadow-lg text-xs min-w-[260px]">
-                                  <p className="font-bold text-slate-800 mb-2 border-b border-slate-100 pb-1.5">{row.period}</p>
-                                  <div className="flex justify-between items-center gap-4 text-slate-600">
-                                    <span className="whitespace-nowrap">Previous Monthly CTC:</span>
-                                    <span className="font-semibold whitespace-nowrap">{formatINR(row.prevGross)}</span>
+                                <div className="bg-white p-3 border border-[#EAECF0] rounded-lg shadow-lg text-xs min-w-[220px]">
+                                  <p className="font-semibold text-[#101828] mb-2 border-b border-[#EAECF0] pb-1.5">{row.period}</p>
+                                  <div className="flex justify-between items-center gap-4 text-[#475467]">
+                                    <span>Previous Monthly CTC:</span>
+                                    <span className="font-medium">{formatINR(row.prevGross)}</span>
                                   </div>
-                                  <div className="flex justify-between items-center gap-4 text-[#4f46e5] pt-1">
-                                    <span className="whitespace-nowrap font-medium">Revised Monthly CTC:</span>
-                                    <span className="font-bold whitespace-nowrap">{formatINR(row.gross)}</span>
+                                  <div className="flex justify-between items-center gap-4 text-[#3538CD] pt-1">
+                                    <span>Revised Monthly CTC:</span>
+                                    <span className="font-semibold">{formatINR(row.gross)}</span>
                                   </div>
-                                  {row.isDecrement ? (
-                                    <div className="flex justify-between items-center gap-4 text-[#dc2626] pt-1.5 mt-1.5 border-t border-slate-100">
-                                      <span className="whitespace-nowrap font-medium">Decrement:</span>
-                                      <span className="font-bold whitespace-nowrap">-{formatINR(row.decrementAmount)}</span>
-                                    </div>
-                                  ) : (
-                                    <div className="flex justify-between items-center gap-4 text-[#7c3aed] pt-1.5 mt-1.5 border-t border-slate-100">
-                                      <span className="whitespace-nowrap font-medium">Increment:</span>
-                                      <span className="font-bold whitespace-nowrap">+{formatINR(row.incrementAmount)}</span>
-                                    </div>
-                                  )}
                                 </div>
                               );
                             }
                             return null;
                           }}
                         />
-                        <Bar
-                          dataKey="gross"
-                          barSize={36}
-                          radius={[6, 6, 0, 0]}
-                          fill="#4f46e5"
-                          fillOpacity={0.85}
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="gross"
-                          stroke="url(#salaryTrendLineGradient)"
-                          strokeWidth={2.5}
-                          dot={(props: any) => {
-                            const { cx, cy, payload, key } = props;
-                            if (payload.isDecrement) {
-                              const badgeLabel = `↓ -${formatINR(payload.decrementAmount)}`;
-                              const badgeWidth = Math.max(70, badgeLabel.length * 6.5);
-                              return (
-                                <g key={key}>
-                                  <rect x={cx - badgeWidth / 2} y={cy - 25} width={badgeWidth} height={18} rx={4} fill="#fee2e2" stroke="#fca5a5" />
-                                  <text x={cx} y={cy - 12} fill="#dc2626" fontSize="10" fontWeight="bold" textAnchor="middle">
-                                    {badgeLabel}
-                                  </text>
-                                  <circle cx={cx} cy={cy} r={7} fill="#ef4444" fillOpacity={0.25} />
-                                  <circle cx={cx} cy={cy} r={4.5} fill="#ef4444" stroke="#fff" strokeWidth={1.5} />
-                                </g>
-                              );
-                            }
-                            if (payload.isIncrement) {
-                              const badgeLabel = `↑ +${formatINR(payload.incrementAmount)}`;
-                              const badgeWidth = Math.max(70, badgeLabel.length * 6.5);
-                              return (
-                                <g key={key}>
-                                  <rect x={cx - badgeWidth / 2} y={cy - 25} width={badgeWidth} height={18} rx={4} fill="#f3e8ff" stroke="#d8b4fe" />
-                                  <text x={cx} y={cy - 12} fill="#7c3aed" fontSize="10" fontWeight="bold" textAnchor="middle">
-                                    {badgeLabel}
-                                  </text>
-                                  <circle cx={cx} cy={cy} r={4} fill="#7c3aed" stroke="#fff" strokeWidth={1.5} />
-                                </g>
-                              );
-                            }
-                            return <circle key={key} cx={cx} cy={cy} r={3} fill="#4f46e5" stroke="#fff" strokeWidth={1.5} />;
-                          }}
-                        />
+                        <Bar dataKey="gross" barSize={32} radius={[4, 4, 0, 0]} fill="#8098F9" />
+                        <Line type="monotone" dataKey="gross" stroke="#444CE7" strokeWidth={2} dot={{ r: 3, fill: '#444CE7' }} />
                       </ComposedChart>
                     </ResponsiveContainer>
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 text-sm italic py-12">
-                      <TrendingUp size={28} className="text-slate-300 mb-2 stroke-1" />
+                    <div className="w-full h-full flex items-center justify-center text-[#667085] text-sm">
                       No salary revisions in this period
                     </div>
                   )}
                 </div>
               </div>
 
-
-              {/* Total Tax Liability & TDS Tracking Card */}
-              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm w-full flex flex-col justify-center">
-                <div className="flex justify-between items-center mb-4">
-                  <div>
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      <Calculator size={18} className="text-rose-600" />
-                      Total Tax Liability
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-1 font-medium ml-6 border bg-slate-100 rounded px-2 py-0.5 inline-block">{(employeeData?.tax_regime || 'New Tax Regime').replace(/\s*\(\d{4}\)/, '')}</p>
-                  </div>
-                  <div className="flex items-center gap-6">
-                    <select
-                      value={taxYear}
-                      onChange={(e) => setTaxYear(e.target.value)}
-                      className="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-lg px-3 py-1.5 focus:outline-none focus:border-rose-500 cursor-pointer hover:bg-slate-100 transition-colors"
-                    >
-                      <option value="2026">FY 2026-27</option>
-                      <option value="2025">FY 2025-26</option>
-                      <option value="2024">FY 2024-25</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex items-baseline gap-2 mt-2 ml-6">
-                  <span className="text-3xl font-black text-slate-800">{formatINR(estimatedAnnualTax)}</span>
-                  <span className="text-xs font-semibold text-slate-400">estimated</span>
-                </div>
-
-                <div className="ml-6 mt-4">
-                  <div className="flex justify-between text-xs font-bold text-slate-600 mb-1.5">
-                    <span>TDS Deducted (YTD): <strong className="text-slate-800">{formatINR(tdsDeductedYtd)}</strong></span>
-                    <span>{tdsDeductedPercent}%</span>
-                  </div>
-                  <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                    <div className="bg-rose-500 h-2.5 rounded-full" style={{ width: `${tdsDeductedPercent}%` }}></div>
-                  </div>
-                  <p className="text-xs font-semibold text-slate-500 mt-1.5">
-                    {tdsRemaining > 0
-                      ? `Remaining ${formatINR(tdsRemaining)} to be deducted over the rest of the financial year`
-                      : 'Tax liability fully deducted for this financial year'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Outstanding Loan/Advance Balance Card */}
-              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm w-full flex flex-col justify-center h-full">
-                <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                    <CreditCard size={18} className="text-blue-600" />
-                    Outstanding Loan/Advance Summary
-                  </h3>
-                  <div className="flex items-center bg-slate-100 rounded-lg p-0.5" role="tablist" aria-label="Loan/Advance status filter">
-                    {([
-                      { key: 'ACTIVE', label: 'Active' },
-                      { key: 'CLOSED', label: 'Closed' },
-                    ] as { key: RepaymentViewFilter; label: string }[]).map(opt => (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={repaymentFilter === opt.key}
-                        onClick={() => handleRepaymentFilterChange(opt.key)}
-                        className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all cursor-pointer ${
-                          repaymentFilter === opt.key
-                            ? 'bg-white text-slate-800 shadow-sm'
-                            : 'text-slate-500 hover:text-slate-700'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 3 Summary Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
-                  {repaymentFilter === 'CLOSED' ? (
-                    <>
-                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between mb-0.5">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Approved</span>
-                        </div>
-                        <span className="text-base sm:text-lg font-black text-slate-700">{formatINR(repaymentSummary.closedDisbursed)}</span>
-                      </div>
-                      <div className="bg-emerald-50/60 border border-emerald-100 rounded-lg p-2.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between mb-0.5">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Repaid</span>
-                        </div>
-                        <span className="text-base sm:text-lg font-black text-emerald-600">{formatINR(repaymentSummary.closedRepaid)}</span>
-                      </div>
-                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between mb-0.5">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Closed</span>
-                        </div>
-                        <span className="text-base sm:text-lg font-black text-slate-700">{repaymentSummary.closedCount}</span>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="bg-rose-50/60 border border-rose-100 rounded-lg p-2.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between mb-0.5">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Outstanding</span>
-                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                        </div>
-                        <span className="text-base sm:text-lg font-black text-rose-600">{formatINR(repaymentSummary.outstanding)}</span>
-                      </div>
-                      <div className="bg-emerald-50/60 border border-emerald-100 rounded-lg p-2.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between mb-0.5">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Paid</span>
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        </div>
-                        <span className="text-base sm:text-lg font-black text-emerald-600">{formatINR(repaymentSummary.activePaid)}</span>
-                      </div>
-                      <div className="bg-blue-50/60 border border-blue-100 rounded-lg p-2.5 flex flex-col justify-between">
-                        <div className="flex items-center justify-between mb-0.5">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Upcoming EMI</span>
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                        </div>
-                        <span className="text-base sm:text-lg font-black text-blue-600">
-                          {formatINR(repaymentSummary.upcomingEmi)} <span className="text-[11px] font-semibold text-slate-400">/ mo</span>
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                {/* Loan */}
-                <div className="mb-3.5">
-                  {renderRepaymentSection({
-                    label: 'Loan',
-                    singular: 'Loan',
-                    plural: 'loans',
-                    allItems: MOCK_LOANS,
-                    items: visibleLoans,
-                    index: activeLoanIndex,
-                    setIndex: setActiveLoanIndex,
-                    accent: 'blue',
-                  })}
-                </div>
-
-                <div className="border-t border-slate-100 my-3"></div>
-
-                {/* Salary Advance */}
-                {renderRepaymentSection({
-                  label: 'Salary Advance',
-                  singular: 'Advance',
-                  plural: 'salary advances',
-                  allItems: MOCK_ADVANCES,
-                  items: visibleAdvances,
-                  index: activeAdvanceIndex,
-                  setIndex: setActiveAdvanceIndex,
-                  accent: 'amber',
-                })}
-              </div>
-
-              {/* CTC Annual Trend Chart */}
-              {userRole === 'CEO' && (
-                <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm w-full flex flex-col justify-center">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      <TrendingUp size={18} className="text-emerald-600" />
-                      Cost to Company — Annual Trend
-                    </h3>
-                  </div>
-                  
-                  <div className="flex-1 w-full min-h-[200px]">
-                    <ResponsiveContainer width="100%" height={220}>
-                      <ComposedChart data={CTC_TREND_DATA} margin={{ top: 20, right: 10, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                        <XAxis 
-                          dataKey="year" 
-                          axisLine={false} 
-                          tickLine={false} 
-                          tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} 
-                          dy={10}
-                        />
-                        <YAxis 
-                          axisLine={false} 
-                          tickLine={false} 
-                          tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} 
-                          tickFormatter={(value) => `${value / 100000}L`}
-                        />
-                        <RechartsTooltip content={<CtcTooltip />} cursor={{ fill: '#f8fafc' }} />
-                        <Line 
-                          type="monotone" 
-                          dataKey="ctc" 
-                          stroke="#10b981" 
-                          strokeWidth={3}
-                          dot={{ r: 4, fill: '#fff', stroke: '#10b981', strokeWidth: 2 }}
-                          activeDot={{ r: 6, fill: '#10b981', stroke: '#fff', strokeWidth: 2 }}
-                        />
-                      </ComposedChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-center text-xs font-semibold text-slate-600">
-                    <span className="bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-100 flex items-center gap-1 shadow-sm">
-                      ▲ 66% CTC growth over 4 years
-                    </span>
-                  </div>
-                </div>
-              )}
-
-                {/* Salary Breakdown Pie Chart */}
-                <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      Salary Breakdown
-                    </h3>
-                    <div className="flex items-center gap-6">
+              {/* Bottom 2-Column Staging Charts: Salary Breakdown + Loss of Pay (LOP) Trend */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* 3. Salary Breakdown */}
+                <div className="bg-white p-6 rounded-xl border border-[#EAECF0] shadow-2xs flex flex-col">
+                  <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+                    <h3 className="text-[15px] font-semibold text-[#101828]">Salary Breakdown</h3>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[12px] text-[#667085]">Effective Month:</span>
                       <select
                         value={breakdownYear}
                         onChange={(e) => setBreakdownYear(e.target.value)}
-                        className="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-lg px-3 py-1.5 focus:outline-none focus:border-purple-500 cursor-pointer hover:bg-slate-100 transition-colors"
+                        className="bg-white border border-[#EAECF0] text-[#344054] text-[12px] font-medium rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#444CE7] cursor-pointer"
                       >
                         {MOCK_HISTORY_ROWS.slice(0, 10).map((row) => (
                           <option key={row.id} value={row.period}>
@@ -2270,893 +2203,498 @@ const EmployeeSalaryHistory: React.FC<EmployeeSalaryHistoryProps> = ({ onBack, e
                           </option>
                         ))}
                       </select>
+                      <button
+                        type="button"
+                        onClick={() => setBreakdownChartType(prev => prev === 'donut' ? 'bar' : 'donut')}
+                        className="px-3 py-1.5 bg-white border border-[#D0D5DD] hover:bg-[#F9FAFB] text-[#344054] rounded-lg text-[12px] font-medium transition-colors cursor-pointer"
+                      >
+                        Change chart type
+                      </button>
                     </div>
                   </div>
-                  
-                  <div className="flex flex-col items-center justify-center relative min-h-[220px]">
-                    <ResponsiveContainer width="100%" height={240}>
-                      <RechartsPieChart>
-                        <Pie
-                          data={currentBreakdownData}
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={65}
-                          outerRadius={95}
-                          paddingAngle={3}
-                          dataKey="value"
-                          stroke="none"
-                        >
-                          {currentBreakdownData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={entry.fill} />
-                          ))}
-                        </Pie>
-                        <RechartsTooltip 
-                          formatter={(value: any) => formatINR(value)}
-                          cursor={{ fill: '#f8fafc' }}
-                          contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px', fontWeight: 'bold' }}
-                        />
-                      </RechartsPieChart>
-                    </ResponsiveContainer>
-                    
-                    {/* Inner Text for Donut */}
-                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center pt-2">
-                      <span className="text-xs font-bold text-slate-500">Annual</span>
-                      <span className="text-sm font-black text-slate-800">CTC</span>
-                    </div>
-                  </div>
-
-                  {/* Legends */}
-                  <div className="flex flex-wrap justify-center items-center gap-x-5 gap-y-3 mt-4 text-[10px] font-bold text-slate-600">
-                    {currentBreakdownData.map((entry, idx) => (
-                      <div key={idx} className="flex items-center gap-1.5">
-                        <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: entry.fill }}></div> 
-                        {entry.name}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* LOP Trend Chart */}
-                <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-[280px] h-full">
-                    <div className="flex justify-between items-center mb-4">
-                      <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                        <TrendingUp size={18} className="text-rose-600" />
-                        Loss of Pay (LOP) Trend
-                      </h3>
-                      <div className="flex items-center gap-6">
-                        <DateRangePickerDropdown
-                          selectedPreset={lopDatePreset}
-                          customRange={lopCustomRange}
-                          isOpen={lopDateDropdownOpen}
-                          onToggle={() => setLopDateDropdownOpen((prev) => !prev)}
-                          onSelectPreset={(id) => {
-                            setLopDatePreset(id);
-                            setLopDateDropdownOpen(false);
-                          }}
-                          onApplyCustom={(val) => {
-                            setLopCustomRange(val);
-                            setLopDatePreset('CUSTOM');
-                            setLopDateDropdownOpen(false);
-                          }}
-                          dropdownRef={lopDropdownRef}
-                          label={getDateRangeLabel(lopDatePreset, lopCustomRange)}
-                        />
-                      </div>
-                    </div>
-                    
-                    <div className="flex-1 w-full min-h-[200px]">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <ComposedChart data={currentLopData} margin={{ top: 20, right: 10, left: -20, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                          <XAxis 
-                            dataKey="month" 
-                            axisLine={false} 
-                            tickLine={false} 
-                            tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} 
-                            dy={10} 
-                          />
-                          <YAxis 
-                            axisLine={false} 
-                            tickLine={false} 
-                            tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} 
-                            allowDecimals={false}
-                          />
-                          <RechartsTooltip content={<LopCustomTooltip />} cursor={{ fill: '#fff1f2', opacity: 0.4 }} />
-                          <Line 
-                            type="monotone" 
-                            dataKey="lop" 
-                            stroke="#e11d48" 
-                            strokeWidth={3}
-                            dot={{ r: 4, fill: '#fff', stroke: '#e11d48', strokeWidth: 2 }}
-                            activeDot={{ r: 6, fill: '#e11d48', stroke: '#fff', strokeWidth: 2 }}
-                          />
-                        </ComposedChart>
-                      </ResponsiveContainer>
-                    </div>
-                </div>
-
-                {/* Reimbursement Claims Chart */}
-                <div className="hidden bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-[280px] h-full">
-                    <div className="flex justify-between items-center mb-4">
-                      <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                        <DollarSign size={18} className="text-sky-500" />
-                        Expenses & Reimbursement Summary
-                      </h3>
-                      <div className="flex items-center gap-6">
-                        <select
-                          value={reimbursementYear}
-                          onChange={(e) => setReimbursementYear(e.target.value)}
-                          className="bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-lg px-3 py-1.5 focus:outline-none focus:border-sky-500 cursor-pointer hover:bg-slate-100 transition-colors"
-                        >
-                          <option value="2025">2025</option>
-                          <option value="2024">2024</option>
-                          <option value="2023">2023</option>
-                        </select>
-                      </div>
-                    </div>
-                    
-                    <div className="flex-1 w-full min-h-[200px]">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <ComposedChart data={getReimbursementData(reimbursementYear)} margin={{ top: 20, right: 10, left: -20, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                          <XAxis 
-                            dataKey="month" 
-                            axisLine={false} 
-                            tickLine={false} 
-                            tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} 
-                            dy={10}
-                          />
-                          <YAxis 
-                            axisLine={false} 
-                            tickLine={false} 
-                            tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }} 
-                            allowDecimals={false}
-                          />
-                          <RechartsTooltip content={<ReimbursementTooltip />} cursor={{ fill: '#f8fafc' }} />
-                          <Bar dataKey="Travel" stackId="a" fill="#3b82f6" radius={[0, 0, 0, 0]} maxBarSize={30} />
-                          <Bar dataKey="Food" stackId="a" fill="#f59e0b" radius={[0, 0, 0, 0]} maxBarSize={30} />
-                          <Bar dataKey="Communication" stackId="a" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={30} />
-                          <Bar dataKey="Pending" fill="#cbd5e1" radius={[4, 4, 0, 0]} maxBarSize={8} />
-                        </ComposedChart>
-                      </ResponsiveContainer>
-                    </div>
-
-                </div>
-
-                {/* Expense Claims by Category & Status */}
-                <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-[280px] h-full col-span-1">
-                    <div className="flex justify-between items-center mb-4">
-                      <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                        <DollarSign size={18} className="text-sky-500" />
-                        Expenses & Reimbursement Summary
-                      </h3>
-                      <DateRangePickerDropdown
-                        selectedPreset={expenseDatePreset}
-                        customRange={expenseCustomRange}
-                        isOpen={expenseDateDropdownOpen}
-                        onToggle={() => setExpenseDateDropdownOpen((prev) => !prev)}
-                        onSelectPreset={(id) => {
-                          setExpenseDatePreset(id);
-                          setExpenseDateDropdownOpen(false);
-                        }}
-                        onApplyCustom={(val) => {
-                          setExpenseCustomRange(val);
-                          setExpenseDatePreset('CUSTOM');
-                          setExpenseDateDropdownOpen(false);
-                        }}
-                        dropdownRef={expenseDropdownRef}
-                        label={getDateRangeLabel(expenseDatePreset, expenseCustomRange)}
-                      />
-                    </div>
-
-                    <div className="flex justify-end items-center gap-4 mb-4 text-xs font-bold text-slate-600 flex-wrap">
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-3 h-3 bg-emerald-700 rounded-sm"></div> Settled
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-3 h-3 bg-emerald-300 rounded-sm"></div> Approved
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-3 h-3 bg-amber-400 rounded-sm"></div> Pending
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-3 h-3 bg-rose-500 rounded-sm"></div> Rejected
-                      </div>
-                    </div>
-
-                    <div className="flex-1 w-full min-h-[200px] overflow-x-auto">
-                      <div style={{ minWidth: `${Math.max(560, currentExpenseClaimsData.length * 110)}px`, height: '100%' }}>
-                        <ResponsiveContainer width="100%" height="100%">
-                          <ComposedChart data={currentExpenseClaimsData} margin={{ top: 20, right: 10, left: -20, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                            <XAxis
-                              dataKey="category"
-                              axisLine={false}
-                              tickLine={false}
-                              tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }}
-                              dy={10}
+                  <div className="flex-1 flex flex-col items-center justify-center relative min-h-[240px]">
+                    {breakdownChartType === 'donut' ? (
+                      <>
+                        <ResponsiveContainer width="100%" height={230}>
+                          <RechartsPieChart>
+                            <Pie
+                              data={currentBreakdownData}
+                              cx="50%"
+                              cy="50%"
+                              innerRadius={62}
+                              outerRadius={92}
+                              paddingAngle={3}
+                              dataKey="value"
+                              stroke="none"
+                            >
+                              {currentBreakdownData.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={entry.fill} />
+                              ))}
+                            </Pie>
+                            <RechartsTooltip
+                              formatter={(value: any) => formatINR(value)}
+                              contentStyle={{ borderRadius: '8px', border: '1px solid #EAECF0', fontSize: '12px' }}
                             />
-                            <YAxis
-                              axisLine={false}
-                              tickLine={false}
-                              tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }}
-                              allowDecimals={false}
-                            />
-                            <RechartsTooltip content={<ExpenseCategoryStatusTooltip />} cursor={{ fill: '#f8fafc' }} />
-                            <Bar dataKey="Settled" stackId="status" fill="#047857" radius={[0, 0, 0, 0]} maxBarSize={40} />
-                            <Bar dataKey="Approved" stackId="status" fill="#6ee7b7" radius={[0, 0, 0, 0]} maxBarSize={40} />
-                            <Bar dataKey="Pending" stackId="status" fill="#fbbf24" radius={[0, 0, 0, 0]} maxBarSize={40} />
-                            <Bar dataKey="Rejected" stackId="status" fill="#f43f5e" radius={[4, 4, 0, 0]} maxBarSize={40} />
-                          </ComposedChart>
+                          </RechartsPieChart>
                         </ResponsiveContainer>
-                      </div>
+                        <div className="flex flex-wrap justify-center items-center gap-x-5 gap-y-2 mt-2 text-[12px] font-medium text-[#475467]">
+                          {currentBreakdownData.map((entry, idx) => (
+                            <div key={idx} className="flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: entry.fill }}></span>
+                              {entry.name}
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <ResponsiveContainer width="100%" height={250}>
+                        <ComposedChart data={currentBreakdownData} margin={{ top: 10, right: 16, left: 10, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
+                          <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#667085' }} />
+                          <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#667085' }} tickFormatter={(v) => Number(v).toLocaleString('en-IN')} />
+                          <RechartsTooltip formatter={(value: any) => formatINR(value)} />
+                          <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={44}>
+                            {currentBreakdownData.map((entry, index) => (
+                              <Cell key={`bar-cell-${index}`} fill={entry.fill} />
+                            ))}
+                          </Bar>
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    )}
+                  </div>
+                </div>
+
+                {/* 4. Loss of Pay (LOP) Trend */}
+                <div className="bg-white p-6 rounded-xl border border-[#EAECF0] shadow-2xs flex flex-col">
+                  <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="text-[15px] font-semibold text-[#101828]">Loss of Pay (LOP) Trend</h3>
+                      <span title="Monthly Loss of Pay impact">
+                        <Info size={14} className="text-[#98A2B3]" />
+                      </span>
                     </div>
-                </div>
-
-                {/* 1. Compa-Ratio / Market Benchmark */}
-                <div className="hidden bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full">
-                  <div className="flex justify-between items-center mb-2">
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      <Percent size={18} className="text-indigo-600" />
-                      Compa-Ratio / Market Benchmark
-                    </h3>
-                    <span className={`text-xs font-black px-2.5 py-1 rounded-full border ${compaRatio < 90 ? 'bg-amber-50 text-amber-700 border-amber-200' : compaRatio > 110 ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
-                      {compaRatio}%
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 mb-6">Current CTC relative to the salary band midpoint for this designation.</p>
-                  <div className="relative mt-2 mb-2">
-                    <div className="w-full h-2 bg-gradient-to-r from-amber-200 via-emerald-200 to-sky-200 rounded-full"></div>
-                    <div className="absolute top-1/2" style={{ left: `${compaPosition}%`, transform: 'translate(-50%, -50%)' }}>
-                      <div className="w-4 h-4 rounded-full bg-indigo-600 border-2 border-white shadow-md"></div>
-                    </div>
-                  </div>
-                  <div className="flex justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    <span>Min: {formatINR(bandMin)}</span>
-                    <span>Mid: {formatINR(bandMid)}</span>
-                    <span>Max: {formatINR(bandMax)}</span>
-                  </div>
-                  <div className="mt-auto pt-4 mt-4 border-t border-slate-100 text-xs font-semibold text-slate-600">
-                    Current CTC: <strong className="text-slate-800">{formatINR(employeeCTC)}</strong>
-                  </div>
-                </div>
-
-                {/* 2. Retention Risk Indicator */}
-                <div className="hidden bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      <AlertTriangle size={18} className={RISK_LEVEL_CLASSES[retentionRiskLevel].icon} />
-                      Retention Risk Indicator
-                    </h3>
-                    <span className={`text-xs font-black px-2.5 py-1 rounded-full border ${RISK_LEVEL_CLASSES[retentionRiskLevel].badge}`}>
-                      {retentionRiskLevel} Risk
-                    </span>
-                  </div>
-                  <div className="space-y-3">
-                    {RETENTION_FACTORS.map((factor, idx) => (
-                      <div key={idx} className="flex items-center justify-between text-xs font-semibold text-slate-600 bg-slate-50 rounded-lg px-3 py-2.5">
-                        <span className="flex items-center gap-2">
-                          <span className={`w-2 h-2 rounded-full ${FACTOR_STATUS_CLASSES[factor.status]}`}></span>
-                          {factor.label}
-                        </span>
-                        <span className="text-slate-800 font-bold">{factor.value}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 3. Total Rewards Summary */}
-                <div className="hidden bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      <Wallet size={18} className="text-emerald-600" />
-                      Total Rewards Summary
-                    </h3>
-                  </div>
-                  <div className="flex items-baseline gap-2 mb-4">
-                    <span className="text-2xl font-black text-slate-800">{formatINR(totalRewardsValue)}</span>
-                    <span className="text-xs font-semibold text-slate-400">total annual value</span>
-                  </div>
-                  <div className="w-full flex h-3 rounded-full overflow-hidden mb-4">
-                    {TOTAL_REWARDS_DATA.map((item, idx) => (
-                      <div key={idx} style={{ width: `${(item.value / totalRewardsValue) * 100}%`, backgroundColor: item.color }}></div>
-                    ))}
-                  </div>
-                  <div className="space-y-2">
-                    {TOTAL_REWARDS_DATA.map((item, idx) => (
-                      <div key={idx} className="flex items-center justify-between text-xs font-semibold text-slate-600">
-                        <span className="flex items-center gap-2">
-                          <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: item.color }}></span>
-                          {item.label}
-                        </span>
-                        <span className="text-slate-800 font-bold">{formatINR(item.value)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 4. Appraisal & Increment History */}
-                <div className="hidden bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      <Award size={18} className="text-amber-600" />
-                      Appraisal & Increment History
-                    </h3>
-                  </div>
-                  <div className="space-y-3">
-                    {APPRAISAL_HISTORY.map((item, idx) => (
-                      <div key={idx} className="flex items-center justify-between border-b border-slate-50 last:border-0 pb-3 last:pb-0">
-                        <div>
-                          <p className="text-sm font-bold text-slate-800">{item.date}</p>
-                          <p className="text-xs text-slate-500">{item.rating}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-sm font-black text-emerald-600">↑ {item.hikePercent}%</p>
-                          <p className="text-xs font-semibold text-slate-500">{formatINR(item.newCtc)}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 6. Investment Declaration Utilization */}
-                <div className="hidden bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      <FileText size={18} className="text-sky-600" />
-                      Investment Declaration Utilization
-                    </h3>
-                  </div>
-                  <div className="space-y-4">
-                    {INVESTMENT_DECLARATION_DATA.map((item, idx) => {
-                      const pct = Math.round((item.proofSubmitted / item.declared) * 100);
-                      return (
-                        <div key={idx}>
-                          <div className="flex justify-between text-xs font-bold text-slate-600 mb-1.5">
-                            <span>{item.section}</span>
-                            <span>{formatINR(item.proofSubmitted)} / {formatINR(item.declared)}</span>
-                          </div>
-                          <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                            <div className={`h-2 rounded-full ${pct >= 100 ? 'bg-emerald-500' : pct >= 60 ? 'bg-sky-500' : 'bg-amber-500'}`} style={{ width: `${Math.min(100, pct)}%` }}></div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* 7. Leave Balance & Encashment Liability */}
-                <div className="hidden bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      <Palmtree size={18} className="text-teal-600" />
-                      Leave Balance & Encashment Liability
-                    </h3>
-                  </div>
-                  <div className="grid grid-cols-3 gap-3 mb-4">
-                    {LEAVE_BALANCE_DATA.map((item, idx) => (
-                      <div key={idx} className="bg-slate-50 rounded-lg p-3 text-center">
-                        <p className="text-lg font-black text-slate-800">{item.balance}</p>
-                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide mt-0.5">{item.type}</p>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="mt-auto pt-3 border-t border-slate-100 flex justify-between items-center text-xs font-semibold text-slate-600">
-                    <span>Potential Encashment Liability</span>
-                    <span className="text-slate-800 font-black text-sm">{formatINR(encashmentLiability)}</span>
-                  </div>
-                </div>
-
-                {/* 8. Statutory Compliance Snapshot */}
-                <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      <ShieldCheck size={18} className="text-violet-600" />
-                      Statutory Snapshot
-                    </h3>
                     <DateRangePickerDropdown
-                      selectedPreset={statutoryDatePreset}
-                      customRange={statutoryCustomRange}
-                      isOpen={statutoryDateDropdownOpen}
-                      onToggle={() => setStatutoryDateDropdownOpen((prev) => !prev)}
+                      selectedPreset={lopDatePreset}
+                      customRange={lopCustomRange}
+                      isOpen={lopDateDropdownOpen}
+                      onToggle={() => setLopDateDropdownOpen((prev) => !prev)}
                       onSelectPreset={(id) => {
-                        setStatutoryDatePreset(id);
-                        setStatutoryDateDropdownOpen(false);
+                        setLopDatePreset(id);
+                        setLopDateDropdownOpen(false);
                       }}
                       onApplyCustom={(val) => {
-                        setStatutoryCustomRange(val);
-                        setStatutoryDatePreset('CUSTOM');
-                        setStatutoryDateDropdownOpen(false);
+                        setLopCustomRange(val);
+                        setLopDatePreset('CUSTOM');
+                        setLopDateDropdownOpen(false);
                       }}
-                      dropdownRef={statutoryDropdownRef}
-                      label={getDateRangeLabel(statutoryDatePreset, statutoryCustomRange)}
+                      dropdownRef={lopDropdownRef}
+                      label={getDateRangeLabel(lopDatePreset, lopCustomRange)}
                     />
                   </div>
-                  <div className="space-y-2">
-                    {currentComplianceSnapshot.map((item, idx) => (
-                      <div key={idx} className="flex items-center justify-between bg-slate-50 rounded-lg px-3 py-2.5">
-                        <span className="text-xs font-bold text-slate-700">{item.label}</span>
-                        <div className="flex items-center gap-3">
-                          {item.applicable && <span className="text-xs font-semibold text-slate-500">YTD: {formatINR(item.ytd)}</span>}
-                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${item.applicable ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-400 border-slate-200'}`}>
-                            {item.applicable ? 'Applicable' : 'Not Applicable'}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                  <div className="flex-1 w-full min-h-[240px]">
+                    <ResponsiveContainer width="100%" height={240}>
+                      <ComposedChart data={currentLopData} margin={{ top: 10, right: 12, left: -10, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
+                        <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#667085' }} dy={8} />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#667085' }} allowDecimals={false} />
+                        <RechartsTooltip content={<LopCustomTooltip />} cursor={{ fill: '#FEF3F2', opacity: 0.4 }} />
+                        <Line
+                          type="monotone"
+                          dataKey="lop"
+                          stroke="#F04438"
+                          strokeWidth={2.5}
+                          dot={{ r: 3.5, fill: '#fff', stroke: '#F04438', strokeWidth: 2 }}
+                          activeDot={{ r: 5.5, fill: '#F04438', stroke: '#fff', strokeWidth: 2 }}
+                        />
+                      </ComposedChart>
+                    </ResponsiveContainer>
                   </div>
                 </div>
-
-                {/* 9. Peer Comparison (Department/Designation) */}
-                <div className="hidden bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full col-span-1 lg:col-span-2">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                      <Users size={18} className="text-fuchsia-600" />
-                      Peer Comparison — {employeeData?.designation || 'Designation'}
-                    </h3>
-                  </div>
-                  <div className="space-y-3">
-                    {PEER_COMPARISON_DATA.map((item, idx) => (
-                      <div key={idx} className="flex items-center gap-4">
-                        <span className="w-24 text-xs font-bold text-slate-600 shrink-0">{item.name}</span>
-                        <div className="flex-1 bg-slate-100 rounded-full h-3 overflow-hidden">
-                          <div
-                            className={`h-3 rounded-full ${item.name === 'You' ? 'bg-indigo-600' : 'bg-slate-300'}`}
-                            style={{ width: `${(item.ctc / peerMaxCtc) * 100}%` }}
-                          ></div>
-                        </div>
-                        <span className="w-24 text-right text-xs font-bold text-slate-800 shrink-0">{formatINR(item.ctc)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-            </div>
+              </div>
             </div>
           ) : activeTab === 'HISTORY' ? (
-            <div className="space-y-6 animate-in fade-in duration-300">
-              {/* 4. Salary History Table */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                      <tr>
-                        <th className="px-6 py-4">Payroll Month</th>
-                        <th className="px-6 py-4 text-right">Gross Salary</th>
-                        <th className="px-6 py-4 text-right">Deductions</th>
-                        <th className="px-6 py-4 text-right">Net Pay</th>
-                        <th className="px-6 py-4">Status</th>
-                        <th className="px-6 py-4">Disbursed On</th>
-                        <th className="px-6 py-4">Bank Account</th>
-                        <th className="px-6 py-4">Created By</th>
-                        <th className="px-6 py-4">Last Modified By</th>
-                        <th className="px-6 py-4 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {paginatedRows.map((row, index) => {
-                        const isExpanded = expandedRow === row.id;
-                        const totalDeduct = row.deductions.pf + row.deductions.tds + row.deductions.others;
-                        const isIncrement = isIncrementMonth(row);
-                        const isDecrement = isDecrementMonth(row);
+            <div className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs overflow-hidden animate-in fade-in duration-200">
+              {/* Header Bar */}
+              <div className="px-6 py-4 border-b border-[#EAECF0] flex items-center gap-2.5">
+                <h3 className="text-[15px] font-semibold text-[#101828]">Salary History</h3>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#3538CD] text-[11.5px] font-medium">
+                  {effectiveHistoryRows.length === 0
+                    ? '0 Payslips'
+                    : `${(currentPage - 1) * historyPerPage + 1} - ${Math.min(currentPage * historyPerPage, effectiveHistoryRows.length)} of ${effectiveHistoryRows.length} Payslips`}
+                </span>
+              </div>
 
-                        return (
-                          <React.Fragment key={row.id}>
-                            <tr className={`group transition-colors ${isExpanded ? 'bg-slate-50/80' : 'hover:bg-slate-50/50'}`}>
-                              <td className="px-6 py-5">
-                                <div className="flex items-center gap-2">
-                                  <Calendar size={14} className="text-slate-300" />
-                                  <span className="font-bold text-slate-800">{row.period}</span>
-                                </div>
-                              </td>
-                              <td className="px-6 py-5 text-right">
-                                <div className="flex flex-col items-end">
-                                  <span className="font-medium text-slate-700">{formatINR(row.gross)}</span>
-                                  {isIncrement && (
-                                    <span className="flex items-center gap-1 text-[10px] font-black text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-100 mt-1 uppercase tracking-tighter">
-                                      <ArrowUpRight size={10} /> Increment
-                                    </span>
-                                  )}
-                                  {isDecrement && (
-                                    <span className="flex items-center gap-1 text-[10px] font-black text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-100 mt-1 uppercase tracking-tighter">
-                                      <ArrowDownRight size={10} /> Decrement
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="px-6 py-5 text-right">
-                                <button
-                                  onClick={() => setExpandedRow(isExpanded ? null : row.id)}
-                                  className="text-rose-600 font-bold hover:underline underline-offset-4 decoration-rose-200 flex items-center justify-end gap-1 ml-auto group/ded"
-                                >
-                                  {formatINR(totalDeduct)}
-                                  {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} className="opacity-0 group-hover/ded:opacity-100 transition-opacity" />}
-                                </button>
-                              </td>
-                              <td className="px-6 py-5 text-right font-black text-slate-900">{formatINR(row.net)}</td>
-                              <td className="px-6 py-5">
-                                <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${getStatusColor(row.status)}`}>
-                                  {row.status}
+              {effectiveHistoryRows.length === 0 ? (
+                <div className="py-16 px-6 flex flex-col items-center justify-center text-center">
+                  <div className="w-12 h-12 rounded-full bg-[#EEF4FF] text-[#3538CD] flex items-center justify-center mb-3">
+                    <Receipt size={22} />
+                  </div>
+                  <h4 className="text-[15px] font-semibold text-[#101828]">No Payslips Found</h4>
+                  <p className="text-[13px] text-[#667085] mt-1">No salary disbursements have been recorded yet.</p>
+                </div>
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-[13px]">
+                      <thead className="bg-[#F9FAFB] border-b border-[#EAECF0] text-[12px] font-medium text-[#475467]">
+                        <tr>
+                          <th className="px-5 py-3 w-14">No.</th>
+                          <th className="px-5 py-3">
+                            <button type="button" onClick={() => toggleHistorySort('period')} className="inline-flex items-center gap-1 hover:text-[#101828] cursor-pointer">
+                              Payroll Month <ArrowUpDown size={12} className="text-[#98A2B3]" />
+                            </button>
+                          </th>
+                          <th className="px-5 py-3">
+                            <button type="button" onClick={() => toggleHistorySort('gross')} className="inline-flex items-center gap-1 hover:text-[#101828] cursor-pointer">
+                              Gross Salary <ArrowUpDown size={12} className="text-[#98A2B3]" />
+                            </button>
+                          </th>
+                          <th className="px-5 py-3">
+                            <button type="button" onClick={() => toggleHistorySort('deductions')} className="inline-flex items-center gap-1 hover:text-[#101828] cursor-pointer">
+                              Deductions <ArrowUpDown size={12} className="text-[#98A2B3]" />
+                            </button>
+                          </th>
+                          <th className="px-5 py-3">
+                            <button type="button" onClick={() => toggleHistorySort('net')} className="inline-flex items-center gap-1 hover:text-[#101828] cursor-pointer">
+                              Net Pay <ArrowUpDown size={12} className="text-[#98A2B3]" />
+                            </button>
+                          </th>
+                          <th className="px-5 py-3">
+                            <button type="button" onClick={() => toggleHistorySort('status')} className="inline-flex items-center gap-1 hover:text-[#101828] cursor-pointer">
+                              Status <ArrowUpDown size={12} className="text-[#98A2B3]" />
+                            </button>
+                          </th>
+                          <th className="px-5 py-3">
+                            <button type="button" onClick={() => toggleHistorySort('date')} className="inline-flex items-center gap-1 hover:text-[#101828] cursor-pointer">
+                              Disbursed On <ArrowUpDown size={12} className="text-[#98A2B3]" />
+                            </button>
+                          </th>
+                          <th className="px-5 py-3">Bank Account</th>
+                          <th className="px-5 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#EAECF0]">
+                        {paginatedRows.map((row, index) => {
+                          const totalDeduct = row.deductions.pf + row.deductions.tds + row.deductions.others;
+                          const isPaid = row.status === 'Disbursed';
+                          const rowNumber = (currentPage - 1) * historyPerPage + index + 1;
+                          return (
+                            <tr key={row.id} className="hover:bg-[#F9FAFB] transition-colors">
+                              <td className="px-5 py-3.5 text-[#475467] tabular-nums">{rowNumber}</td>
+                              <td className="px-5 py-3.5 font-medium text-[#101828]">{row.period}</td>
+                              <td className="px-5 py-3.5 text-[#101828] tabular-nums">{formatINR(row.gross)}</td>
+                              <td className="px-5 py-3.5 text-[#F04438] font-medium tabular-nums">{formatINR(totalDeduct)}</td>
+                              <td className="px-5 py-3.5 text-[#101828] font-medium tabular-nums">{formatINR(row.net)}</td>
+                              <td className="px-5 py-3.5">
+                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium border ${
+                                  isPaid
+                                    ? 'bg-[#ECFDF3] text-[#067647] border-[#ABEFC6]'
+                                    : 'bg-[#F9FAFB] text-[#344054] border-[#EAECF0]'
+                                }`}>
+                                  {isPaid ? 'Paid' : 'Draft'}
                                 </span>
                               </td>
-                              <td className="px-6 py-5 text-slate-500">{row.date}</td>
-                              <td className="px-6 py-5 font-mono text-xs text-slate-400">{row.bankAcc}</td>
-                              <td className="px-6 py-5 text-xs text-slate-500 whitespace-pre-line">
-                                {formatAuditUser(row.createdBy, row.date)}
-                              </td>
-                              <td className="px-6 py-5 text-xs text-slate-500 whitespace-pre-line">
-                                {formatAuditUser(row.lastModifiedBy, row.date)}
-                              </td>
-                              <td className="px-6 py-5 text-right">
-                                <div className="flex items-center justify-end gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
+                              <td className="px-5 py-3.5 text-[#475467]">{row.date || '-'}</td>
+                              <td className="px-5 py-3.5 text-[#475467]">{row.bankAcc || '-'}</td>
+                              <td className="px-5 py-3.5 text-right">
+                                <div className="inline-flex items-center justify-end gap-2">
                                   <button
-                                    onClick={() => handleDownload(row)}
-                                    className="p-2 text-slate-400 hover:text-purple-600 hover:bg-white rounded-lg transition-colors border border-transparent hover:border-slate-200 shadow-sm"
-                                    title="Download PDF"
+                                    type="button"
+                                    disabled={!isPaid}
+                                    onClick={() => isPaid && handleDownload(row)}
+                                    title="Download Payslip"
+                                    className={`p-1 rounded transition-colors ${isPaid ? 'text-[#475467] hover:text-[#3538CD] cursor-pointer' : 'text-[#D0D5DD] cursor-not-allowed'}`}
                                   >
-                                    <Download size={16} />
+                                    <Download size={15} />
                                   </button>
                                   <button
-                                    onClick={() => { setSelectedRow(row); setActiveAction('VIEW'); }}
-                                    className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-white rounded-lg transition-colors border border-transparent hover:border-slate-200 shadow-sm"
-                                    title="View Payslip"
+                                    type="button"
+                                    onClick={() => setShowAnnexureModal(true)}
+                                    title="View Salary Breakup"
+                                    className="p-1 text-[#475467] hover:text-[#3538CD] rounded transition-colors cursor-pointer"
                                   >
-                                    <Eye size={16} />
+                                    <FileText size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => { setSelectedRow(row); setActiveAction('VIEW'); }}
+                                    title="View Payslip"
+                                    className="p-1 text-[#475467] hover:text-[#3538CD] rounded transition-colors cursor-pointer"
+                                  >
+                                    <Eye size={15} />
                                   </button>
                                 </div>
                               </td>
                             </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
 
-                            {/* Expanded Deduction Row */}
-                            {isExpanded && (
-                              <tr className="bg-slate-50/80 animate-in slide-in-from-top-2 duration-200">
-                                <td colSpan={10} className="px-6 py-4">
-                                  <div className="flex justify-end pr-[400px]">
-                                    <div className="w-80 bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
-                                      <div className="flex justify-between items-center text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-slate-50 pb-2 mb-2">
-                                        <span>Breakdown</span>
-                                        <span>Amount</span>
-                                      </div>
-                                      <div className="flex justify-between text-sm">
-                                        <span className="text-slate-500">Provident Fund (PF)</span>
-                                        <span className="font-bold text-slate-700">{formatINR(row.deductions.pf)}</span>
-                                      </div>
-                                      <div className="flex justify-between text-sm">
-                                        <span className="text-slate-500">Income Tax (TDS)</span>
-                                        <span className="font-bold text-slate-700">{formatINR(row.deductions.tds)}</span>
-                                      </div>
-                                      <div className="flex justify-between text-sm">
-                                        <span className="text-slate-500">PT / Other Recoveries</span>
-                                        <span className="font-bold text-slate-700">{formatINR(row.deductions.others)}</span>
-                                      </div>
-                                      <div className="pt-2 border-t border-slate-100 flex justify-between font-bold text-rose-600">
-                                        <span>Total Deductions</span>
-                                        <span>{formatINR(totalDeduct)}</span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </td>
-                              </tr>
-                            )}
-                          </React.Fragment>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                {/* Pagination Controls */}
-                <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-                   <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                     Showing <span className="text-slate-800">{(currentPage - 1) * itemsPerPage + 1}</span> to <span className="text-slate-800">{Math.min(currentPage * itemsPerPage, MOCK_HISTORY_ROWS.length)}</span> of <span className="text-slate-800">{MOCK_HISTORY_ROWS.length}</span> records
-                   </div>
-                   <div className="flex items-center gap-2">
-                     <button 
+                  {/* Pagination Footer */}
+                  <div className="px-6 py-3.5 bg-white border-t border-[#EAECF0] flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-[12.5px] text-[#475467]">
+                      <span>Records Per Page</span>
+                      <select
+                        value={historyPerPage}
+                        onChange={(e) => { setHistoryPerPage(Number(e.target.value)); setCurrentPage(1); }}
+                        className="border border-[#D0D5DD] rounded-lg px-2 py-1 text-[12.5px] text-[#101828] bg-white focus:outline-none"
+                      >
+                        <option value={10}>10</option>
+                        <option value={20}>20</option>
+                        <option value={50}>50</option>
+                      </select>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
                         onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                         disabled={currentPage === 1}
-                        className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50 transition-colors"
-                     >
-                       Previous
-                     </button>
-                     {[...Array(totalPages)].map((_, i) => (
-                       <button
-                          key={i + 1}
-                          onClick={() => setCurrentPage(i + 1)}
-                          className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${currentPage === i + 1 ? 'bg-purple-600 text-white shadow-lg shadow-purple-100' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
-                       >
-                         {i + 1}
-                       </button>
-                     ))}
-                     <button 
+                        className="px-3 py-1.5 bg-white border border-[#D0D5DD] rounded-lg text-[12.5px] font-medium text-[#344054] hover:bg-[#F9FAFB] disabled:opacity-45 flex items-center gap-1 cursor-pointer"
+                      >
+                        <ChevronLeft size={14} /> Previous
+                      </button>
+                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((pg) => (
+                        <button
+                          key={pg}
+                          type="button"
+                          onClick={() => setCurrentPage(pg)}
+                          className={`w-8 h-8 rounded-lg text-[12.5px] font-medium transition-colors cursor-pointer ${
+                            currentPage === pg
+                              ? 'bg-[#444CE7] text-white'
+                              : 'bg-white border border-[#D0D5DD] text-[#344054] hover:bg-[#F9FAFB]'
+                          }`}
+                        >
+                          {pg}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
                         onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
                         disabled={currentPage === totalPages}
-                        className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50 transition-colors"
-                     >
-                       Next
-                     </button>
-                   </div>
-                 </div>
-              </div>
+                        className="px-3 py-1.5 bg-white border border-[#D0D5DD] rounded-lg text-[12.5px] font-medium text-[#344054] hover:bg-[#F9FAFB] disabled:opacity-45 flex items-center gap-1 cursor-pointer"
+                      >
+                        Next <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           ) : activeTab === 'PROFILE' ? (
-            /* 5. Profile Details Tab Content */
-            <div className="space-y-6 animate-in fade-in duration-300">
-              {/* Identity & Basic Info */}
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                    <User size={18} className="text-slate-400" /> Employee Profile Information
-                  </h3>
+            /* Staging Salary Profile Tab: 3 Stacked White Bordered Cards */
+            <div className="space-y-5 animate-in fade-in duration-200">
+              {/* Card 1: Employee Profile Information */}
+              <div className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs overflow-hidden">
+                <div className="px-6 py-4 border-b border-[#EAECF0]">
+                  <h3 className="text-[15px] font-semibold text-[#101828]">Employee Profile Information</h3>
                 </div>
-                <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-6">
+                <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-5">
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Full Name</label>
-                    <p className="text-sm font-semibold text-slate-800 py-1 border-b border-slate-50">{employeeData?.name || '---'}</p>
+                    <div className="text-[12px] text-[#667085] mb-1">Full Name</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{employeeData?.name || '-'}</div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Designation</label>
-                    <p className="text-sm font-semibold text-slate-800 py-1 border-b border-slate-50">{employeeData?.designation || '---'}</p>
+                    <div className="text-[12px] text-[#667085] mb-1">Designation</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{employeeData?.designation || '-'}</div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Department</label>
-                    <p className="text-sm font-semibold text-slate-800 py-1 border-b border-slate-50">{employeeData?.department || '---'}</p>
+                    <div className="text-[12px] text-[#667085] mb-1">Department</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{employeeData?.department || '-'}</div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Work Location</label>
-                    <p className="text-sm font-semibold text-slate-800 py-1 border-b border-slate-50">{employeeData?.location || '---'}</p>
+                    <div className="text-[12px] text-[#667085] mb-1">Employee Status</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{employeeData?.status || 'Confirmed'}</div>
                   </div>
                 </div>
               </div>
 
-              {/* Bank Information */}
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                    <Building size={18} className="text-slate-400" /> Bank & Payment Details
-                  </h3>
+              {/* Card 2: Bank & Payment Details */}
+              <div className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs overflow-hidden">
+                <div className="px-6 py-4 border-b border-[#EAECF0]">
+                  <h3 className="text-[15px] font-semibold text-[#101828]">Bank & Payment Details</h3>
                 </div>
-                <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-6">
+                <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-5">
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Account Number</label>
-                    <p className="text-sm font-mono font-bold text-slate-800 py-1 border-b border-slate-50">{employeeData?.bank_account_no || '---'}</p>
+                    <div className="text-[12px] text-[#667085] mb-1">Salary Pay Mode</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">
+                      {employeeData?.salary_pay_mode === 'Online Transfer' ? 'Online' : (employeeData?.salary_pay_mode || '-')}
+                    </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">IFSC Code</label>
-                    <p className="text-sm font-mono font-bold text-slate-800 py-1 border-b border-slate-50">{employeeData?.bank_ifsc || '---'}</p>
+                    <div className="text-[12px] text-[#667085] mb-1">Account Number</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{employeeData?.bank_account_no || '-'}</div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Bank Name</label>
-                    <p className="text-sm font-semibold text-slate-700 py-1 border-b border-slate-50">HDFC Bank</p>
+                    <div className="text-[12px] text-[#667085] mb-1">IFSC Code</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{employeeData?.bank_ifsc || '-'}</div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Branch</label>
-                    <p className="text-sm font-semibold text-slate-700 py-1 border-b border-slate-50">Koramangala 4th Block</p>
+                    <div className="text-[12px] text-[#667085] mb-1">Bank Name</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{employeeData?.bank_name || '-'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[12px] text-[#667085] mb-1">Branch</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{employeeData?.bank_branch || '-'}</div>
                   </div>
                 </div>
               </div>
 
-              {/* Statutory & Compliance */}
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                    <ShieldCheck size={18} className="text-slate-400" /> Statutory & Tax Compliance
-                  </h3>
+              {/* Card 3: Statutory & Tax Compliance */}
+              <div className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs overflow-hidden">
+                <div className="px-6 py-4 border-b border-[#EAECF0]">
+                  <h3 className="text-[15px] font-semibold text-[#101828]">Statutory & Tax Compliance</h3>
                 </div>
-                <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-6">
+                <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-5">
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">PAN Number</label>
-                    <div className="flex items-center gap-2">
-                      <CreditCard size={14} className="text-slate-400" />
-                      <p className="text-sm font-mono font-bold text-slate-800">{employeeData?.pan_no || '---'}</p>
+                    <div className="text-[12px] text-[#667085] mb-1">PAN Number</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{employeeData?.pan_no || '-'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[12px] text-[#667085] mb-1">Aadhaar Number</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{employeeData?.aadhaar_no || '-'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[12px] text-[#667085] mb-1">PF Number</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{pfNumber || '-'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[12px] text-[#667085] mb-1">UAN (Provident Fund)</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{employeeData?.uan_no || '-'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[12px] text-[#667085] mb-1">ESI Number</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{esiNumber || '-'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[12px] text-[#667085] mb-1">TAX Regime (Current FY)</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">
+                      {(employeeData?.tax_regime || 'New Regime').replace(/\s*\(\d{4}\)/, '')}
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Aadhaar Number</label>
-                    <div className="flex items-center gap-2">
-                      <CreditCard size={14} className="text-slate-400" />
-                      <p className="text-sm font-mono font-bold text-slate-800">{employeeData?.aadhaar_no || '---'}</p>
-                    </div>
+                    <div className="text-[12px] text-[#667085] mb-1">PRAN Number</div>
+                    <div className="text-[13.5px] font-medium text-[#101828]">{pranNumber || '-'}</div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">UAN (Provident Fund)</label>
-                    <p className="text-sm font-mono font-bold text-slate-800">{employeeData?.uan_no || '---'}</p>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Tax Regime (Current FY)</label>
-                    <p className="text-sm font-semibold text-indigo-600 bg-indigo-50 px-2 py-1 rounded w-fit">{employeeData?.tax_regime || '---'}</p>
-                  </div>
-                  {userRole === 'HR_MANAGER' && (
-                    <div>
-                      <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">PRAN Number</label>
-                      <p className="text-sm font-mono font-bold text-slate-800">{pranNumber || '---'}</p>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
           ) : null}
         </div>
-
       </div>
 
-      {/* --- OVERLAY SCREENS --- */}      {/* Annexure Modal */}
+      {/* --- OVERLAY SCREENS --- */}
+      {/* Staging Salary Structure Annexure Modal */}
       {showAnnexureModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150"
+          onClick={() => setShowAnnexureModal(false)}
+        >
+          <div
+            className="bg-white rounded-xl shadow-2xl border border-[#EAECF0] w-full max-w-[560px] overflow-hidden flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
             {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-               <div className="flex items-center gap-8">
-                 <div>
-                    <h3 className="font-bold text-slate-800">Salary Structure Annexure</h3>
-                 </div>
-                 
-                 <div className="h-8 w-px bg-slate-200 hidden sm:block"></div>
-
-                 <div className="hidden sm:flex items-center gap-8 text-[11px]">
-                    <div className="flex flex-col">
-                       <span className="text-slate-400 font-bold uppercase tracking-wider">Current CTC</span>
-                       <span className="text-slate-700 font-black">{formatINR(employeeData?.ctc || 0)}</span>
-                    </div>
-                    <div className="flex flex-col">
-                       <span className="text-slate-400 font-bold uppercase tracking-wider">Monthly Net</span>
-                       <span className="text-emerald-600 font-black">
-                         {formatINR(salary ? (salary.monthlyGross - salary.employeeDeductions.reduce((sum: number, d: any) => sum + d.monthly, 0)) : 128400)}
-                       </span>
-                    </div>
-                 </div>
-               </div>
-              <button onClick={() => setShowAnnexureModal(false)} className="p-2 hover:bg-slate-200 rounded-full text-slate-400 transition-colors"><X size={20} /></button>
+            <div className="px-6 py-4 flex justify-between items-center bg-white">
+              <h3 className="text-[18px] font-semibold text-[#101828]">Salary Structure Annexure</h3>
+              <button
+                type="button"
+                onClick={() => setShowAnnexureModal(false)}
+                className="p-1 text-[#667085] hover:text-[#101828] rounded-lg transition-colors cursor-pointer"
+              >
+                <X size={20} />
+              </button>
             </div>
 
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto p-8">
-               <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-xs font-bold text-slate-500 uppercase border-b border-slate-200">
-                    <tr>
-                      <th className="px-4 py-3 text-left">Component</th>
-                      <th className="px-4 py-3 text-right">Monthly (₹)</th>
-                      <th className="px-4 py-3 text-right">Annual (₹)</th>
+            {/* Body Table */}
+            <div className="px-6 pb-6 overflow-y-auto">
+              <table className="w-full text-[13px] border-collapse">
+                <thead>
+                  <tr className="border-b border-[#EAECF0] text-[#667085]">
+                    <th className="py-2.5 text-left font-medium">Components</th>
+                    <th className="py-2.5 text-right font-medium w-28">Monthly</th>
+                    <th className="py-2.5 text-right font-medium w-32">Annual</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F2F4F7]">
+                  <tr>
+                    <td colSpan={3} className="pt-3 pb-1.5 text-[12.5px] font-medium italic text-[#101828]">Earnings</td>
+                  </tr>
+                  {(salary?.earnings || []).map((e: any) => (
+                    <tr key={e.name}>
+                      <td className="py-2.5 text-[#344054]">{e.name}</td>
+                      <td className="py-2.5 text-right text-[#101828] tabular-nums">{formatINR(Math.round(e.monthly))}</td>
+                      <td className="py-2.5 text-right font-medium text-[#101828] tabular-nums">{formatINR(Math.round(e.annual))}</td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {/* Earnings */}
-                    <tr className="bg-emerald-50/50"><td colSpan={3} className="px-4 py-2 font-bold text-emerald-800 text-xs uppercase">A. Earnings</td></tr>
-                    {structureComponents.earnings.length > 0 && salary ? (
-                      <>
-                        {salary.earnings.map((e: any) => (
-                          <tr key={e.name}>
-                            <td className="px-4 py-2 text-slate-700">{e.name}</td>
-                            <td className="px-4 py-2 text-right text-slate-600">{formatINR(e.monthly).replace('₹', '').trim()}</td>
-                            <td className="px-4 py-2 text-right text-slate-800 font-medium">{formatINR(e.annual).replace('₹', '').trim()}</td>
-                          </tr>
-                        ))}
-                        <tr className="font-bold bg-slate-50">
-                          <td className="px-4 py-2 text-slate-800">Total Gross Salary (A)</td>
-                          <td className="px-4 py-2 text-right">{formatINR(salary.monthlyGross).replace('₹', '').trim()}</td>
-                          <td className="px-4 py-2 text-right">{formatINR(salary.annualGross).replace('₹', '').trim()}</td>
-                        </tr>
-                      </>
-                    ) : (
-                      <>
-                        <tr>
-                          <td className="px-4 py-2 text-slate-700">Basic Salary</td>
-                          <td className="px-4 py-2 text-right text-slate-600">61,667</td>
-                          <td className="px-4 py-2 text-right text-slate-800 font-medium">7,40,000</td>
-                        </tr>
-                        <tr>
-                          <td className="px-4 py-2 text-slate-700">House Rent Allowance</td>
-                          <td className="px-4 py-2 text-right text-slate-600">30,833</td>
-                          <td className="px-4 py-2 text-right text-slate-800 font-medium">3,70,000</td>
-                        </tr>
-                        <tr>
-                          <td className="px-4 py-2 text-slate-700">Special Allowance</td>
-                          <td className="px-4 py-2 text-right text-slate-600">52,967</td>
-                          <td className="px-4 py-2 text-right text-slate-800 font-medium">6,35,600</td>
-                        </tr>
-                        <tr>
-                          <td className="px-4 py-2 text-slate-700">Leave Travel Allowance</td>
-                          <td className="px-4 py-2 text-right text-slate-600">4,167</td>
-                          <td className="px-4 py-2 text-right text-slate-800 font-medium">50,000</td>
-                        </tr>
-                        <tr className="font-bold bg-slate-50">
-                          <td className="px-4 py-2 text-slate-800">Total Gross Salary (A)</td>
-                          <td className="px-4 py-2 text-right">1,49,634</td>
-                          <td className="px-4 py-2 text-right">17,95,600</td>
-                        </tr>
-                      </>
-                    )}
+                  ))}
+                  <tr className="border-t border-[#EAECF0]">
+                    <td className="py-3 font-semibold text-[#101828]">Total Gross</td>
+                    <td className="py-3 text-right font-semibold text-[#101828] tabular-nums">{formatINR(Math.round(salary?.monthlyGross || 0))}</td>
+                    <td className="py-3 text-right font-semibold text-[#101828] tabular-nums">{formatINR(Math.round(salary?.annualGross || 0))}</td>
+                  </tr>
 
-                    {/* Retirals */}
-                    <tr className="bg-sky-50/50"><td colSpan={3} className="px-4 py-2 font-bold text-sky-800 text-xs uppercase">B. Retirals (Employer Contribution)</td></tr>
-                    {structureComponents.earnings.length > 0 && salary ? (
-                      <>
-                        {salary.employerContributions.map((e: any) => (
-                          <tr key={e.name}>
-                            <td className="px-4 py-2 text-slate-700">{e.name}</td>
-                            <td className="px-4 py-2 text-right text-slate-600">{formatINR(e.monthly).replace('₹', '').trim()}</td>
-                            <td className="px-4 py-2 text-right text-slate-800 font-medium">{formatINR(e.annual).replace('₹', '').trim()}</td>
-                          </tr>
-                        ))}
-                        <tr className="font-bold bg-slate-50">
-                          <td className="px-4 py-2 text-slate-800">Total Retirals (B)</td>
-                          <td className="px-4 py-2 text-right">{formatINR(salary.employerContributions.reduce((sum: number, c: any) => sum + c.monthly, 0)).replace('₹', '').trim()}</td>
-                          <td className="px-4 py-2 text-right">{formatINR(salary.employerContributions.reduce((sum: number, c: any) => sum + c.annual, 0)).replace('₹', '').trim()}</td>
+                  {(salary?.employeeDeductions || []).length > 0 && (
+                    <>
+                      <tr className="border-t border-[#EAECF0]">
+                        <td colSpan={3} className="pt-3 pb-1.5 text-[12.5px] font-medium italic text-[#101828]">Deductions (Employee Share)</td>
+                      </tr>
+                      {salary.employeeDeductions.map((d: any) => (
+                        <tr key={d.name}>
+                          <td className="py-2.5 text-[#344054]">{d.name}</td>
+                          <td className="py-2.5 text-right text-[#101828] tabular-nums">{formatINR(Math.round(d.monthly))}</td>
+                          <td className="py-2.5 text-right font-medium text-[#101828] tabular-nums">{formatINR(Math.round(d.annual))}</td>
                         </tr>
-                      </>
-                    ) : (
-                      <>
-                        <tr>
-                          <td className="px-4 py-2 text-slate-700">Provident Fund (Employer)</td>
-                          <td className="px-4 py-2 text-right text-slate-600">1,800</td>
-                          <td className="px-4 py-2 text-right text-slate-800 font-medium">21,600</td>
-                        </tr>
-                        <tr>
-                          <td className="px-4 py-2 text-slate-700">Gratuity</td>
-                          <td className="px-4 py-2 text-right text-slate-600">2,733</td>
-                          <td className="px-4 py-2 text-right text-slate-800 font-medium">32,800</td>
-                        </tr>
-                        <tr className="font-bold bg-slate-50">
-                          <td className="px-4 py-2 text-slate-800">Total Retirals (B)</td>
-                          <td className="px-4 py-2 text-right">4,533</td>
-                          <td className="px-4 py-2 text-right">54,400</td>
-                        </tr>
-                      </>
-                    )}
+                      ))}
+                      <tr className="border-t border-[#EAECF0]">
+                        <td className="py-3 font-semibold text-[#F04438]">Total Employee Deductions</td>
+                        <td className="py-3 text-right font-semibold text-[#F04438] tabular-nums">
+                          {formatINR(Math.round(salary.employeeDeductions.reduce((s: number, d: any) => s + d.monthly, 0)))}
+                        </td>
+                        <td className="py-3 text-right font-semibold text-[#F04438] tabular-nums">
+                          {formatINR(Math.round(salary.employeeDeductions.reduce((s: number, d: any) => s + d.annual, 0)))}
+                        </td>
+                      </tr>
+                    </>
+                  )}
 
-                    {/* Deductions (Employee Share) */}
-                    <tr className="bg-rose-50/50"><td colSpan={3} className="px-4 py-2 font-bold text-rose-800 text-xs uppercase">C. Deductions (Employee Share)</td></tr>
-                    {structureComponents.earnings.length > 0 && salary ? (
-                      <>
-                        {salary.employeeDeductions.map((e: any) => (
-                          <tr key={e.name}>
-                            <td className="px-4 py-2 text-slate-700">{e.name}</td>
-                            <td className="px-4 py-2 text-right text-slate-600">{formatINR(e.monthly).replace('₹', '').trim()}</td>
-                            <td className="px-4 py-2 text-right text-slate-800 font-medium">{formatINR(e.annual).replace('₹', '').trim()}</td>
-                          </tr>
-                        ))}
-                        <tr className="font-bold bg-slate-50">
-                          <td className="px-4 py-2 text-slate-800">Total Deductions (C)</td>
-                          <td className="px-4 py-2 text-right">{formatINR(salary.employeeDeductions.reduce((sum: number, d: any) => sum + d.monthly, 0)).replace('₹', '').trim()}</td>
-                          <td className="px-4 py-2 text-right">{formatINR(salary.employeeDeductions.reduce((sum: number, d: any) => sum + d.annual, 0)).replace('₹', '').trim()}</td>
+                  {(salary?.employerContributions || []).length > 0 && (
+                    <>
+                      <tr className="border-t border-[#EAECF0]">
+                        <td colSpan={3} className="pt-3 pb-1.5 text-[12.5px] font-medium italic text-[#101828]">Employer Contributions</td>
+                      </tr>
+                      {salary.employerContributions.map((c: any) => (
+                        <tr key={c.name}>
+                          <td className="py-2.5 text-[#344054]">{c.name}</td>
+                          <td className="py-2.5 text-right text-[#101828] tabular-nums">{formatINR(Math.round(c.monthly))}</td>
+                          <td className="py-2.5 text-right font-medium text-[#101828] tabular-nums">{formatINR(Math.round(c.annual))}</td>
                         </tr>
-                      </>
-                    ) : (
-                      <>
-                        <tr>
-                          <td className="px-4 py-2 text-slate-700">Provident Fund (Employee)</td>
-                          <td className="px-4 py-2 text-right text-slate-600">1,800</td>
-                          <td className="px-4 py-2 text-right text-slate-800 font-medium">21,600</td>
-                        </tr>
-                        <tr>
-                          <td className="px-4 py-2 text-slate-700">Professional Tax</td>
-                          <td className="px-4 py-2 text-right text-slate-600">200</td>
-                          <td className="px-4 py-2 text-right text-slate-800 font-medium">2,400</td>
-                        </tr>
-                        <tr className="font-bold bg-slate-50">
-                          <td className="px-4 py-2 text-slate-800">Total Deductions (C)</td>
-                          <td className="px-4 py-2 text-right">2,000</td>
-                          <td className="px-4 py-2 text-right">24,000</td>
-                        </tr>
-                      </>
-                    )}
-                  </tbody>
-                  <tfoot className="bg-slate-800 text-white font-bold">
-                    <tr>
-                      <td className="px-4 py-3">Total Cost to Company (A + B)</td>
-                      <td className="px-4 py-3 text-right">
-                        {salary ? formatINR(salary.monthlyGross + salary.employerContributions.reduce((sum: number, c: any) => sum + c.monthly, 0)).replace('₹', '').trim() : '1,54,167'}
-                      </td>
-                      <td className="px-4 py-3 text-right text-lg">
-                        {salary ? formatINR(salary.annualGross + salary.employerContributions.reduce((sum: number, c: any) => sum + c.annual, 0)).replace('₹', '').trim() : '18,50,000'}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </div>
+                      ))}
+                      <tr className="border-t border-[#EAECF0]">
+                        <td className="py-3 font-semibold text-[#F04438]">Total Employer Deductions</td>
+                        <td className="py-3 text-right font-semibold text-[#F04438] tabular-nums">
+                          {formatINR(Math.round(salary.employerContributions.reduce((s: number, c: any) => s + c.monthly, 0)))}
+                        </td>
+                        <td className="py-3 text-right font-semibold text-[#F04438] tabular-nums">
+                          {formatINR(Math.round(salary.employerContributions.reduce((s: number, c: any) => s + c.annual, 0)))}
+                        </td>
+                      </tr>
+                    </>
+                  )}
 
-            {/* Footer */}
-            <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
-              <button onClick={() => setShowAnnexureModal(false)} className="px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors">Close</button>
+                  {/* Bottom Totals */}
+                  <tr className="border-t border-[#EAECF0]">
+                    <td className="py-3 font-semibold text-[#101828]">Total CTC</td>
+                    <td className="py-3 text-right font-semibold text-[#101828] tabular-nums">{formatINR(Math.round(rawCtcValue / 12))}</td>
+                    <td className="py-3 text-right font-semibold text-[#101828] tabular-nums">{formatINR(rawCtcValue)}</td>
+                  </tr>
+                  <tr className="border-t border-[#EAECF0]">
+                    <td className="py-3 font-semibold text-[#17B26A]">Net Pay (Before Tax)</td>
+                    <td className="py-3 text-right font-semibold text-[#17B26A] tabular-nums">{formatINR(monthlyNetDisplay)}</td>
+                    <td className="py-3 text-right font-semibold text-[#17B26A] tabular-nums">{formatINR(monthlyNetDisplay * 12)}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

@@ -33,7 +33,8 @@ const Workforce: React.FC<WorkforceProps> = ({ userRole }) => {
       {view === 'EDIT' && selectedEmployeeId && (
         <EditEmployeeProfile
           employeeId={selectedEmployeeId}
-          onBack={() => setView('VIEW_HISTORY')}
+          onBack={handleBack}
+          onBackToList={handleBack}
           onViewHistory={() => setView('VIEW_HISTORY')}
           isReadOnly={false}
           userRole={userRole}

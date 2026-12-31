@@ -55,15 +55,27 @@ import {
    FileX,
    Maximize2,
    TrendingDown,
-   UserMinus
+   UserMinus,
+   Home,
+   ArrowUpDown,
+   ExternalLink
 } from 'lucide-react';
 import { Company } from '../types';
 import { MOCK_EMPLOYEES } from '../constants';
 import { supabase } from '../services/supabaseClient';
+import {
+   FnfChecklistDrawer, FnfPendingWarningModal, FnfChecklistButton, FnfCellNote,
+   useFnfOverrides, getFnfChecklist, applyFnfChecklistToRow, getPendingItems, FNF_GRATUITY_COMPONENT,
+   type FnfEmployeeRow,
+} from './FnFChecklist';
 import ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
 
 const EARNING_COMPONENTS = [
+   "Expense Reimbursement",
+   "Loss of Pay Reversal",
+   "Variable Bonus",
+   "Meal Allowance",
    "Overtime Pay",
    "Performance Bonus",
    "Retention Bonus",
@@ -76,14 +88,16 @@ const EARNING_COMPONENTS = [
 ];
 
 const DEDUCTION_COMPONENTS = [
+   "Salary Advance Recovery",
+   "Loan Recovery",
+   "Notice Period Recovery",
+   "Loss of Pay",
    "Professional Tax",
    "Provident Fund (Employee)",
    "ESI (Employee)",
    "Income Tax (TDS)",
-   "Loan Recovery",
    "Advance Recovery",
    "Penalty / Fine",
-   "Notice Period Recovery",
    "Other Deduction"
 ];
 
@@ -273,8 +287,9 @@ export const PayrollAlertsModal: React.FC<{ isOpen: boolean; onClose: () => void
    );
 };
 
-// --- Payroll On-hold Panel ---
-export const PayrollOnHoldPanel: React.FC<{ isOpen: boolean; onClose: () => void; userRole?: string }> = ({ isOpen, onClose, userRole }) => {
+// --- Payroll On-hold Panel (Staging Drawer UI) ---
+export const PayrollOnHoldPanel: React.FC<{ isOpen: boolean; onClose: () => void; userRole?: string }> = ({ isOpen, onClose }) => {
+   const [search, setSearch] = useState('');
    if (!isOpen) return null;
 
    const onHoldEmployees = [
@@ -283,10 +298,10 @@ export const PayrollOnHoldPanel: React.FC<{ isOpen: boolean; onClose: () => void
          name: 'Sameer Sheikh',
          dept: 'Operations',
          designation: 'Operations Lead',
-         status: 'On Hold',
-         lwd: '2026-03-31',
+         status: 'On-hold',
+         lwd: '31/Mar/2026',
          reason: 'Full & Final Settlement Pending',
-         holdSince: 'March 2026',
+         holdSince: 'Mar 2026',
          holdAmount: 85000
       },
       {
@@ -294,10 +309,10 @@ export const PayrollOnHoldPanel: React.FC<{ isOpen: boolean; onClose: () => void
          name: 'Rishabh Pant',
          dept: 'Sales',
          designation: 'Account Manager',
-         status: 'On Hold',
+         status: 'On-hold',
          lwd: '-',
          reason: 'Bank Verification Needed',
-         holdSince: 'April 2026',
+         holdSince: 'Apr 2026',
          holdAmount: 62000
       },
       {
@@ -305,119 +320,121 @@ export const PayrollOnHoldPanel: React.FC<{ isOpen: boolean; onClose: () => void
          name: 'Ishaan Kishan',
          dept: 'Product',
          designation: 'UX Designer',
-         status: 'On Hold',
-         lwd: '2026-04-10',
-         reason: 'Resignation - LWD Adjustment',
-         holdSince: 'April 2026',
+         status: 'On-hold',
+         lwd: '10/Apr/2026',
+         reason: 'Exit Process',
+         holdSince: 'Apr 2026',
          holdAmount: 74500
       },
    ];
 
+   const filteredRows = onHoldEmployees.filter(emp =>
+      !search.trim() || `${emp.name} ${emp.id} ${emp.dept}`.toLowerCase().includes(search.toLowerCase())
+   );
+
    return (
       <div
-         className="fixed inset-0 z-[200] flex justify-end bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-300"
+         className="fixed inset-0 z-[200] flex justify-end bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150"
          onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
          }}
       >
-         <div className="bg-white w-full max-w-6xl h-full shadow-2xl animate-in slide-in-from-right duration-500 overflow-hidden flex flex-col">
-            <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-white shrink-0">
-               <div className="flex items-center gap-2">
-                  <div className="p-2.5 bg-slate-50 text-slate-600 rounded-xl shadow-sm"><PauseCircle size={20} /></div>
-                  <div>
-                     <h3 className="font-bold text-slate-800 text-lg">Payroll On-hold</h3>
-                     <p className="text-xs text-slate-500 font-medium">Manage employees whose disbursements are paused</p>
+         <div className="bg-white w-full max-w-5xl h-full shadow-2xl border-l border-[#EAECF0] animate-in slide-in-from-right duration-300 overflow-hidden flex flex-col">
+            <div className="px-6 py-4 border-b border-[#EAECF0] flex justify-between items-center bg-white shrink-0">
+               <div>
+                  <div className="flex items-center gap-2.5">
+                     <h3 className="font-semibold text-[#101828] text-[18px]">On-hold Employees</h3>
+                     <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] border border-[#C7D7FE] text-[12px] font-medium text-[#3538CD]">
+                        {onHoldEmployees.length}
+                     </span>
                   </div>
+                  <p className="text-[12.5px] text-[#667085] mt-0.5">Employees whose disbursements are paused across payroll cycles</p>
                </div>
-               <button onClick={onClose} className="p-2 hover:bg-slate-50 rounded-full text-slate-400 hover:text-slate-600 transition-colors">
-                  <X size={20} />
+               <button onClick={onClose} className="p-1.5 hover:bg-[#F9FAFB] rounded-lg text-[#667085] hover:text-[#101828] transition-colors cursor-pointer">
+                  <X size={18} />
                </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 bg-slate-50/30">
-               {onHoldEmployees.length > 0 ? (
-                  <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
-                     <table className="w-full text-left border-collapse text-sm">
-                        <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-black text-slate-400 uppercase tracking-widest sticky top-0 z-10">
-                           <tr>
-                              <th className="px-4 py-3.5">Employee Name</th>
-                              <th className="px-4 py-3.5">Employee Code</th>
-                              <th className="px-4 py-3.5">Department</th>
-                              <th className="px-4 py-3.5">Designation</th>
-                              <th className="px-4 py-3.5">Last Working Day</th>
-                              <th className="px-4 py-3.5">{userRole === 'HR_MANAGER' ? 'Hold Month' : 'Hold Since'}</th>
-                              <th className="px-4 py-3.5 text-right">Hold Amount</th>
-                              <th className="px-4 py-3.5">Hold Reason</th>
-                              <th className="px-4 py-3.5 text-center">Status</th>
+            <div className="px-6 py-3 border-b border-[#EAECF0] bg-white shrink-0">
+               <div className="relative">
+                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98A2B3]" />
+                  <input
+                     type="text"
+                     value={search}
+                     onChange={e => setSearch(e.target.value)}
+                     placeholder="Search employees by name or code..."
+                     className="w-full pl-9 pr-4 py-2 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] placeholder-[#98A2B3] focus:outline-none focus:border-[#444CE7]"
+                  />
+               </div>
+            </div>
+
+            <div className="flex-1 overflow-auto bg-white">
+               {filteredRows.length > 0 ? (
+                  <table className="w-full text-left border-collapse text-[13px]">
+                     <thead className="bg-[#F9FAFB] border-b border-[#EAECF0] text-[12px] font-medium text-[#475467] sticky top-0 z-10">
+                        <tr>
+                           <th className="px-4 py-3 w-12">No.</th>
+                           <th className="px-4 py-3">Employee Name</th>
+                           <th className="px-4 py-3">Department</th>
+                           <th className="px-4 py-3">Designation</th>
+                           <th className="px-4 py-3">Hold Reason</th>
+                           <th className="px-4 py-3">Hold Month</th>
+                           <th className="px-4 py-3 text-right">Hold Amount (₹)</th>
+                           <th className="px-4 py-3">Status</th>
+                        </tr>
+                     </thead>
+                     <tbody className="divide-y divide-[#EAECF0]">
+                        {filteredRows.map((emp, idx) => (
+                           <tr key={emp.id} className="hover:bg-[#F9FAFB] transition-colors">
+                              <td className="px-4 py-3.5 text-[#475467]">{idx + 1}</td>
+                              <td className="px-4 py-3.5">
+                                 <div className="flex items-center gap-2.5">
+                                    <div className="w-8 h-8 rounded-full bg-[#6172F3] flex items-center justify-center text-white font-semibold text-xs shrink-0">
+                                       {emp.name.split(' ').map(n => n[0]).join('')}
+                                    </div>
+                                    <div>
+                                       <div className="font-medium text-[#101828] whitespace-nowrap">{emp.name}</div>
+                                       <div className="text-[11px] text-[#667085]">{emp.id}</div>
+                                    </div>
+                                 </div>
+                              </td>
+                              <td className="px-4 py-3.5 whitespace-nowrap">
+                                 <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#3538CD] text-[11.5px] font-medium">{emp.dept}</span>
+                              </td>
+                              <td className="px-4 py-3.5 text-[#475467] whitespace-nowrap">{emp.designation}</td>
+                              <td className="px-4 py-3.5 text-[#344054] whitespace-nowrap">{emp.reason}</td>
+                              <td className="px-4 py-3.5 text-[#475467] whitespace-nowrap">{emp.holdSince}</td>
+                              <td className="px-4 py-3.5 text-[#101828] font-medium text-right whitespace-nowrap">
+                                 {emp.holdAmount.toLocaleString('en-IN')}
+                              </td>
+                              <td className="px-4 py-3.5 whitespace-nowrap">
+                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-[#FFFAEB] text-[#B54708] border border-[#FEDF89] rounded-full text-[11.5px] font-medium">
+                                    {emp.status}
+                                 </span>
+                              </td>
                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                           {onHoldEmployees.map(emp => (
-                              <tr key={emp.id} className="hover:bg-slate-50/80 transition-colors">
-                                 <td className="px-4 py-4">
-                                    <div className="flex items-center gap-3">
-                                       <div className="w-8 h-8 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-600 font-bold text-xs shrink-0 border border-indigo-100">
-                                          {emp.name.split(' ').map(n => n[0]).join('')}
-                                       </div>
-                                       <span className="font-bold text-slate-800 text-sm whitespace-nowrap">{emp.name}</span>
-                                    </div>
-                                 </td>
-                                 <td className="px-4 py-4 text-xs font-mono font-bold text-slate-500 whitespace-nowrap">
-                                    {emp.id}
-                                 </td>
-                                 <td className="px-4 py-4 text-xs font-bold text-slate-700 whitespace-nowrap">
-                                    {emp.dept}
-                                 </td>
-                                 <td className="px-4 py-4 text-xs font-medium text-slate-600 whitespace-nowrap">
-                                    {emp.designation}
-                                 </td>
-                                 <td className="px-4 py-4 text-xs font-bold text-slate-600 whitespace-nowrap">
-                                    {emp.lwd}
-                                 </td>
-                                 <td className="px-4 py-4 text-xs font-bold text-slate-600 whitespace-nowrap">
-                                    {emp.holdSince}
-                                 </td>
-                                 <td className="px-4 py-4 text-xs font-black text-emerald-700 text-right whitespace-nowrap">
-                                    ₹{emp.holdAmount.toLocaleString('en-IN')}
-                                 </td>
-                                 <td className="px-4 py-4">
-                                    <div className="inline-block px-2.5 py-1 bg-rose-50 border border-rose-100/80 rounded-lg text-xs font-bold text-rose-700">
-                                       {emp.reason}
-                                    </div>
-                                 </td>
-                                 <td className="px-4 py-4 text-center whitespace-nowrap">
-                                    <span className="inline-flex items-center px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200/60 rounded-full text-[10px] font-black uppercase tracking-wider shadow-xs">
-                                       {emp.status}
-                                    </span>
-                                 </td>
-                              </tr>
-                           ))}
-                        </tbody>
-                     </table>
-                  </div>
+                        ))}
+                     </tbody>
+                  </table>
                ) : (
                   <div className="flex flex-col items-center justify-center py-20 text-center">
-                     <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center text-slate-300 mb-4">
-                        <Check size={32} />
+                     <div className="w-14 h-14 bg-[#F2F4F7] rounded-full flex items-center justify-center text-[#667085] mb-3">
+                        <Check size={24} />
                      </div>
-                     <p className="text-slate-500 font-bold">No employees on hold</p>
-                     <p className="text-xs text-slate-400 mt-1">All processed payrolls are active</p>
+                     <p className="text-[#101828] font-semibold text-[14px]">No employees on hold</p>
+                     <p className="text-[12.5px] text-[#667085] mt-1">All processed payrolls are active</p>
                   </div>
                )}
             </div>
 
-            <div className="p-4 px-6 border-t border-slate-100 bg-white shrink-0 flex justify-end">
-                <button
-                   onClick={onClose}
-                   className={`px-6 py-2.5 text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-2 group ${
-                      userRole === 'HR_MANAGER'
-                         ? 'bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-100'
-                         : 'bg-slate-900 hover:bg-slate-800 shadow-md shadow-slate-200'
-                   }`}
-                >
-                   Close <X size={15} className="text-white/80 group-hover:rotate-90 transition-transform" />
-                </button>
-             </div>
+            <div className="px-6 py-3.5 border-t border-[#EAECF0] bg-white shrink-0 flex justify-end">
+               <button
+                  onClick={onClose}
+                  className="px-4 py-2 bg-white border border-[#D0D5DD] text-[#344054] hover:bg-[#F9FAFB] text-[13px] font-medium rounded-lg transition-colors cursor-pointer"
+               >
+                  Close
+               </button>
+            </div>
          </div>
       </div>
    );
@@ -425,9 +442,9 @@ export const PayrollOnHoldPanel: React.FC<{ isOpen: boolean; onClose: () => void
 
 // --- MultiSelect Component ---
 // --- Employment status (Intern / Probation / Confirmed) used by the Run Payroll Step 1 filter ---
-const EMPLOYMENT_STATUSES = ['Intern', 'Probation', 'Confirmed'];
+const EMPLOYMENT_STATUSES = ['Probation', 'Confirmed', 'Notice Period', 'Intern'];
 // Demo fallback for employees that don't carry an employment status yet (no such column in the DB today)
-const DEMO_EMPLOYMENT_STATUS_CYCLE = ['Confirmed', 'Confirmed', 'Probation', 'Confirmed', 'Intern', 'Confirmed', 'Probation'];
+const DEMO_EMPLOYMENT_STATUS_CYCLE = ['Confirmed', 'Confirmed', 'Probation', 'Confirmed', 'Intern', 'Notice Period', 'Confirmed'];
 const normalizeEmploymentStatus = (value: any): string => {
    const v = String(value || '').trim().toLowerCase();
    return EMPLOYMENT_STATUSES.find(s => s.toLowerCase() === v) || '';
@@ -435,7 +452,10 @@ const normalizeEmploymentStatus = (value: any): string => {
 const withEmploymentStatus = (list: any[]) =>
    list.map((e, i) => ({
       ...e,
-      employment_status: normalizeEmploymentStatus(e.employment_status) || DEMO_EMPLOYMENT_STATUS_CYCLE[i % DEMO_EMPLOYMENT_STATUS_CYCLE.length],
+      employment_status:
+         e.status === 'Relieved' || String(e.employment_status || '').toLowerCase() === 'relieved'
+            ? 'Relieved'
+            : normalizeEmploymentStatus(e.employment_status) || DEMO_EMPLOYMENT_STATUS_CYCLE[i % DEMO_EMPLOYMENT_STATUS_CYCLE.length],
    }));
 // Run Payroll Step 1: rows from a Manual Import (Excel) file, shaped like payroll employees
 const mapManualImportRows = (rows: any[]) =>
@@ -474,9 +494,11 @@ const mapImportedPayrollRows = (rows: any[]) =>
    }));
 
 const EMPLOYMENT_STATUS_BADGE: Record<string, string> = {
-   Confirmed: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-   Probation: 'bg-amber-50 text-amber-700 border-amber-100',
-   Intern: 'bg-sky-50 text-sky-700 border-sky-100',
+   Confirmed: 'bg-[#ECFDF3] text-[#067647] border-[#ABEFC6]',
+   Probation: 'bg-[#EEF4FF] text-[#3538CD] border-[#C7D7FE]',
+   'Notice Period': 'bg-[#FFFAEB] text-[#B54708] border-[#FEDF89]',
+   Intern: 'bg-[#F0F9FF] text-[#026AA2] border-[#B9E6FE]',
+   Relieved: 'bg-[#FEF3F2] text-[#B42318] border-[#FECDCA]',
 };
 
 const MultiSelect: React.FC<{
@@ -485,8 +507,10 @@ const MultiSelect: React.FC<{
    selected: string[];
    onChange: (selected: string[]) => void;
    disabled?: boolean;
-}> = ({ label, options, selected, onChange, disabled }) => {
+   searchable?: boolean;
+}> = ({ label, options, selected, onChange, disabled, searchable }) => {
    const [isOpen, setIsOpen] = useState(false);
+   const [query, setQuery] = useState('');
    const containerRef = useRef<HTMLDivElement>(null);
 
    useEffect(() => {
@@ -508,37 +532,51 @@ const MultiSelect: React.FC<{
    };
 
    return (
-      <div className="flex-1 min-w-[200px]" ref={containerRef}>
+      <div className="flex-1 min-w-[180px]" ref={containerRef}>
          <div className="relative">
             <button
                type="button"
                disabled={disabled}
                onClick={() => setIsOpen(!isOpen)}
-               className={`w-full px-3 py-2 border rounded-lg text-sm flex justify-between items-center transition-all focus:outline-none focus:ring-2 focus:ring-sky-500/20 ${disabled ? 'bg-slate-50 border-slate-200 text-slate-400' : 'bg-white border-slate-200 hover:border-sky-300'}`}
+               className={`w-full px-3.5 py-2 border rounded-lg text-[13px] flex justify-between items-center transition-all focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 ${disabled ? 'bg-[#F9FAFB] border-[#EAECF0] text-[#98A2B3]' : 'bg-white border-[#D0D5DD] hover:border-[#444CE7]'}`}
             >
-               <span className={`truncate pr-4 ${selected.length > 0 ? 'text-slate-800 font-medium' : 'text-slate-400'}`}>
+               <span className={`truncate pr-3 ${selected.length > 0 ? 'text-[#101828] font-medium' : 'text-[#667085]'}`}>
                   {selected.length > 0 ? selected.join(', ') : label}
                </span>
-               <ChevronDown size={14} className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+               <ChevronDown size={14} className={`text-[#667085] transition-transform shrink-0 ${isOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {isOpen && !disabled && (
-               <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-100">
-                  <div className="max-h-60 overflow-y-auto p-1 text-sm">
-                     {options.map(opt => (
+               <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-[#EAECF0] rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-100 min-w-[210px]">
+                  {searchable && (
+                     <div className="p-2 border-b border-[#EAECF0]">
+                        <div className="relative">
+                           <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#98A2B3]" />
+                           <input
+                              type="text"
+                              value={query}
+                              onChange={e => setQuery(e.target.value)}
+                              placeholder="Search..."
+                              className="w-full pl-8 pr-2.5 py-1.5 border border-[#D0D5DD] rounded-lg text-[12px] text-[#101828] focus:outline-none focus:border-[#444CE7]"
+                           />
+                        </div>
+                     </div>
+                  )}
+                  <div className="max-h-60 overflow-y-auto p-1 text-[13px]">
+                     {options.filter(o => !query || o.toLowerCase().includes(query.toLowerCase())).map(opt => (
                         <div
                            key={opt}
                            onClick={() => toggleOption(opt)}
-                           className={`flex items-center gap-3 px-3 py-2 rounded-md cursor-pointer transition-colors ${selected.includes(opt) ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-slate-50'}`}
+                           className={`flex items-center gap-2.5 px-3 py-2 rounded-lg cursor-pointer transition-colors ${selected.includes(opt) ? 'bg-[#EEF4FF] text-[#3538CD] font-medium' : 'text-[#344054] hover:bg-[#F9FAFB]'}`}
                         >
-                           <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${selected.includes(opt) ? 'bg-sky-600 border-sky-600' : 'bg-white border-slate-300'}`}>
-                              {selected.includes(opt) && <Check size={12} className="text-white" />}
+                           <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${selected.includes(opt) ? 'bg-[#444CE7] border-[#444CE7]' : 'bg-white border-[#D0D5DD]'}`}>
+                              {selected.includes(opt) && <Check size={11} className="text-white" />}
                            </div>
                            <span className="truncate">{opt}</span>
                         </div>
                      ))}
-                     {options.length === 0 && (
-                        <div className="p-3 text-center text-slate-400 text-xs">No options available</div>
+                     {options.filter(o => !query || o.toLowerCase().includes(query.toLowerCase())).length === 0 && (
+                        <div className="p-3 text-center text-[#98A2B3] text-xs">No options available</div>
                      )}
                   </div>
                </div>
@@ -558,10 +596,10 @@ export const MOCK_PAYROLL_EMPLOYEES: any[] = [
    { id: 'mi-4b', employee_id: 'MI00104', first_name: 'Arjun', last_name: 'Mehta', department: 'Product', designation: 'Product Manager', business_unit: 'Mindinventory', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Arjun', payrollStatus: 'On Hold', holdReason: 'Pending document', holdMonth: 'May 2026' },
    { id: 'mi-5', employee_id: 'MI00105', first_name: 'Kavita', last_name: 'Nair', department: 'Design', designation: 'UI/UX Designer', business_unit: 'Mindinventory', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Kavita', payrollStatus: 'Eligible', holdReason: '' },
    { id: 'mi-6', employee_id: 'MI00106', first_name: 'Suresh', last_name: 'Kumar', department: 'DevOps', designation: 'DevOps Engineer', business_unit: 'Mindinventory', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Suresh', payrollStatus: 'Eligible', holdReason: '' },
-   { id: 'mi-7', employee_id: 'MI00107', first_name: 'Meera', last_name: 'Joshi', department: 'HR', designation: 'HR Specialist', business_unit: 'Mindinventory', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Meera', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'mi-8', employee_id: 'MI00108', first_name: 'Vikram', last_name: 'Singh', department: 'Finance', designation: 'Finance Associate', business_unit: 'Mindinventory', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Vikram', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'mi-9', employee_id: 'MI00109', first_name: 'Ananya', last_name: 'Gupta', department: 'Marketing', designation: 'Marketing Specialist', business_unit: 'Mindinventory', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Ananya', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'mi-10', employee_id: 'MI00110', first_name: 'Rahul', last_name: 'Desai', department: 'Engineering', designation: 'Frontend Developer', business_unit: 'Mindinventory', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Rahul', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
+   { id: 'mi-7', employee_id: 'MI00107', first_name: 'Meera', last_name: 'Joshi', department: 'HR', designation: 'HR Specialist', business_unit: 'Mindinventory', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Meera', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '19-Dec-2026' },
+   { id: 'mi-8', employee_id: 'MI00108', first_name: 'Vikram', last_name: 'Singh', department: 'Finance', designation: 'Finance Associate', business_unit: 'Mindinventory', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Vikram', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '21-Dec-2026' },
+   { id: 'mi-9', employee_id: 'MI00109', first_name: 'Ananya', last_name: 'Gupta', department: 'Marketing', designation: 'Marketing Specialist', business_unit: 'Mindinventory', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Ananya', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '15-Jun-2026' },
+   { id: 'mi-10', employee_id: 'MI00110', first_name: 'Rahul', last_name: 'Desai', department: 'Engineering', designation: 'Frontend Developer', business_unit: 'Mindinventory', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Rahul', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '10-Jun-2026' },
    // 300 Minds — 10 employees
    { id: 'tm-1', employee_id: 'TM00201', first_name: 'Aarav', last_name: 'Shah', department: 'Engineering', designation: 'Full Stack Developer', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Aarav', payrollStatus: 'Eligible', holdReason: '' },
    { id: 'tm-2', employee_id: 'TM00202', first_name: 'Divya', last_name: 'Reddy', department: 'Sales', designation: 'Account Executive', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Divya', payrollStatus: 'Eligible', holdReason: '' },
@@ -569,10 +607,10 @@ export const MOCK_PAYROLL_EMPLOYEES: any[] = [
    { id: 'tm-4', employee_id: 'TM00204', first_name: 'Pooja', last_name: 'Iyer', department: 'Design', designation: 'Graphic Designer', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Pooja', payrollStatus: 'On Hold', holdReason: 'Salary revision pending', holdMonth: 'May 2026' },
    { id: 'tm-5', employee_id: 'TM00205', first_name: 'Karan', last_name: 'Malhotra', department: 'Product', designation: 'Product Analyst', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Karan', payrollStatus: 'Eligible', holdReason: '' },
    { id: 'tm-6', employee_id: 'TM00206', first_name: 'Sonal', last_name: 'Trivedi', department: 'QA', designation: 'Test Engineer', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Sonal', payrollStatus: 'Eligible', holdReason: '' },
-   { id: 'tm-7', employee_id: 'TM00207', first_name: 'Aditya', last_name: 'Kapoor', department: 'DevOps', designation: 'Cloud Engineer', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Aditya', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'tm-8', employee_id: 'TM00208', first_name: 'Ritu', last_name: 'Saxena', department: 'Finance', designation: 'Accounts Manager', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Ritu', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'tm-9', employee_id: 'TM00209', first_name: 'Gaurav', last_name: 'Pandey', department: 'Engineering', designation: 'Systems Architect', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Gaurav', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'tm-10', employee_id: 'TM00210', first_name: 'Ishaan', last_name: 'Chaudhary', department: 'Marketing', designation: 'Content Strategist', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Ishaan', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
+   { id: 'tm-7', employee_id: 'TM00207', first_name: 'Aditya', last_name: 'Kapoor', department: 'DevOps', designation: 'Cloud Engineer', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Aditya', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '19-Dec-2026' },
+   { id: 'tm-8', employee_id: 'TM00208', first_name: 'Ritu', last_name: 'Saxena', department: 'Finance', designation: 'Accounts Manager', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Ritu', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '22-Dec-2026' },
+   { id: 'tm-9', employee_id: 'TM00209', first_name: 'Gaurav', last_name: 'Pandey', department: 'Engineering', designation: 'Systems Architect', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Gaurav', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '05-Jun-2026' },
+   { id: 'tm-10', employee_id: 'TM00210', first_name: 'Ishaan', last_name: 'Chaudhary', department: 'Marketing', designation: 'Content Strategist', business_unit: '300 Minds', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Ishaan', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '14-Jun-2026' },
    // CollabCRM — 10 employees
    { id: 'cc-1', employee_id: 'CC00301', first_name: 'Neha', last_name: 'Kapoor', department: 'Sales', designation: 'Sales Manager', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Neha2', payrollStatus: 'Eligible', holdReason: '' },
    { id: 'cc-2', employee_id: 'CC00302', first_name: 'Manish', last_name: 'Agarwal', department: 'Engineering', designation: 'Backend Engineer', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Manish', payrollStatus: 'Eligible', holdReason: '' },
@@ -580,10 +618,10 @@ export const MOCK_PAYROLL_EMPLOYEES: any[] = [
    { id: 'cc-4', employee_id: 'CC00304', first_name: 'Sahil', last_name: 'Bansal', department: 'Finance', designation: 'CFO', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Sahil', payrollStatus: 'Eligible', holdReason: '' },
    { id: 'cc-5', employee_id: 'CC00305', first_name: 'Preeti', last_name: 'Kulkarni', department: 'Design', designation: 'Product Designer', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Preeti', payrollStatus: 'On Hold', holdReason: 'Offer letter revision', holdMonth: 'June 2026' },
    { id: 'cc-6', employee_id: 'CC00306', first_name: 'Rajat', last_name: 'Srivastava', department: 'Engineering', designation: 'Tech Lead', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Rajat', payrollStatus: 'Eligible', holdReason: '' },
-   { id: 'cc-7', employee_id: 'CC00307', first_name: 'Simran', last_name: 'Oberoi', department: 'Marketing', designation: 'Brand Manager', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Simran', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'cc-8', employee_id: 'CC00308', first_name: 'Harsh', last_name: 'Vardhan', department: 'QA', designation: 'QA Engineer', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Harsh', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'cc-9', employee_id: 'CC00309', first_name: 'Ankita', last_name: 'Bhatt', department: 'Product', designation: 'Product Owner', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Ankita', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'cc-10', employee_id: 'CC00310', first_name: 'Deepak', last_name: 'Choudhary', department: 'DevOps', designation: 'SRE', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Deepak', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
+   { id: 'cc-7', employee_id: 'CC00307', first_name: 'Simran', last_name: 'Oberoi', department: 'Marketing', designation: 'Brand Manager', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Simran', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '18-Dec-2026' },
+   { id: 'cc-8', employee_id: 'CC00308', first_name: 'Harsh', last_name: 'Vardhan', department: 'QA', designation: 'QA Engineer', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Harsh', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '20-Dec-2026' },
+   { id: 'cc-9', employee_id: 'CC00309', first_name: 'Ankita', last_name: 'Bhatt', department: 'Product', designation: 'Product Owner', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Ankita', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '11-Jun-2026' },
+   { id: 'cc-10', employee_id: 'CC00310', first_name: 'Deepak', last_name: 'Choudhary', department: 'DevOps', designation: 'SRE', business_unit: 'CollabCRM', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Deepak', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '16-Jun-2026' },
    // Dots & Boxes — 10 employees
    { id: 'db-1', employee_id: 'DB00401', first_name: 'Varun', last_name: 'Tiwari', department: 'Engineering', designation: 'iOS Developer', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Varun', payrollStatus: 'Eligible', holdReason: '' },
    { id: 'db-2', employee_id: 'DB00402', first_name: 'Nisha', last_name: 'Goyal', department: 'Design', designation: 'UI Designer', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Nisha', payrollStatus: 'Eligible', holdReason: '' },
@@ -591,10 +629,10 @@ export const MOCK_PAYROLL_EMPLOYEES: any[] = [
    { id: 'db-4', employee_id: 'DB00404', first_name: 'Shruti', last_name: 'Pathak', department: 'Finance', designation: 'Finance Manager', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Shruti', payrollStatus: 'On Hold', holdReason: 'Bank details update pending', holdMonth: 'April 2026' },
    { id: 'db-5', employee_id: 'DB00405', first_name: 'Yash', last_name: 'Bhardwaj', department: 'Engineering', designation: 'Android Developer', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Yash', payrollStatus: 'Eligible', holdReason: '' },
    { id: 'db-6', employee_id: 'DB00406', first_name: 'Riya', last_name: 'Menon', department: 'Marketing', designation: 'Digital Marketer', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Riya', payrollStatus: 'Eligible', holdReason: '' },
-   { id: 'db-7', employee_id: 'DB00407', first_name: 'Tushar', last_name: 'Rane', department: 'QA', designation: 'Automation Engineer', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Tushar', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'db-8', employee_id: 'DB00408', first_name: 'Lavanya', last_name: 'Krishnan', department: 'HR', designation: 'Talent Acquisition', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Lavanya', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'db-9', employee_id: 'DB00409', first_name: 'Chirag', last_name: 'Jain', department: 'Product', designation: 'Product Lead', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Chirag', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
-   { id: 'db-10', employee_id: 'DB00410', first_name: 'Swati', last_name: 'Doshi', department: 'Engineering', designation: 'React Developer', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Swati', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved' },
+   { id: 'db-7', employee_id: 'DB00407', first_name: 'Tushar', last_name: 'Rane', department: 'QA', designation: 'Automation Engineer', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Tushar', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '19-Dec-2026' },
+   { id: 'db-8', employee_id: 'DB00408', first_name: 'Lavanya', last_name: 'Krishnan', department: 'HR', designation: 'Talent Acquisition', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Lavanya', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '23-Dec-2026' },
+   { id: 'db-9', employee_id: 'DB00409', first_name: 'Chirag', last_name: 'Jain', department: 'Product', designation: 'Product Lead', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Chirag', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '09-Jun-2026' },
+   { id: 'db-10', employee_id: 'DB00410', first_name: 'Swati', last_name: 'Doshi', department: 'Engineering', designation: 'React Developer', business_unit: 'Dots & Boxes', avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Swati', payrollStatus: 'Eligible', holdReason: '', status: 'Relieved', employment_status: 'Relieved', last_working_date: '12-Jun-2026' },
 ];
 
 // --- Run Payroll Modal (Full 6-Step Wizard) ---
@@ -750,7 +788,7 @@ export const RunPayrollModal: React.FC<{
       }, [payrollType, selectedPayrollMonth, processingMode, selectedBUs, employmentStatuses]);
       const isEmpExcluded = (e: { id: any }) => excludedEmpIds.includes(String(e.id));
       const matchesEmploymentStatus = (e: { employment_status?: string }) =>
-         employmentStatuses.length === 0 || employmentStatuses.includes(e.employment_status || '');
+         payrollType !== 'Regular Monthly Payroll' || employmentStatuses.length === 0 || employmentStatuses.includes(e.employment_status || '');
       const [manualImportStep, setManualImportStep] = useState<1 | 2 | 3>(1);
       const [manualFile, setManualFile] = useState<File | null>(null);
       const [isManualUploading, setIsManualUploading] = useState(false);
@@ -873,9 +911,20 @@ export const RunPayrollModal: React.FC<{
          }
       };
 
-      // Step 2 Pagination
+      // Step 1/2/3/4 Staging UI states
+      const [showPeriodModal, setShowPeriodModal] = useState(false);
+      const [periodYear, setPeriodYear] = useState(2026);
+      const [showExcludedDrawer, setShowExcludedDrawer] = useState(false);
+      const [excludedSearch, setExcludedSearch] = useState('');
+      const [excludedDrawerSelection, setExcludedDrawerSelection] = useState<string[]>([]);
+      const [attSearch, setAttSearch] = useState('');
+      const [revSearch, setRevSearch] = useState('');
+      const [recalculateConfirmTarget, setRecalculateConfirmTarget] = useState<'all' | string | null>(null);
+      const [onHoldSearch, setOnHoldSearch] = useState('');
+
+      // Step 1/2 Pagination
       const [empPage, setEmpPage] = useState(1);
-      const empRowsPerPage = 10;
+      const [empRowsPerPage, setEmpRowsPerPage] = useState(10);
 
       // Reset pagination on search or filter
       useEffect(() => {
@@ -891,7 +940,7 @@ export const RunPayrollModal: React.FC<{
 
       // Attendance pagination (step 2)
       const [attPage, setAttPage] = useState(1);
-      const attRowsPerPage = 10;
+      const [attRowsPerPage, setAttRowsPerPage] = useState(25);
 
       // Attendance inline editing state
       const [editingAttendanceId, setEditingAttendanceId] = useState<string | null>(null);
@@ -942,11 +991,11 @@ export const RunPayrollModal: React.FC<{
 
       // Adjustments pagination (step 3)
       const [adjPage, setAdjPage] = useState(1);
-      const adjRowsPerPage = 8;
+      const [adjRowsPerPage, setAdjRowsPerPage] = useState(25);
 
       // Review pagination (step 4)
       const [revPage, setRevPage] = useState(1);
-      const revRowsPerPage = 5;
+      const [revRowsPerPage, setRevRowsPerPage] = useState(25);
 
       const [exitEmployees, setExitEmployees] = useState([
          { id: 'E100', name: 'Siddharth Jain', department: 'Engineering', designation: 'Senior Lead', lwd: '15/11/2025', isOnHold: false },
@@ -992,6 +1041,11 @@ export const RunPayrollModal: React.FC<{
       const [adjustmentSearch, setAdjustmentSearch] = useState('');
       // Rows for every candidate employee; `adjustments` (derived in render) narrows this to the employees picked in Step 1
       const [allAdjustments, setAdjustments] = useState<any[]>([]);
+      // F&F checklist (TDS, Gratuity, Leave Encashment, Loan & Advance, Claims): HR's edits per employee, saved in Supabase
+      const isFnfRun = payrollType === 'F&F Settlement';
+      const { overrides: fnfOverrides, saveItem: saveFnfChecklistItem } = useFnfOverrides(currentRunId, isFnfRun);
+      const [fnfDrawerEmpId, setFnfDrawerEmpId] = useState<any>(null);
+      const [fnfPendingModal, setFnfPendingModal] = useState<null | 'final'>(null);
       const [releasedEmpIds, setReleasedEmpIds] = useState<string[]>([]);
 
       const handleCustomComponentChange = (rowId: any, compName: string, val: string) => {
@@ -1216,6 +1270,8 @@ export const RunPayrollModal: React.FC<{
             return;
          }
          if (currentStep === 3) {
+            // F&F: pending checklist items get skipped from here on, so warn first
+            if (isFnfRun && fnfPendingCount > 0) { setFnfPendingModal('final'); return; }
             setShowStep4NextConfirmDialog(true);
             return;
          }
@@ -1246,18 +1302,20 @@ export const RunPayrollModal: React.FC<{
             if (runError) throw runError;
             setCurrentRunId(runData.id);
 
-            // 2. Build Step 3 rows immediately from the employees selected in Step 1.
+            // 2. Build Step 3 rows immediately from the active run employees in Step 1.
             // Demo/mock employees aren't real rows in the `employees` table, so they
             // can never be written to payroll_adjustments (FK constraint on employee_id) —
             // showing them client-side first means Step 3 is never empty because of that.
-            if (selectedEmpIds.length > 0) {
-               const selectedEmployees = payrollEmployees.filter(e => selectedEmpIds.includes(e.id));
-               setAdjustments(buildMockAdjustments(selectedEmployees));
+            const targetEmployees = selectedEmpIds.length > 0
+               ? payrollEmployees.filter(e => selectedEmpIds.includes(e.id))
+               : runEmployees;
+            if (targetEmployees.length > 0) {
+               setAdjustments(buildMockAdjustments(targetEmployees));
 
                // 3. Persist to Supabase only for employees that exist in the real employees table
-               const realSelectedIds = selectedEmpIds.filter(id => realEmployeeIds.has(id));
-               if (realSelectedIds.length > 0) {
-                  const realRows = buildMockAdjustments(selectedEmployees.filter(e => realSelectedIds.includes(e.id)));
+               const realTargets = targetEmployees.filter(e => realEmployeeIds.has(e.id));
+               if (realTargets.length > 0) {
+                  const realRows = buildMockAdjustments(realTargets);
                   const adjustmentsToCreate = realRows.map(row => ({
                      payroll_run_id: runData.id,
                      employee_id: row.id,
@@ -1344,7 +1402,7 @@ export const RunPayrollModal: React.FC<{
 
       const finalizePayrollRun = async (releaseIds: string[]) => {
          if (!currentRunId) {
-            onStatusChange?.('Locked');
+            onStatusChange?.('Paid');
             return;
          }
          try {
@@ -1355,7 +1413,7 @@ export const RunPayrollModal: React.FC<{
                .eq('id', currentRunId);
 
             if (runError) throw runError;
-            onStatusChange?.('Locked');
+            onStatusChange?.('Paid');
 
             // 2. Generate and Insert Payslips — only for employees selected for release
             const payslipRecords = adjustments.filter(adj => releaseIds.includes(adj.id)).map(adj => {
@@ -1634,7 +1692,11 @@ export const RunPayrollModal: React.FC<{
                     ? selectedBUs.some(bu => bu.toLowerCase() === empBU)
                     : true;
                  const empStatus = e.status || 'Active';
-                 const matchesType = payrollType === 'F&F Settlement' ? empStatus === 'Relieved' : payrollType === 'On-hold Payroll' ? e.payrollStatus === 'On Hold' : true;
+                 const matchesType = payrollType === 'F&F Settlement'
+                    ? (empStatus === 'Relieved' || e.employment_status === 'Relieved')
+                    : payrollType === 'On-hold Payroll'
+                       ? e.payrollStatus === 'On Hold'
+                       : true;
                  return matchesBU && matchesType;
               })
       ).filter(matchesEmploymentStatus);
@@ -1660,7 +1722,19 @@ export const RunPayrollModal: React.FC<{
       const missingAdjustmentRows = new Map(
          buildMockAdjustments(runEmployees.filter(e => !adjustmentsById.has(String(e.id)))).map(row => [String(row.id), row])
       );
-      const adjustments = runEmployees.map(e => adjustmentsById.get(String(e.id)) || missingAdjustmentRows.get(String(e.id)));
+      const baseAdjustments = runEmployees.map(e => adjustmentsById.get(String(e.id)) || missingAdjustmentRows.get(String(e.id)));
+      // F&F runs: TDS, Gratuity, Leave Encashment, Loan & Advance and Claims come from the F&F checklist (completed items only)
+      const adjustments = isFnfRun
+         ? baseAdjustments.map(row => applyFnfChecklistToRow(row, getFnfChecklist(row, selectedPayrollMonth, fnfOverrides[String(row.id)])))
+         : baseAdjustments;
+      const fnfEmployees: FnfEmployeeRow[] = isFnfRun
+         ? adjustments.map(row => {
+            const emp = runEmployees.find(e => String(e.id) === String(row.id));
+            return { id: row.id, employee_id: row.employee_id, name: row.name, department: emp?.department, designation: emp?.designation, items: row.fnfChecklist };
+         })
+         : [];
+      const fnfPendingCount = fnfEmployees.reduce((s, e) => s + getPendingItems(e.items).length, 0);
+      const fnfDrawerEmployee = fnfDrawerEmpId !== null ? fnfEmployees.find(e => String(e.id) === String(fnfDrawerEmpId)) : undefined;
 
       const availableBUs = ["Mindinventory", "300 Minds", "CollabCRM", "Dots & Boxes"];
 
@@ -1877,9 +1951,10 @@ export const RunPayrollModal: React.FC<{
                id: e.id,
                name: `${e.first_name} ${e.last_name}`,
                employee_id: e.employee_id,
+               employment_status: e.employment_status || 'Relieved',
                days: 20, leaves: 0, lop: 0, pendingLeaves: 0,
                absent: 2, paidLeaves: 1, unpaidLeaves: 1,
-               lwd: '15/11/2025',
+               lwd: (e as any).last_working_date || '19-Dec-2026',
                holdMonth: (e as any).holdMonth
             }))
             : runEmployees.map((e, index) => {
@@ -1888,6 +1963,7 @@ export const RunPayrollModal: React.FC<{
                   id: e.id,
                   name: `${e.first_name} ${e.last_name}`,
                   employee_id: e.employee_id,
+                  employment_status: e.employment_status || 'Confirmed',
                   days: mock.days,
                   leaves: mock.leaves,
                   lop: mock.lop,
@@ -1970,9 +2046,14 @@ export const RunPayrollModal: React.FC<{
          switch (currentStep) {
             case 1: { // PERIOD & SCOPE + EMPLOYEES
                const isPayrollPeriodType = payrollType === 'Regular Monthly Payroll' || payrollType === 'F&F Settlement' || payrollType === 'F&F Settlement Period';
-               const isTableLoaded = Boolean(payrollType && (payrollType === 'On-hold Payroll' || selectedPayrollMonth) && selectedBUs.length > 0);
-               const showExcludeButton = payrollType === 'Regular Monthly Payroll' && !readOnly;
-               const canExclude = showExcludeButton && isTableLoaded && !(processingMode === 'manual' && !manualImportDone);
+               const isTableLoaded = Boolean(
+                  payrollType &&
+                  (payrollType === 'On-hold Payroll' || selectedPayrollMonth) &&
+                  selectedBUs.length > 0 &&
+                  (payrollType !== 'Regular Monthly Payroll' || employmentStatuses.length > 0 || processingMode === 'manual')
+               );
+               const showExcludeButton = payrollType !== 'On-hold Payroll' && !readOnly;
+               const canExclude = showExcludeButton && isTableLoaded && !(processingMode === 'manual' && !manualImportDone) && filteredEmployees.length > 0;
                const toggleExcludeSelection = (id: string) =>
                   setExcludeSelection(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
                const closeExcludeMode = () => {
@@ -1986,17 +2067,20 @@ export const RunPayrollModal: React.FC<{
                const visibleIds = filteredEmployees.map(e => String(e.id));
                const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => excludeSelection.includes(id));
                const tableColCount = 5
-                  + ((payrollType === 'F&F Settlement' || payrollType === 'On-hold Payroll') ? 1 : 0)
+                  + (payrollType === 'F&F Settlement' ? 1 : 0)
                   + (payrollType === 'On-hold Payroll' ? 1 : 0)
                   + (isExcludeMode ? 1 : 0);
+               const MONTH_GRID = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+               const empStart = isTableLoaded && filteredEmployees.length > 0 ? ((empPage - 1) * empRowsPerPage) + 1 : 0;
+               const empEnd = isTableLoaded ? Math.min(empPage * empRowsPerPage, filteredEmployees.length) : 0;
 
                return (
-                  <div className="w-full space-y-6">
-                     {/* Top Fields Grid */}
-                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                        {/* Select Payroll Type */}
+                  <div className="w-full space-y-5">
+                     {/* Staging Top 4-Field Grid */}
+                     <div className={`grid grid-cols-1 md:grid-cols-2 ${payrollType === 'On-hold Payroll' ? 'xl:grid-cols-2' : 'xl:grid-cols-4'} gap-4`}>
+                        {/* 1. Payroll Type */}
                         <div className="flex flex-col gap-1.5 text-left">
-                           <label className="text-[10px] font-bold text-slate-400 uppercase">Payroll Type <span className="text-red-500">*</span></label>
+                           <label className="text-[12px] font-medium text-[#344054]">Payroll Type <span className="text-[#F04438]">*</span></label>
                            <div className="relative">
                               <select
                                  disabled={readOnly}
@@ -2007,157 +2091,191 @@ export const RunPayrollModal: React.FC<{
                                        onTypeChange?.(e.target.value === 'Regular Monthly Payroll' ? 'Regular Monthly' : 'F&F Settlement');
                                     }
                                  }}
-                                 className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7] disabled:bg-slate-50 appearance-none cursor-pointer pr-10 text-sm"
+                                 className="w-full px-3.5 py-2 bg-white border border-[#D0D5DD] rounded-lg text-[#101828] font-medium focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7] disabled:bg-[#F9FAFB] appearance-none cursor-pointer pr-9 text-[13px]"
                               >
                                  <option value="Regular Monthly Payroll">Regular Monthly Payroll</option>
                                  <option value="F&F Settlement">F&F Settlement</option>
                                  <option value="On-hold Payroll">On-hold Payroll</option>
                               </select>
-                              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+                              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" size={15} />
                            </div>
                         </div>
 
-                        {/* Select Month */}
+                        {/* 2. Payroll Period (Choose Date Modal) */}
                         {payrollType !== 'On-hold Payroll' && (
-                           <div className="flex flex-col gap-1.5 text-left">
-                              <label className="text-[10px] font-bold text-slate-400 uppercase">{isPayrollPeriodType ? 'Payroll Period' : 'Select Month'} <span className="text-red-500">*</span></label>
-                              <div className="relative">
-                                 <select
-                                    disabled={readOnly}
-                                    value={selectedPayrollMonth}
-                                    onChange={(e) => setSelectedPayrollMonth(e.target.value)}
-                                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7] disabled:bg-slate-50 appearance-none cursor-pointer pr-10 text-sm"
-                                 >
-                                    <option value="">Select Month</option>
-                                    {payrollMonthsList.map(month => (
-                                       <option key={month} value={month}>{month}</option>
-                                    ))}
-                                 </select>
-                                 <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
-                              </div>
+                           <div className="flex flex-col gap-1.5 text-left relative">
+                              <label className="text-[12px] font-medium text-[#344054]">Payroll Period <span className="text-[#F04438]">*</span></label>
+                              <button
+                                 type="button"
+                                 disabled={readOnly}
+                                 onClick={() => setShowPeriodModal(o => !o)}
+                                 className={`w-full px-3.5 py-2 bg-white border rounded-lg text-left flex items-center justify-between text-[13px] transition-colors cursor-pointer disabled:bg-[#F9FAFB] ${showPeriodModal ? 'border-[#444CE7] ring-2 ring-[#444CE7]/15' : 'border-[#D0D5DD] hover:border-[#444CE7]'}`}
+                              >
+                                 <span className={selectedPayrollMonth ? 'text-[#101828] font-medium' : 'text-[#98A2B3]'}>
+                                    {selectedPayrollMonth || 'Select period'}
+                                 </span>
+                                 <Calendar size={15} className="text-[#667085] shrink-0" />
+                              </button>
+                              {showPeriodModal && !readOnly && (
+                                 <div className="absolute top-full left-0 mt-1.5 w-[270px] bg-white border border-[#EAECF0] rounded-xl shadow-2xl p-4 z-50 animate-in fade-in zoom-in-95 duration-100">
+                                    <div className="flex items-center justify-between mb-3">
+                                       <button type="button" onClick={() => setPeriodYear(y => y - 1)} className="p-1 text-[#667085] hover:text-[#101828] rounded hover:bg-[#F9FAFB]">
+                                          <ChevronLeft size={16} />
+                                       </button>
+                                       <span className="text-[14px] font-semibold text-[#101828]">{periodYear}</span>
+                                       <button type="button" onClick={() => setPeriodYear(y => y + 1)} className="p-1 text-[#667085] hover:text-[#101828] rounded hover:bg-[#F9FAFB]">
+                                          <ChevronRight size={16} />
+                                       </button>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-1.5">
+                                       {MONTH_GRID.map(m => {
+                                          const label = `${m} ${periodYear}`;
+                                          const active = selectedPayrollMonth === label;
+                                          return (
+                                             <button
+                                                key={m}
+                                                type="button"
+                                                onClick={() => { setSelectedPayrollMonth(label); setShowPeriodModal(false); }}
+                                                className={`py-2 px-1 rounded-lg text-[12px] transition-colors cursor-pointer ${active ? 'bg-[#EEF4FF] text-[#444CE7] font-semibold' : 'text-[#344054] hover:bg-[#F9FAFB]'}`}
+                                             >
+                                                {m}
+                                             </button>
+                                          );
+                                       })}
+                                    </div>
+                                 </div>
+                              )}
                            </div>
                         )}
 
-                        {/* Select Business Unit */}
+                        {/* 3. Business Unit */}
                         <div className="flex flex-col gap-1.5 text-left">
-                           <label className="text-[10px] font-bold text-slate-400 uppercase">Business Unit <span className="text-red-500">*</span></label>
-                           <div className="relative">
-                              <MultiSelect
-                                 label="Select business unit"
-                                 options={availableBUs}
-                                 selected={selectedBUs}
-                                 onChange={setSelectedBUs}
-                                 disabled={readOnly}
-                              />
-                           </div>
+                           <label className="text-[12px] font-medium text-[#344054]">Business Unit <span className="text-[#F04438]">*</span></label>
+                           <MultiSelect
+                              label="Select business unit"
+                              options={availableBUs}
+                              selected={selectedBUs}
+                              onChange={setSelectedBUs}
+                              disabled={readOnly}
+                              searchable={true}
+                           />
                         </div>
 
-                        {/* Select Employment Status */}
-                        <div className="flex flex-col gap-1.5 text-left">
-                           <label className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                              Employment Status
-                              <span className="group relative flex items-center normal-case">
-                                 <Info size={12} className="text-slate-400 cursor-help hover:text-[#444CE7] transition-colors" />
-                                 <span className="invisible group-hover:visible absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-2.5 bg-slate-800 text-white text-[11px] font-normal leading-relaxed rounded-lg shadow-xl z-50">
-                                    Process payroll only for employees with the selected employment status (Intern, Probation or Confirmed). You can select more than one. Leave it blank to include all employees.
-                                    <span className="absolute top-full left-1/2 -translate-x-1/2 border-[6px] border-transparent border-t-slate-800" />
-                                 </span>
-                              </span>
-                           </label>
-                           <div className="relative">
-                              <MultiSelect
-                                 label="Select employment status"
-                                 options={EMPLOYMENT_STATUSES}
-                                 selected={employmentStatuses}
-                                 onChange={setEmploymentStatuses}
-                                 disabled={readOnly}
-                              />
-                           </div>
-                        </div>
-                     </div>
-
-                     {/* Select Employees Container */}
-                     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-[700px]">
-                        <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center">
-                           <h3 className="text-sm font-bold text-slate-800 uppercase flex items-center gap-2">
-                              Select Employees
-                           </h3>
-                           <div className="flex items-center gap-2">
-                              {/* Exclude Employees (multi-select, same pattern as Publish Form-16) */}
-                              {showExcludeButton && (
-                                 <button
-                                    type="button"
-                                    disabled={!canExclude}
-                                    onClick={() => {
-                                       if (isExcludeMode) {
-                                          closeExcludeMode();
-                                       } else {
-                                          setExcludeSelection(excludedEmpIds);
-                                          setIsExcludeMode(true);
-                                       }
-                                    }}
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed ${isExcludeMode
-                                       ? 'bg-rose-600 text-white border border-rose-600 ring-2 ring-rose-200'
-                                       : 'bg-white text-rose-600 border border-rose-300 hover:bg-rose-50'
-                                       }`}
-                                 >
-                                    <UserMinus size={14} />
-                                    Exclude Employees{excludedEmpIds.length > 0 ? ` (${excludedEmpIds.length})` : ''}
-                                 </button>
-                              )}
-                              {showExcludeButton && (
+                        {/* 4. Payroll Method */}
+                        {payrollType !== 'On-hold Payroll' && (
+                           <div className="flex flex-col gap-1.5 text-left">
+                              <label className="text-[12px] font-medium text-[#344054] flex items-center gap-1">
+                                 Payroll Method <span className="text-[#F04438]">*</span>
                                  <span className="group relative flex items-center">
-                                    <Info size={14} className="text-slate-400 cursor-help hover:text-[#444CE7] transition-colors" />
-                                    <span className="invisible group-hover:visible absolute top-full left-1/2 -translate-x-1/2 mt-2 whitespace-nowrap px-2.5 py-1.5 bg-slate-800 text-white text-[11px] font-normal rounded-lg shadow-xl z-50">
-                                       Selected employees will be left out of this payroll run.
-                                       <span className="absolute bottom-full left-1/2 -translate-x-1/2 border-[6px] border-transparent border-b-slate-800" />
+                                    <Info size={13} className="text-[#98A2B3] cursor-help" />
+                                    <span className="invisible group-hover:visible absolute bottom-full right-0 mb-2 w-64 p-2.5 bg-[#101828] text-white text-[11px] font-normal leading-relaxed rounded-lg shadow-xl z-50">
+                                       Choose Auto Process to calculate directly from attendance and structures, or Manual Import to upload an Excel sheet.
                                     </span>
                                  </span>
-                              )}
-
-                              {/* Processing Mode Selection Button */}
+                              </label>
                               <div className="relative">
                                  <select
+                                    disabled={readOnly}
                                     value={processingMode}
                                     onChange={(e) => {
-                                       setProcessingMode(e.target.value as 'automatic' | 'manual');
-                                       if (e.target.value === 'manual') {
+                                       const mode = e.target.value as 'automatic' | 'manual';
+                                       setProcessingMode(mode);
+                                       if (mode === 'manual') {
                                           setManualImportStep(1);
                                           setManualImportDone(false);
                                        }
                                     }}
-                                    className="px-3 py-1.5 bg-white border border-[#444CE7] text-slate-700 rounded-lg text-xs font-semibold hover:border-[#3538CD] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7] cursor-pointer shadow-sm appearance-none pr-8 flex items-center gap-1.5"
+                                    className="w-full px-3.5 py-2 bg-white border border-[#D0D5DD] rounded-lg text-[#101828] font-medium focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7] disabled:bg-[#F9FAFB] appearance-none cursor-pointer pr-9 text-[13px]"
                                  >
-                                    <option value="automatic">Auto-Process Payroll</option>
+                                    <option value="automatic">Auto Process</option>
                                     <option value="manual">Manual Import</option>
                                  </select>
-                                 <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
+                                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" size={15} />
                               </div>
+                           </div>
+                        )}
+                     </div>
 
-                              {/* Hidden for now - preserved for future use */}
-                              {/* 
-                              {payrollType === 'Regular Monthly Payroll' && (
-                                 <button onClick={() => setShowImportEmployeesModal(true)} className="flex items-center gap-2 px-3 py-1.5 bg-[#444CE7] text-white rounded-lg text-xs font-bold hover:bg-[#3538CD] transition-all shadow-sm">
-                                    <Upload size={14} /> Import
+                     {/* Staging Employees Card */}
+                     <div className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs overflow-hidden flex flex-col min-h-[540px]">
+                        <div className="px-5 py-3.5 border-b border-[#EAECF0] bg-white flex flex-wrap justify-between items-center gap-3">
+                           <div className="flex items-center gap-3">
+                              <h3 className="text-[16px] font-semibold text-[#101828]">Employees</h3>
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] border border-[#C7D7FE] text-[12px] font-medium text-[#3538CD]">
+                                 {empStart} - {empEnd} of {isTableLoaded ? filteredEmployees.length : 0} Employees
+                              </span>
+                              {excludedEmpIds.length > 0 && !readOnly && (
+                                 <button
+                                    type="button"
+                                    onClick={() => { setExcludedDrawerSelection([]); setShowExcludedDrawer(true); }}
+                                    className="px-3 py-1 rounded-lg bg-[#FEF3F2] border border-[#FECDCA] text-[#D92D20] hover:bg-[#FEE4E2] text-[12px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+                                 >
+                                    <UserMinus size={14} className="text-[#D92D20]" />
+                                    <span>View Excluded</span>
+                                    <span className="w-5 h-5 rounded-full bg-[#D92D20] text-white text-[11px] font-semibold inline-flex items-center justify-center">
+                                       {excludedEmpIds.length}
+                                    </span>
                                  </button>
-                              )} 
-                              */}
-                              <button type="button" className="p-1.5 hover:bg-slate-100 rounded-md text-slate-400 transition-colors">
-                                 <Maximize2 size={16} />
+                              )}
+                           </div>
+                           <div className="flex items-center gap-2.5">
+                              {payrollType === 'Regular Monthly Payroll' && (
+                                 <div className="flex items-center gap-1.5">
+                                    <span className="group relative flex items-center">
+                                       <Info size={14} className="text-[#98A2B3] cursor-help" />
+                                       <span className="invisible group-hover:visible absolute top-full left-1/2 -translate-x-1/2 mt-2 w-60 p-2 bg-[#101828] text-white text-[11px] rounded-lg shadow-xl z-50">
+                                          Select one or more employee statuses (Probation, Confirmed, Notice Period, Intern) to load employees.
+                                       </span>
+                                    </span>
+                                    <div className="w-[190px]">
+                                       <MultiSelect
+                                          label="Select employee status"
+                                          options={EMPLOYMENT_STATUSES}
+                                          selected={employmentStatuses}
+                                          onChange={setEmploymentStatuses}
+                                          disabled={readOnly}
+                                          searchable={true}
+                                       />
+                                    </div>
+                                 </div>
+                              )}
+                              {showExcludeButton && (
+                                 <div className="flex items-center gap-1.5">
+                                    <span className="group relative flex items-center">
+                                       <Info size={14} className="text-[#98A2B3] cursor-help" />
+                                       <span className="invisible group-hover:visible absolute top-full left-1/2 -translate-x-1/2 mt-2 whitespace-nowrap px-2.5 py-1.5 bg-[#101828] text-white text-[11px] rounded-lg shadow-xl z-50">
+                                          Selected employees will be excluded from this payroll run.
+                                       </span>
+                                    </span>
+                                    <button
+                                       type="button"
+                                       disabled={!canExclude}
+                                       onClick={() => {
+                                          if (isExcludeMode) closeExcludeMode();
+                                          else { setExcludeSelection(excludedEmpIds); setIsExcludeMode(true); }
+                                       }}
+                                       className={`px-3.5 py-2 rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isExcludeMode ? 'bg-[#EEF4FF] text-[#444CE7] border border-[#444CE7]' : 'bg-white text-[#444CE7] border border-[#444CE7] hover:bg-[#EEF4FF]'}`}
+                                    >
+                                       Exclude Employees
+                                    </button>
+                                 </div>
+                              )}
+                              <button type="button" className="w-9 h-9 border border-[#D0D5DD] rounded-lg hover:bg-[#F9FAFB] text-[#475467] flex items-center justify-center transition-colors">
+                                 <Maximize2 size={15} />
                               </button>
                            </div>
                         </div>
 
-                        <div className="p-4 border-b border-slate-100">
+                        <div className="px-4 py-2.5 border-b border-[#EAECF0] bg-[#F9FAFB]">
                            <div className="relative">
-                              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98A2B3]" size={15} />
                               <input
                                  type="text"
                                  value={empSearch}
                                  onChange={(e) => setEmpSearch(e.target.value)}
-                                 placeholder="Search by name, email or code..."
+                                 placeholder="Search employees by name or code..."
                                  disabled={(processingMode === 'manual' && !manualImportDone) || !isTableLoaded}
-                                 className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20 focus:border-[#444CE7] disabled:bg-slate-50 disabled:text-slate-400"
+                                 className="w-full pl-9 pr-4 py-2 bg-white border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] placeholder-[#98A2B3] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7] disabled:bg-[#F9FAFB]"
                               />
                            </div>
                         </div>
@@ -2429,28 +2547,25 @@ export const RunPayrollModal: React.FC<{
                            </div>
                         ) : isTableLoaded ? (
                            <>
-                              {/* Exclude selection banner */}
+                              {/* Staging Inline Exclude Selection Bar */}
                               {isExcludeMode && (
-                                 <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-4 animate-in fade-in slide-in-from-top-1">
-                                    <div className="text-xs font-bold text-slate-800">
-                                       {excludeSelection.length < 10 ? `0${excludeSelection.length}` : excludeSelection.length}{' '}
-                                       Employee{excludeSelection.length === 1 ? '' : 's'} Selected
+                                 <div className="px-5 py-2.5 bg-white border-b border-[#EAECF0] flex items-center justify-between gap-4 animate-in fade-in duration-150">
+                                    <div className="text-[13px] font-semibold text-[#101828]">
+                                       {String(excludeSelection.length).padStart(2, '0')} Employee{excludeSelection.length === 1 ? '' : 's'} Selected
                                     </div>
                                     <div className="flex items-center gap-2">
-                                       {(excludeSelection.length > 0 || excludedEmpIds.length > 0) && (
-                                          <button
-                                             type="button"
-                                             onClick={applyExclusion}
-                                             className="px-5 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white font-bold text-xs rounded-lg shadow-sm transition-all flex items-center gap-1.5"
-                                          >
-                                             <UserMinus size={13} />
-                                             {excludeSelection.length > 0 ? 'Exclude' : 'Include All'}
-                                          </button>
-                                       )}
+                                       <button
+                                          type="button"
+                                          disabled={excludeSelection.length === 0 && excludedEmpIds.length === 0}
+                                          onClick={applyExclusion}
+                                          className="px-4 py-1.5 bg-[#12B76A] hover:bg-[#039855] text-white font-medium text-[13px] rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                                       >
+                                          Exclude
+                                       </button>
                                        <button
                                           type="button"
                                           onClick={closeExcludeMode}
-                                          className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg shadow-sm transition-all"
+                                          className="px-4 py-1.5 bg-[#F04438] hover:bg-[#D92D20] text-white font-medium text-[13px] rounded-lg transition-colors cursor-pointer"
                                        >
                                           Cancel
                                        </button>
@@ -2458,27 +2573,9 @@ export const RunPayrollModal: React.FC<{
                                  </div>
                               )}
 
-                              {/* Summary of already-excluded employees */}
-                              {!isExcludeMode && excludedEmpIds.length > 0 && (
-                                 <div className="px-4 py-2.5 bg-rose-50/60 border-b border-rose-100 flex items-center justify-between gap-4 text-xs">
-                                    <span className="text-rose-700 font-medium">
-                                       <span className="font-bold">{excludedEmpIds.length}</span> employee{excludedEmpIds.length === 1 ? '' : 's'} excluded from this payroll run. They won't appear in the next steps.
-                                    </span>
-                                    {!readOnly && (
-                                       <button
-                                          type="button"
-                                          onClick={() => setExcludedEmpIds([])}
-                                          className="font-bold text-rose-700 hover:underline shrink-0"
-                                       >
-                                          Include all
-                                       </button>
-                                    )}
-                                 </div>
-                              )}
-
                               <div className="flex-1 overflow-y-auto">
-                                 <table className="w-full text-left text-sm border-collapse">
-                                    <thead className="bg-slate-50 text-xs uppercase font-semibold text-slate-500 sticky top-0 z-10 border-b border-slate-200">
+                                 <table className="w-full text-left text-[13px] border-collapse">
+                                    <thead className="bg-white text-[12px] font-medium text-[#475467] sticky top-0 z-10 border-b border-[#EAECF0]">
                                        <tr>
                                           {isExcludeMode && (
                                              <th className="px-4 py-3 w-10">
@@ -2491,47 +2588,32 @@ export const RunPayrollModal: React.FC<{
                                                          ? [...new Set([...prev, ...visibleIds])]
                                                          : prev.filter(id => !visibleIds.includes(id)));
                                                    }}
-                                                   className="w-4 h-4 rounded border-slate-300 text-[#444CE7] focus:ring-[#444CE7] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                                   className="w-4 h-4 rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                                    title="Select all employees"
                                                 />
                                              </th>
                                           )}
-                                          {(payrollType === 'F&F Settlement' || payrollType === 'On-hold Payroll') && (
-                                             <th className="px-4 py-3 w-10">
-                                                <input
-                                                   type="checkbox"
-                                                   checked={selectedEmpIds.length === filteredEmployees.length && filteredEmployees.length > 0}
-                                                   onChange={(e) => {
-                                                      if (e.target.checked) {
-                                                         setSelectedEmpIds(filteredEmployees.map(emp => emp.id));
-                                                      } else {
-                                                         setSelectedEmpIds([]);
-                                                      }
-                                                   }}
-                                                   className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-600 cursor-pointer"
-                                                />
-                                             </th>
-                                          )}
+                                          <th className="px-4 py-3 w-12">No.</th>
                                           <th className="px-4 py-3">Employee Name</th>
-                                          <th className="px-4 py-3">Employee ID</th>
+                                          <th className="px-4 py-3">Status</th>
+                                          {payrollType === 'F&F Settlement' && (
+                                             <th className="px-4 py-3">Last Working Date</th>
+                                          )}
                                           {payrollType === 'On-hold Payroll' && (
                                              <th className="px-4 py-3">Hold Month</th>
                                           )}
-                                          <th className="px-4 py-3">Status</th>
                                           <th className="px-4 py-3">Designation</th>
                                           <th className="px-4 py-3">Department</th>
                                        </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                       {filteredEmployees.slice((empPage - 1) * empRowsPerPage, empPage * empRowsPerPage).map(emp => (
+                                    <tbody className="divide-y divide-[#EAECF0]">
+                                       {filteredEmployees.slice((empPage - 1) * empRowsPerPage, empPage * empRowsPerPage).map((emp, empIdx) => (
                                           <tr
                                              key={emp.id}
                                              onClick={isExcludeMode ? () => toggleExcludeSelection(String(emp.id)) : undefined}
-                                             className={`hover:bg-slate-50 transition-colors group ${isExcludeMode ? 'cursor-pointer' : ''} ${isExcludeMode && excludeSelection.includes(String(emp.id))
-                                                ? 'bg-indigo-50/40 hover:bg-indigo-50/60'
-                                                : !isExcludeMode && isEmpExcluded(emp)
-                                                   ? 'bg-slate-50 opacity-60'
-                                                   : emp.payrollStatus === 'On Hold' && payrollType !== 'On-hold Payroll' ? 'bg-amber-200 hover:bg-amber-300 opacity-90' : selectedEmpIds.includes(emp.id) ? 'bg-sky-50/30' : ''}`}
+                                             className={`hover:bg-[#F9FAFB] transition-colors group ${isExcludeMode ? 'cursor-pointer' : ''} ${isExcludeMode && excludeSelection.includes(String(emp.id))
+                                                ? 'bg-[#EEF4FF]/40 hover:bg-[#EEF4FF]/60'
+                                                : ''}`}
                                           >
                                              {isExcludeMode && (
                                                 <td className="px-4 py-3 w-10" onClick={(e) => e.stopPropagation()}>
@@ -2539,61 +2621,66 @@ export const RunPayrollModal: React.FC<{
                                                       type="checkbox"
                                                       checked={excludeSelection.includes(String(emp.id))}
                                                       onChange={() => toggleExcludeSelection(String(emp.id))}
-                                                      className="w-4 h-4 rounded border-slate-300 text-[#444CE7] focus:ring-[#444CE7] cursor-pointer"
+                                                      className="w-4 h-4 rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7] cursor-pointer"
                                                       title="Select employee to exclude"
                                                    />
                                                 </td>
                                              )}
-                                             {(payrollType === 'F&F Settlement' || payrollType === 'On-hold Payroll') && (
-                                                <td className="px-4 py-3 w-10">
-                                                   <input
-                                                      type="checkbox"
-                                                      checked={selectedEmpIds.includes(emp.id)}
-                                                      onChange={(e) => {
-                                                         if (e.target.checked) {
-                                                            setSelectedEmpIds(prev => [...prev, emp.id]);
-                                                         } else {
-                                                            setSelectedEmpIds(prev => prev.filter(id => id !== emp.id));
-                                                         }
-                                                      }}
-                                                      className="w-4 h-4 rounded border-slate-300 text-[#444CE7] focus:ring-[#444CE7] cursor-pointer"
-                                                   />
-                                                </td>
-                                             )}
+                                             <td className="px-4 py-3 text-[#475467]">{((empPage - 1) * empRowsPerPage) + empIdx + 1}</td>
                                              <td className="px-4 py-3">
                                                 <div className="flex items-center gap-3">
-                                                   <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-500 overflow-hidden">
+                                                   <div className="w-8 h-8 rounded-full bg-[#EEF4FF] flex items-center justify-center text-xs font-semibold text-[#444CE7] overflow-hidden shrink-0">
                                                       <img src={emp.avatar_url} alt="" className="w-full h-full object-cover" />
                                                    </div>
-                                                   <div className="flex items-center gap-2">
-                                                      <div className="font-semibold text-slate-800">{emp.first_name} {emp.last_name}</div>
-                                                      {!isExcludeMode && isEmpExcluded(emp) && (
-                                                         <span className="px-1.5 py-0.5 rounded border border-rose-200 bg-rose-50 text-rose-700 text-[10px] font-bold uppercase tracking-wider">Excluded</span>
-                                                      )}
+                                                   <div>
+                                                      <div className="flex items-center gap-2">
+                                                         <span className="font-medium text-[#101828]">{emp.first_name} {emp.last_name}</span>
+                                                         {!isExcludeMode && isEmpExcluded(emp) && (
+                                                            <span title="Excluded from payroll run" className="inline-flex items-center">
+                                                               <UserMinus size={14} className="text-[#D92D20]" />
+                                                            </span>
+                                                         )}
+                                                         {emp.payrollStatus === 'On Hold' && (
+                                                            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[#FFFAEB] text-[#B54708] border border-[#FEDF89]">On-hold</span>
+                                                         )}
+                                                      </div>
+                                                      <div className="text-[11px] text-[#667085]">{emp.employee_id}</div>
                                                    </div>
                                                 </div>
                                              </td>
-                                             <td className="px-4 py-3 text-slate-400 font-bold uppercase tracking-tight text-[10px]">{emp.employee_id}</td>
-                                             {payrollType === 'On-hold Payroll' && (
-                                                <td className="px-4 py-3 text-slate-600 font-medium">{(emp as any).holdMonth || '-'}</td>
-                                             )}
                                              <td className="px-4 py-3">
                                                 {emp.employment_status ? (
-                                                   <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${EMPLOYMENT_STATUS_BADGE[emp.employment_status] || 'bg-slate-50 text-slate-500 border-slate-100'}`}>
+                                                   <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${EMPLOYMENT_STATUS_BADGE[emp.employment_status] || 'bg-[#F9FAFB] text-[#475467] border-[#EAECF0]'}`}>
+                                                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
                                                       {emp.employment_status}
                                                    </span>
                                                 ) : (
-                                                   <span className="text-slate-400">—</span>
+                                                   <span className="text-[#98A2B3]">—</span>
                                                 )}
                                              </td>
-                                             <td className="px-4 py-3 text-slate-600 font-medium">{emp.designation}</td>
-                                             <td className="px-4 py-3 text-slate-500">{emp.department}</td>
+                                             {payrollType === 'F&F Settlement' && (
+                                                <td className="px-4 py-3 text-[#475467] whitespace-nowrap">{(emp as any).last_working_date || '19-Dec-2026'}</td>
+                                             )}
+                                             {payrollType === 'On-hold Payroll' && (
+                                                <td className="px-4 py-3 text-[#475467] whitespace-nowrap">{(emp as any).holdMonth || '-'}</td>
+                                             )}
+                                             <td className="px-4 py-3 text-[#344054]">{emp.designation}</td>
+                                             <td className="px-4 py-3">
+                                                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#3538CD] text-[11.5px] font-medium">{emp.department || '-'}</span>
+                                             </td>
                                           </tr>
                                        ))}
                                        {filteredEmployees.length === 0 && (
                                           <tr>
-                                             <td colSpan={tableColCount} className="px-6 py-12 text-center text-slate-400 italic">
-                                                {empSearch ? `No employees found matching "${empSearch}"` : 'No employees found for the selected filters'}
+                                             <td colSpan={tableColCount} className="px-6 py-16 text-center">
+                                                <div className="flex flex-col items-center justify-center">
+                                                   <div className="w-14 h-14 bg-[#F2F4F7] rounded-full flex items-center justify-center mb-3 text-[#667085]">
+                                                      <Users size={24} />
+                                                   </div>
+                                                   <p className="text-[13.5px] font-semibold text-[#101828]">
+                                                      {empSearch ? `No employees found matching "${empSearch}"` : 'No employees found.'}
+                                                   </p>
+                                                </div>
                                              </td>
                                           </tr>
                                        )}
@@ -2601,50 +2688,59 @@ export const RunPayrollModal: React.FC<{
                                  </table>
                               </div>
 
-                              {/* Pagination Controls */}
-                              {filteredEmployees.length > empRowsPerPage && (
-                                 <div className="px-6 py-4 bg-white border-t border-slate-100 flex items-center justify-between">
-                                    <div className="text-xs text-slate-500">
-                                       Showing <span className="font-bold text-slate-700">{((empPage - 1) * empRowsPerPage) + 1}</span> to <span className="font-bold text-slate-700">{Math.min(empPage * empRowsPerPage, filteredEmployees.length)}</span> of <span className="font-bold text-slate-700">{filteredEmployees.length}</span> employees
-                                    </div>
+                              {/* Staging Pagination Controls */}
+                              {filteredEmployees.length > 0 && (
+                                 <div className="px-5 py-3 bg-white border-t border-[#EAECF0] flex items-center justify-between text-[13px] text-[#475467]">
                                     <div className="flex items-center gap-2">
+                                       <span>Records Per Page</span>
+                                       <select
+                                          value={empRowsPerPage}
+                                          onChange={e => { setEmpRowsPerPage(Number(e.target.value)); setEmpPage(1); }}
+                                          className="px-2.5 py-1 border border-[#D0D5DD] rounded-lg bg-white text-[#101828]"
+                                       >
+                                          {[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}
+                                       </select>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
                                        <button
-                                          onClick={() => setEmpPage(prev => Math.max(1, prev - 1))}
+                                          onClick={() => setEmpPage(p => Math.max(1, p - 1))}
                                           disabled={empPage === 1}
-                                          className={`p-2 rounded-lg border transition-all ${empPage === 1 ? 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed' : 'bg-white border-slate-200 text-slate-600 hover:border-sky-500 hover:text-sky-600'}`}
+                                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#EAECF0] hover:bg-[#F9FAFB] disabled:opacity-40"
                                        >
-                                          <ChevronLeft size={16} />
+                                          <ChevronLeft size={14} /> Previous
                                        </button>
-                                       <div className="flex items-center gap-1">
-                                          {Array.from({ length: Math.ceil(filteredEmployees.length / empRowsPerPage) }).map((_, i) => (
-                                             <button
-                                                key={i}
-                                                onClick={() => setEmpPage(i + 1)}
-                                                className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${empPage === i + 1 ? 'bg-sky-600 text-white shadow-md shadow-sky-100' : 'text-slate-500 hover:bg-slate-50'}`}
-                                             >
-                                                {i + 1}
-                                             </button>
-                                          ))}
-                                       </div>
+                                       {Array.from({ length: Math.max(1, Math.ceil(filteredEmployees.length / empRowsPerPage)) }, (_, i) => i + 1).map(n => (
+                                          <button
+                                             key={n}
+                                             onClick={() => setEmpPage(n)}
+                                             className={`min-w-[32px] h-8 rounded-lg font-medium ${n === empPage ? 'bg-[#444CE7] text-white' : 'hover:bg-[#F9FAFB]'}`}
+                                          >
+                                             {n}
+                                          </button>
+                                       ))}
                                        <button
-                                          onClick={() => setEmpPage(prev => Math.min(Math.ceil(filteredEmployees.length / empRowsPerPage), prev + 1))}
-                                          disabled={empPage === Math.ceil(filteredEmployees.length / empRowsPerPage)}
-                                          className={`p-2 rounded-lg border transition-all ${empPage === Math.ceil(filteredEmployees.length / empRowsPerPage) ? 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed' : 'bg-white border-slate-200 text-slate-600 hover:border-sky-500 hover:text-sky-600'}`}
+                                          onClick={() => setEmpPage(p => Math.min(Math.max(1, Math.ceil(filteredEmployees.length / empRowsPerPage)), p + 1))}
+                                          disabled={empPage >= Math.max(1, Math.ceil(filteredEmployees.length / empRowsPerPage))}
+                                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#EAECF0] hover:bg-[#F9FAFB] disabled:opacity-40"
                                        >
-                                          <ChevronRight size={16} />
+                                          Next <ChevronRight size={14} />
                                        </button>
                                     </div>
                                  </div>
                               )}
                            </>
                         ) : (
-                           /* Empty state matching the screenshot */
-                           <div className="flex-grow flex flex-col items-center justify-center p-8 bg-white select-none animate-in fade-in duration-200">
-                              <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center border border-slate-100 mb-4 shadow-inner">
-                                 <FileX size={28} className="text-slate-400" />
+                           /* Empty state matching Staging */
+                           <div className="flex-grow flex flex-col items-center justify-center p-10 bg-white select-none animate-in fade-in duration-200">
+                              <div className="w-16 h-16 bg-[#F2F4F7] rounded-full flex items-center justify-center mb-4">
+                                 <Users size={26} className="text-[#667085]" />
                               </div>
-                              <p className="text-sm font-semibold text-slate-500">
-                                 Select Payroll Type, {isPayrollPeriodType ? 'Payroll Period' : 'Month'} and Business Unit to load employees
+                              <p className="text-[13.5px] font-semibold text-[#101828]">
+                                 {payrollType === 'Regular Monthly Payroll' && employmentStatuses.length === 0
+                                    ? 'Select Employee Status to load employees'
+                                    : payrollType === 'On-hold Payroll'
+                                    ? 'Select Business Unit to load employees'
+                                    : `Select Payroll Type, ${isPayrollPeriodType ? 'Payroll Period' : 'Month'} and Business Unit to load employees`}
                               </p>
                            </div>
                         )}
@@ -2653,306 +2749,299 @@ export const RunPayrollModal: React.FC<{
                );
             }
 
-            case 2: // ATTENDANCE
+            case 2: { // ATTENDANCE
+               const attFiltered = attendanceData.filter(r =>
+                  !attSearch.trim() ||
+                  String(r.name || '').toLowerCase().includes(attSearch.toLowerCase()) ||
+                  String((r as any).employee_id || '').toLowerCase().includes(attSearch.toLowerCase())
+               );
+               const attTotalPages = Math.max(1, Math.ceil(attFiltered.length / attRowsPerPage));
+               const safeAttPage = Math.min(attPage, attTotalPages);
+               const attPageRows = attFiltered.slice((safeAttPage - 1) * attRowsPerPage, safeAttPage * attRowsPerPage);
+               const attStart = attFiltered.length === 0 ? 0 : (safeAttPage - 1) * attRowsPerPage + 1;
+               const attEnd = Math.min(safeAttPage * attRowsPerPage, attFiltered.length);
+               const pendingLeavesCount = attendanceData.filter(row => row.pendingLeaves > 0).length;
+
                return (
-                  <div className="w-full space-y-6">
-                     <div className="flex items-center justify-between">
-                        <h3 className="text-lg font-bold text-slate-800">Attendance & Time Data</h3>
-                     </div>
-
-<div className="flex flex-wrap gap-4">
-                         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-center gap-4 shadow-sm relative overflow-hidden group w-full sm:w-72">
-                            <div className="absolute top-0 right-0 p-1 bg-amber-100/50 rounded-bl-lg">
-                               <Clock size={14} className="text-amber-500" />
-                            </div>
-                            <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-amber-600 shadow-sm border border-amber-100 shrink-0">
-                               <AlertCircle size={24} />
-                            </div>
-                            <div>
-                               <div className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-1">Pending Leaves</div>
-                               <div className="flex items-baseline gap-1.5">
-                                  <span className="text-2xl font-black text-amber-900">{attendanceData.filter(row => row.pendingLeaves > 0).length}</span>
-                                  <span className="text-xs font-bold text-amber-700/60 uppercase">Employees</span>
-                               </div>
-                            </div>
-                         </div>
-
-                         <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center gap-4 shadow-sm relative overflow-hidden group w-full sm:w-72">
-                            <div className="absolute top-0 right-0 p-1 bg-blue-100/50 rounded-bl-lg">
-                               <FileText size={14} className="text-blue-500" />
-                            </div>
-                            <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-blue-600 shadow-sm border border-blue-100 shrink-0">
-                               <AlertCircle size={24} />
-                            </div>
-                            <div>
-                               <div className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-1">Pending AR Review</div>
-                               <div className="flex items-baseline gap-1.5">
-                                  <span className="text-2xl font-black text-blue-900">3</span>
-                                  <span className="text-xs font-bold text-blue-700/60 uppercase">Employees</span>
-                               </div>
-                            </div>
-                         </div>
-
-                         <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-center gap-4 shadow-sm relative overflow-hidden group w-full sm:w-72">
-                            <div className="absolute top-0 right-0 p-1 bg-rose-100/50 rounded-bl-lg">
-                               <AlertTriangle size={14} className="text-rose-500" />
-                            </div>
-                            <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-rose-600 shadow-sm border border-rose-100 shrink-0">
-                               <AlertCircle size={24} />
-                            </div>
-                            <div className="flex-1">
-                               <div className="text-[10px] font-black text-rose-600 uppercase tracking-widest mb-1">Critical Payroll Issues</div>
-                               <div className="flex items-baseline gap-1.5">
-                                  <span className="text-2xl font-black text-rose-900">2</span>
-                                  <span className="text-xs font-bold text-rose-700/60 uppercase">Employees</span>
-                               </div>
-                            </div>
-                            <button
-                               onClick={() => setShowCriticalIssuesPanel(true)}
-                               className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-100 rounded-lg transition-colors shrink-0"
-                               title="View Critical Issues"
-                            >
-                               <Eye size={18} />
-                            </button>
-                         </div>
-
-                      </div>
-
-                     <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                        <div className="flex gap-3 w-full sm:w-auto">
-                           {!readOnly && !(processingMode === 'manual' && considerAttendanceExcel) && (
-                              <button
-                                 onClick={handleExport}
-                                 className="flex items-center gap-2 px-4 py-2 bg-indigo-50 border border-indigo-100 text-indigo-700 hover:bg-indigo-100 rounded-lg text-sm font-bold transition-colors"
-                              >
-                                 <Download size={16} /> Export
-                              </button>
-                           )}
-                        </div>
-                        {!readOnly && payrollType !== 'On-hold Payroll' && !isImportedPayroll && (
-                           <button
-                              onClick={() => {
-                                 if (window.confirm('This will recalculate attendance and override the existing attendance data. Are you sure you want to proceed?')) {
-                                    clearPayableDaysOverrides('all');
-                                    alert('Attendance data has been recalculated successfully.');
-                                 }
-                              }}
-                              className="flex items-center gap-2 px-4 py-2 bg-white border border-[#444CE7] text-[#444CE7] hover:bg-[#444CE7]/10 rounded-lg text-sm font-bold transition-colors ml-auto"
-                           >
-                              <RefreshCw size={16} /> Recalculate
-                           </button>
-                        )}
-                     </div>
-
-                     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                        <table className="w-full text-sm text-left">
-<thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-                               <tr>
-                                  <th className="px-6 py-3">Employee Name</th>
-                                  <th className="px-4 py-3">Employee ID</th>
-                                  {payrollType === 'On-hold Payroll' && <th className="px-4 py-3 whitespace-nowrap">Hold Month</th>}
-                                  <th className="px-4 py-3 text-center">Present Days</th>
-                                  <th className="px-4 py-3 text-center">Paid Leaves</th>
-                                  <th className="px-4 py-3 text-center">Week Offs</th>
-                                  <th className="px-4 py-3 text-center">Holidays</th>
-                                  <th className="px-4 py-3 text-center">Unpaid Leaves</th>
-                                  <th className="px-4 py-3 text-center">Absent</th>
-                                  <th className="px-4 py-3 text-right">Payable Days</th>
-                                  <th className="px-4 py-3 text-center">Actions</th>
-                               </tr>
-                            </thead>
-<tbody className="divide-y divide-slate-100">
-                               {attendanceData.slice((attPage - 1) * attRowsPerPage, attPage * attRowsPerPage).map((row) => {
-                                  const payableDays = payableDaysOverrides[row.id] ?? (row.days + (row.leaves || 0));
-                                  const isEditing = editingAttendanceId === row.id;
-                                  return (
-                                     <tr key={row.id} className={`hover:bg-slate-50 transition-colors ${row.pendingLeaves > 0 ? 'bg-amber-50/50' : ''}`}>
-                                        <td className="px-6 py-3">
-                                           <div className="flex items-center gap-2">
-                                              <span className="font-medium text-slate-800">{row.name}</span>
-                                              {row.pendingLeaves > 0 && (
-                                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 text-[10px] font-bold uppercase tracking-wider border border-amber-200 shadow-sm animate-pulse">
-                                                    <Clock size={10} /> Pending
-                                                 </span>
-                                              )}
-                                           </div>
-                                        </td>
-                                        <td className="px-4 py-3 text-slate-400 font-bold uppercase tracking-tight text-[10px]">{(row as any).employee_id || `MI00${100 + Number(row.id)}`}</td>
-                                        {payrollType === 'On-hold Payroll' && (
-                                           <td className="px-4 py-3 text-slate-600 font-medium whitespace-nowrap">{(row as any).holdMonth || '-'}</td>
-                                        )}
-                                        <td className="px-4 py-3 text-center text-slate-600">{row.days}</td>
-                                        <td className="px-4 py-3 text-center text-slate-600">{(row as any).paidLeaves ?? '-'}</td>
-                                        <td className="px-4 py-3 text-center text-slate-600">{(row as any).weekOffs ?? 4}</td>
-                                        <td className="px-4 py-3 text-center text-slate-600">{(row as any).holidays ?? 2}</td>
-                                        <td className="px-4 py-3 text-center text-slate-600">{(row as any).unpaidLeaves ?? '-'}</td>
-                                        <td className="px-4 py-3 text-center text-slate-600">{(row as any).absent ?? '-'}</td>
-                                        <td className="px-4 py-3 text-right font-bold text-slate-800">
-                                           {isEditing ? (
-                                              <input
-                                                 type="number"
-                                                 value={editingPayableDays}
-                                                 onChange={(e) => setEditingPayableDays(parseInt(e.target.value) || 0)}
-                                                 onBlur={() => handleSavePayableDays(row.id)}
-                                                 onKeyDown={(e) => e.key === 'Enter' && handleSavePayableDays(row.id)}
-                                                 className="w-20 px-2 py-1 text-right border border-sky-500 rounded text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                                 autoFocus
-                                              />
-                                           ) : (
-                                              payableDays
-                                           )}
-                                        </td>
-                                        <td className="px-4 py-3 text-center">
-                                           {isEditing ? (
-                                              <div className="flex items-center justify-center gap-1">
-                                                 <button
-                                                    onClick={() => handleSavePayableDays(row.id)}
-                                                    className="p-1 text-emerald-600 hover:bg-emerald-50 rounded transition-colors"
-                                                    title="Save"
-                                                 >
-                                                    <Check size={16} />
-                                                 </button>
-                                                 <button
-                                                    onClick={handleCancelEditPayableDays}
-                                                    className="p-1 text-rose-600 hover:bg-rose-50 rounded transition-colors"
-                                                    title="Cancel"
-                                                 >
-                                                    <X size={16} />
-                                                 </button>
-                                              </div>
-                                           ) : (
-                                              <div className="flex items-center justify-center gap-1">
-                                                 <button
-                                                    onClick={() => handleEditPayableDays(row.id, payableDays)}
-                                                    className="p-1 text-slate-400 hover:text-sky-600 hover:bg-sky-50 rounded transition-colors"
-                                                    title="Edit payable days"
-                                                 >
-                                                    <Edit size={16} />
-                                                 </button>
-                                                 <button
-                                                    onClick={() => handleRecalculateAttendance(row.id)}
-                                                    className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
-                                                    title="Recalculate attendance"
-                                                 >
-                                                    <RefreshCw size={16} />
-                                                 </button>
-                                              </div>
-                                           )}
-                                        </td>
-                                     </tr>
-                                  );
-                               })}
-                            </tbody>
-                        </table>
-                        {attendanceData.length > attRowsPerPage && (
-                           <div className="px-6 py-4 bg-white border-t border-slate-100 flex items-center justify-between">
-                              <div className="text-xs text-slate-500">
-                                 Showing <span className="font-bold text-slate-700">{((attPage - 1) * attRowsPerPage) + 1}</span> to <span className="font-bold text-slate-700">{Math.min(attPage * attRowsPerPage, attendanceData.length)}</span> of <span className="font-bold text-slate-700">{attendanceData.length}</span> employees
-                              </div>
-                              <div className="flex items-center gap-2">
-                                 <button
-                                    onClick={() => setAttPage(prev => Math.max(1, prev - 1))}
-                                    disabled={attPage === 1}
-                                    className={`p-2 rounded-lg border transition-all ${attPage === 1 ? 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed' : 'bg-white border-slate-200 text-slate-600 hover:border-sky-500 hover:text-sky-600'}`}
-                                 >
-                                    <ChevronLeft size={16} />
-                                 </button>
-                                 <div className="flex items-center gap-1">
-                                    {Array.from({ length: Math.ceil(attendanceData.length / attRowsPerPage) }).map((_, i) => (
-                                       <button
-                                          key={i}
-                                          onClick={() => setAttPage(i + 1)}
-                                          className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${attPage === i + 1 ? 'bg-sky-600 text-white shadow-md shadow-sky-100' : 'text-slate-500 hover:bg-slate-50'}`}
-                                       >
-                                          {i + 1}
-                                       </button>
-                                    ))}
-                                 </div>
-                                 <button
-                                    onClick={() => setAttPage(prev => Math.min(Math.ceil(attendanceData.length / attRowsPerPage), prev + 1))}
-                                    disabled={attPage === Math.ceil(attendanceData.length / attRowsPerPage)}
-                                    className={`p-2 rounded-lg border transition-all ${attPage === Math.ceil(attendanceData.length / attRowsPerPage) ? 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed' : 'bg-white border-slate-200 text-slate-600 hover:border-sky-500 hover:text-sky-600'}`}
-                                 >
-                                    <ChevronRight size={16} />
-                                 </button>
-                              </div>
+                  <div className="w-full space-y-5">
+                     {/* Staging 4 KPI Cards */}
+                     <div className="flex flex-wrap gap-4">
+                        <div className="bg-white border border-[#EAECF0] rounded-xl px-5 py-4 flex items-center justify-between gap-4 shadow-2xs w-full sm:w-[220px]">
+                           <div>
+                              <p className="text-[12.5px] font-medium text-[#475467]">Pending Leaves</p>
+                              <p className="text-[22px] font-bold text-[#101828] mt-1">{pendingLeavesCount}</p>
                            </div>
-                        )}
+                           <button
+                              type="button"
+                              className="w-8 h-8 rounded-lg bg-[#F2F4F7] border border-[#EAECF0] text-[#667085] hover:text-[#101828] flex items-center justify-center shrink-0"
+                              title="Pending Leaves"
+                           >
+                              <ArrowRight size={14} className="-rotate-45" />
+                           </button>
+                        </div>
+
+                        <div className="bg-white border border-[#EAECF0] rounded-xl px-5 py-4 flex items-center justify-between gap-4 shadow-2xs w-full sm:w-[220px]">
+                           <div>
+                              <p className="text-[12.5px] font-medium text-[#475467]">Pending AR Review</p>
+                              <p className="text-[22px] font-bold text-[#101828] mt-1">1</p>
+                           </div>
+                           <button
+                              type="button"
+                              className="w-8 h-8 rounded-lg bg-[#F2F4F7] border border-[#EAECF0] text-[#667085] hover:text-[#101828] flex items-center justify-center shrink-0"
+                              title="Pending Attendance Regularization"
+                           >
+                              <ArrowRight size={14} className="-rotate-45" />
+                           </button>
+                        </div>
+
+                        <div className="bg-white border border-[#EAECF0] rounded-xl px-5 py-4 flex items-center justify-between gap-4 shadow-2xs w-full sm:w-[220px]">
+                           <div>
+                              <p className="text-[12.5px] font-medium text-[#475467]">Excluded Employees</p>
+                              <p className="text-[22px] font-bold text-[#101828] mt-1">{excludedEmpIds.length}</p>
+                           </div>
+                           <button
+                              type="button"
+                              onClick={() => setShowExcludedDrawer(true)}
+                              className="w-8 h-8 rounded-lg bg-[#F2F4F7] border border-[#EAECF0] text-[#667085] hover:text-[#101828] flex items-center justify-center shrink-0 cursor-pointer"
+                              title="View Excluded Employees"
+                           >
+                              <Eye size={15} />
+                           </button>
+                        </div>
+
+                        <div className="bg-white border border-[#FECDCA] rounded-xl px-5 py-4 flex items-center justify-between gap-4 shadow-2xs w-full sm:w-[220px]">
+                           <div>
+                              <p className="text-[12.5px] font-medium text-[#D92D20]">Critical Payroll Issues</p>
+                              <p className="text-[22px] font-bold text-[#101828] mt-1">2</p>
+                           </div>
+                           <button
+                              type="button"
+                              onClick={() => setShowCriticalIssuesPanel(true)}
+                              className="w-8 h-8 rounded-lg bg-[#FEF3F2] border border-[#FECDCA] text-[#D92D20] hover:bg-[#FEE4E2] flex items-center justify-center shrink-0 cursor-pointer"
+                              title="View Critical Payroll Issues"
+                           >
+                              <Eye size={15} />
+                           </button>
+                        </div>
+                     </div>
+
+                     {/* Staging Attendance & Payable Days Card */}
+                     <div className="bg-white border border-[#EAECF0] rounded-xl overflow-hidden shadow-2xs">
+                        <div className="px-5 py-3.5 border-b border-[#EAECF0] flex flex-wrap justify-between items-center gap-3">
+                           <div className="flex items-center gap-3">
+                              <h3 className="text-[16px] font-semibold text-[#101828]">Attendance &amp; Payable Days</h3>
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] border border-[#C7D7FE] text-[12px] font-medium text-[#3538CD]">
+                                 {attStart} - {attEnd} of {attFiltered.length} Employees
+                              </span>
+                           </div>
+                           <div className="flex items-center gap-2">
+                              {!readOnly && payrollType !== 'On-hold Payroll' && !isImportedPayroll && (
+                                 <button
+                                    onClick={() => setRecalculateConfirmTarget('all')}
+                                    className="flex items-center gap-1.5 px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium transition-colors cursor-pointer"
+                                 >
+                                    <RefreshCw size={14} /> Recalculate
+                                 </button>
+                              )}
+                              <button type="button" className="w-9 h-9 border border-[#D0D5DD] rounded-lg hover:bg-[#F9FAFB] text-[#475467] flex items-center justify-center">
+                                 <Maximize2 size={15} />
+                              </button>
+                           </div>
+                        </div>
+
+                        <div className="px-4 py-2.5 border-b border-[#EAECF0] bg-[#F9FAFB]">
+                           <div className="relative">
+                              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98A2B3]" />
+                              <input
+                                 type="text"
+                                 value={attSearch}
+                                 onChange={e => { setAttSearch(e.target.value); setAttPage(1); }}
+                                 placeholder="Search employees by name or code..."
+                                 className="w-full pl-9 pr-4 py-2 bg-white border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] placeholder-[#98A2B3] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7]"
+                              />
+                           </div>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                           <table className="w-full text-[13px] text-left">
+                              <thead className="bg-white text-[12px] font-medium text-[#475467] border-b border-[#EAECF0]">
+                                 <tr>
+                                    <th className="px-4 py-3 w-12">No.</th>
+                                    <th className="px-4 py-3 min-w-[230px]">Employee Name</th>
+                                    {payrollType === 'On-hold Payroll' && <th className="px-4 py-3 whitespace-nowrap">Hold Month</th>}
+                                    <th className="px-3 py-3 text-center whitespace-nowrap"><span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#12B76A] text-white">Present Days</span></th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap"><span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#12B76A] text-white">Paid Leaves</span></th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap"><span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#6172F3] text-white">Week Offs</span></th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap"><span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#6172F3] text-white">Holidays</span></th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap"><span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#F04438] text-white">Unpaid Leaves</span></th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap"><span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#F04438] text-white">Absent</span></th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap"><span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#12B76A] text-white">Payable Days</span></th>
+                                    <th className="px-4 py-3 text-center whitespace-nowrap">Actions</th>
+                                 </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[#EAECF0]">
+                                 {attPageRows.map((row, idx) => {
+                                    const payableDays = payableDaysOverrides[row.id] ?? (row.days + (row.leaves || 0));
+                                    const isEditing = editingAttendanceId === row.id;
+                                    const empCode = (row as any).employee_id || `YO-${100 + Number(row.id)}`;
+                                    const empStatusLabel = (row as any).employment_status || 'Confirmed';
+                                    const initials = String(row.name || 'U').split(/\s+/).map((p: string) => p[0]).join('').slice(0, 2).toUpperCase();
+                                    return (
+                                       <tr key={row.id} className="hover:bg-[#F9FAFB] transition-colors">
+                                          <td className="px-4 py-3.5 text-[#475467]">{attStart + idx}</td>
+                                          <td className="px-4 py-3.5">
+                                             <div className="flex items-center gap-3">
+                                                <div className="w-8 h-8 rounded-full bg-[#6172F3] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                                                   {initials}
+                                                </div>
+                                                <div>
+                                                   <div className="font-medium text-[#101828]">{row.name} ({empCode})</div>
+                                                   <span className={`inline-block mt-0.5 px-2 py-px rounded-full text-[10px] font-medium border ${EMPLOYMENT_STATUS_BADGE[empStatusLabel] || EMPLOYMENT_STATUS_BADGE.Confirmed}`}>
+                                                      {empStatusLabel}
+                                                   </span>
+                                                </div>
+                                             </div>
+                                          </td>
+                                          {payrollType === 'On-hold Payroll' && (
+                                             <td className="px-4 py-3.5 text-[#475467] whitespace-nowrap">{(row as any).holdMonth || '-'}</td>
+                                          )}
+                                          <td className="px-3 py-3.5 text-center text-[#344054]">{Number(row.days || 0).toFixed(1)}</td>
+                                          <td className="px-3 py-3.5 text-center text-[#344054]">{Number((row as any).paidLeaves ?? 0).toFixed(1)}</td>
+                                          <td className="px-3 py-3.5 text-center text-[#344054]">{(row as any).weekOffs ?? 4}</td>
+                                          <td className="px-3 py-3.5 text-center text-[#344054]">{(row as any).holidays ?? 2}</td>
+                                          <td className="px-3 py-3.5 text-center text-[#344054]">{Number((row as any).unpaidLeaves ?? 0).toFixed(1)}</td>
+                                          <td className="px-3 py-3.5 text-center text-[#344054] font-medium">{Number((row as any).absent ?? 0).toFixed(1)}</td>
+                                          <td className="px-3 py-3.5 text-center font-semibold text-[#101828]">
+                                             {isEditing ? (
+                                                <input
+                                                   type="number"
+                                                   value={editingPayableDays}
+                                                   onChange={(e) => setEditingPayableDays(parseFloat(e.target.value) || 0)}
+                                                   onKeyDown={(e) => e.key === 'Enter' && handleSavePayableDays(row.id)}
+                                                   className="w-20 px-2 py-1 text-center border border-[#444CE7] rounded-lg text-[13px] font-semibold text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/20"
+                                                   autoFocus
+                                                />
+                                             ) : (
+                                                <span className="inline-flex items-center gap-1">
+                                                   <span className={payableDaysOverrides[row.id] !== undefined ? 'text-[#F79009]' : 'text-[#101828]'}>
+                                                      {Number(payableDays).toFixed(1)}
+                                                   </span>
+                                                   {payableDaysOverrides[row.id] !== undefined && (
+                                                      <span className="text-[11.5px] font-normal text-[#667085]">
+                                                         (system: {Number(row.days + (row.leaves || 0)).toFixed(1)})
+                                                      </span>
+                                                   )}
+                                                </span>
+                                             )}
+                                          </td>
+                                          <td className="px-4 py-3.5 text-center">
+                                             {isEditing ? (
+                                                <div className="flex items-center justify-center gap-1.5">
+                                                   <button onClick={() => handleSavePayableDays(row.id)} className="p-1 text-[#12B76A] hover:bg-[#ECFDF3] rounded-md" title="Save">
+                                                      <CheckCircle size={16} />
+                                                   </button>
+                                                   <button onClick={handleCancelEditPayableDays} className="p-1 text-[#475467] hover:bg-[#F2F4F7] rounded-md" title="Cancel">
+                                                      <X size={16} />
+                                                   </button>
+                                                   <button onClick={() => setRecalculateConfirmTarget(row.id)} className="p-1 text-[#475467] hover:bg-[#F2F4F7] rounded-md" title="Recalculate">
+                                                      <RefreshCw size={15} />
+                                                   </button>
+                                                </div>
+                                             ) : (
+                                                <div className="flex items-center justify-center gap-1.5">
+                                                   <button onClick={() => handleEditPayableDays(row.id, payableDays)} className="p-1.5 text-[#475467] hover:text-[#444CE7] hover:bg-[#F2F4F7] rounded-md" title="Edit payable days">
+                                                      <Edit2 size={15} />
+                                                   </button>
+                                                   <button onClick={() => setRecalculateConfirmTarget(row.id)} className="p-1.5 text-[#475467] hover:text-[#444CE7] hover:bg-[#F2F4F7] rounded-md" title="Recalculate attendance">
+                                                      <RefreshCw size={15} />
+                                                   </button>
+                                                </div>
+                                             )}
+                                          </td>
+                                       </tr>
+                                    );
+                                 })}
+                              </tbody>
+                           </table>
+                        </div>
+
+                        {/* Staging Pagination */}
+                        <div className="px-5 py-3 border-t border-[#EAECF0] bg-white flex items-center justify-between text-[13px] text-[#475467]">
+                           <div className="flex items-center gap-2">
+                              <span>Records Per Page</span>
+                              <select value={attRowsPerPage} onChange={e => { setAttRowsPerPage(Number(e.target.value)); setAttPage(1); }} className="px-2.5 py-1 border border-[#D0D5DD] rounded-lg bg-white text-[#101828]">
+                                 {[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}
+                              </select>
+                           </div>
+                           <div className="flex items-center gap-1.5">
+                              <button onClick={() => setAttPage(p => Math.max(1, p - 1))} disabled={safeAttPage === 1} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#EAECF0] hover:bg-[#F9FAFB] disabled:opacity-40">
+                                 <ChevronLeft size={14} /> Previous
+                              </button>
+                              {Array.from({ length: attTotalPages }, (_, i) => i + 1).map(n => (
+                                 <button key={n} onClick={() => setAttPage(n)} className={`min-w-[32px] h-8 rounded-lg font-medium ${n === safeAttPage ? 'bg-[#444CE7] text-white' : 'hover:bg-[#F9FAFB]'}`}>{n}</button>
+                              ))}
+                              <button onClick={() => setAttPage(p => Math.min(attTotalPages, p + 1))} disabled={safeAttPage === attTotalPages} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#EAECF0] hover:bg-[#F9FAFB] disabled:opacity-40">
+                                 Next <ChevronRight size={14} />
+                              </button>
+                           </div>
+                        </div>
                      </div>
                   </div>
                );
+            }
 
             case 3: // ADJUSTMENTS
                return (
-                  <div className="flex flex-col h-full space-y-4">
-
-<div className="grid grid-cols-1 md:grid-cols-4 xl:grid-cols-8 gap-3">
-                         {payrollType !== 'On-hold Payroll' && (
-                            <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between transition-all hover:shadow-md group relative overflow-hidden">
-                               <div className="absolute top-0 right-0 w-16 h-16 bg-amber-50 rounded-bl-full -mr-8 -mt-8 transition-all group-hover:scale-110"></div>
-                               <div className="flex flex-col items-start w-full relative z-10">
-                                  <p className="text-[10px] font-bold text-slate-400 uppercase mb-0.5 leading-tight">On-hold Employees</p>
-                                  <div className="flex items-center gap-1.5">
-                                     <p className="text-xl font-black text-amber-600">{totalOnHoldCount}</p>
-                                     <button
-                                        onClick={openOnHoldPanel}
-                                        className="p-1 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded transition-colors"
-                                        title="View On-hold Details"
-                                     >
-                                        <Eye size={16} />
-                                     </button>
-                                  </div>
-                               </div>
-                            </div>
-                         )}
-                        <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between transition-all hover:shadow-md group relative overflow-hidden">
-                           <div className="absolute top-0 right-0 w-16 h-16 bg-rose-50 rounded-bl-full -mr-8 -mt-8 transition-all group-hover:scale-110"></div>
+                  <div className="flex flex-col h-full space-y-5">
+                     {isFnfRun && (
+                        <div className="flex items-start gap-2 rounded-xl border border-[#D1E0FF] bg-[#EFF4FF] px-4 py-3 text-[12.5px] text-[#344054]">
+                           <Info size={16} className="text-[#444CE7] shrink-0 mt-0.5" />
+                           <span>
+                              TDS, Gratuity, Leave Encashment, Loan &amp; Advance and Expense Reimbursement come from the F&amp;F checklist. Use the checklist button in the Actions column to edit them.
+                              {fnfPendingCount > 0 && <> <span className="font-medium text-[#B54708]">{fnfPendingCount} checklist item{fnfPendingCount > 1 ? 's are' : ' is'} pending</span> and not included yet.</>}
+                           </span>
+                        </div>
+                     )}
+                     {/* Staging Top 2 KPI Cards */}
+                     <div className="flex flex-wrap gap-4">
+                        {payrollType !== 'On-hold Payroll' && (
+                           <div className="bg-white px-5 py-4 rounded-xl border border-[#EAECF0] shadow-2xs flex items-center justify-between gap-4 w-full sm:w-[220px]">
+                              <div>
+                                 <p className="text-[12.5px] font-medium text-[#475467]">On-Hold Employees</p>
+                                 <p className="text-[22px] font-bold text-[#101828] mt-1">{totalOnHoldCount}</p>
+                              </div>
+                              <button
+                                 onClick={openOnHoldPanel}
+                                 className="w-8 h-8 rounded-lg bg-[#F2F4F7] border border-[#EAECF0] text-[#667085] hover:text-[#101828] flex items-center justify-center shrink-0 cursor-pointer"
+                                 title="View On-hold Details"
+                              >
+                                 <Eye size={15} />
+                              </button>
+                           </div>
+                        )}
+                        <div className="bg-white px-5 py-4 rounded-xl border border-[#EAECF0] shadow-2xs flex items-center justify-between gap-4 w-full sm:w-[230px]">
                            <div>
-                              <p className="text-[10px] font-bold text-slate-400 uppercase mb-1 leading-tight relative z-10">Employees on Notice Period</p>
-                              <p className="text-base font-bold text-rose-600 relative z-10">{exitEmployees.length}</p>
+                              <p className="text-[12.5px] font-medium text-[#475467]">Employees on Notice Period</p>
+                              <p className="text-[22px] font-bold text-[#101828] mt-1">{exitEmployees.length}</p>
                            </div>
                            <button
                               onClick={() => setShowWizardExitPanel(true)}
-                              className="mt-2 text-[10px] font-bold text-slate-400 hover:text-rose-600 flex items-center gap-1 transition-colors relative z-10"
+                              className="w-8 h-8 rounded-lg bg-[#F2F4F7] border border-[#EAECF0] text-[#667085] hover:text-[#101828] flex items-center justify-center shrink-0 cursor-pointer"
+                              title="View Notice Period Employees"
                            >
-                              <Eye size={12} /> View Details
+                              <Eye size={15} />
                            </button>
                         </div>
                      </div>
 
-                     <div className="flex justify-between items-center bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                        <div className="relative flex-1 max-w-md">
-                           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-                           <input
-                              type="text"
-                              placeholder="Search employee..."
-                              value={adjustmentSearch}
-                              onChange={(e) => setAdjustmentSearch(e.target.value)}
-                              className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all shadow-sm"
-                           />
-                        </div>
-<div className="flex items-center gap-3">
-                            {payrollType !== 'On-hold Payroll' && !isImportedPayroll && (
-                               <>
-                                  <button className="hidden flex items-center gap-2 px-4 py-2 bg-[#444CE7] text-white rounded-lg text-sm font-bold hover:bg-[#3538CD] transition-all shadow-sm">
-                                     <Download size={16} /> Export
-                                  </button>
-                                  <button onClick={() => setShowImportEmployeesModal(true)} className="flex items-center gap-2 px-4 py-2 bg-[#444CE7] text-white rounded-lg text-sm font-bold hover:bg-[#3538CD] transition-all shadow-sm">
-                                     <Upload size={16} /> Import
-                                  </button>
-                               </>
-                            )}
-                         </div>
-                     </div>
-
                      {selectedStep3RowIds.length > 0 && (
-                        <div className="flex items-center gap-3 bg-purple-50 border border-purple-100 px-4 py-3 rounded-xl text-purple-700 font-medium text-sm animate-in fade-in slide-in-from-top-1 duration-200 mb-3">
+                        <div className="flex items-center gap-3 bg-[#EEF4FF] border border-[#C7D7FE] px-4 py-2.5 rounded-xl text-[#3538CD] font-medium text-[13px] animate-in fade-in duration-150">
                            <span>{selectedStep3RowIds.length} employees selected</span>
                            <button
                               onClick={() => {
                                  setAdjustments(prev => prev.map(row => selectedStep3RowIds.includes(row.id) ? { ...row, isEditing: true } : row));
                               }}
-                              className="px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-1"
+                              className="px-3 py-1 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-xs font-medium flex items-center gap-1"
                            >
                               <Edit size={12} /> Edit Selected
                            </button>
@@ -2961,242 +3050,360 @@ export const RunPayrollModal: React.FC<{
                                  setAdjustments(prev => prev.map(row => selectedStep3RowIds.includes(row.id) ? { ...row, isEditing: false } : row));
                                  setSelectedStep3RowIds([]);
                               }}
-                              className="px-3 py-1 bg-white hover:bg-slate-50 border border-purple-200 text-purple-700 rounded-lg text-xs font-bold transition-all flex items-center gap-1"
+                              className="px-3 py-1 bg-white border border-[#C7D7FE] text-[#3538CD] rounded-lg text-xs font-medium flex items-center gap-1"
                            >
                               <CheckCircle size={12} /> Save Selected
                            </button>
                            <button
                               onClick={() => bulkSetHold(selectedStep3RowIds, true)}
-                              className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1 shadow-sm"
+                              className="px-3 py-1 bg-[#F79009] text-white rounded-lg text-xs font-medium flex items-center gap-1"
                            >
                               <PauseCircle size={12} /> Hold Selected
                            </button>
                            <button
                               onClick={() => bulkSetHold(selectedStep3RowIds, false)}
-                              className="px-3 py-1 bg-white hover:bg-slate-50 border border-purple-200 text-purple-700 rounded-lg text-xs font-bold transition-all flex items-center gap-1"
+                              className="px-3 py-1 bg-white border border-[#D0D5DD] text-[#344054] rounded-lg text-xs font-medium flex items-center gap-1"
                            >
-                               <PlayCircle size={12} /> Unhold Selected
-                            </button>
-                         </div>
-                      )}
+                              <PlayCircle size={12} /> Unhold Selected
+                           </button>
+                        </div>
+                     )}
 
-                      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm flex-1 overflow-y-auto">
-                        <table className="w-full text-sm text-left table-fixed min-w-[1800px]">
-                           <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+                     <div className="bg-white border border-[#EAECF0] rounded-xl overflow-hidden shadow-2xs flex-1 flex flex-col">
+                        {/* Staging Salary Adjustments Header */}
+                        <div className="px-5 py-3.5 border-b border-[#EAECF0] flex flex-wrap justify-between items-center gap-3 bg-white">
+                           <div className="flex items-center gap-3">
+                              <h3 className="text-[16px] font-semibold text-[#101828]">Salary Adjustments</h3>
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] border border-[#C7D7FE] text-[12px] font-medium text-[#3538CD]">
+                                 {filteredAdjustments.length === 0 ? 0 : ((adjPage - 1) * adjRowsPerPage) + 1} - {Math.min(adjPage * adjRowsPerPage, filteredAdjustments.length)} of {filteredAdjustments.length} Employees
+                              </span>
+                           </div>
+                           <div className="flex items-center gap-2">
+                              {payrollType !== 'On-hold Payroll' && !isImportedPayroll && (
+                                 <button
+                                    onClick={() => setShowImportEmployeesModal(true)}
+                                    className="flex items-center gap-1.5 px-3.5 py-2 border border-[#D0D5DD] bg-white text-[#344054] hover:bg-[#F9FAFB] rounded-lg text-[13px] font-medium transition-colors cursor-pointer"
+                                 >
+                                    Import Variables
+                                 </button>
+                              )}
+                              <button type="button" className="w-9 h-9 border border-[#D0D5DD] rounded-lg hover:bg-[#F9FAFB] text-[#475467] flex items-center justify-center">
+                                 <Maximize2 size={15} />
+                              </button>
+                           </div>
+                        </div>
+
+                        <div className="px-4 py-2.5 border-b border-[#EAECF0] bg-[#F9FAFB]">
+                           <div className="relative">
+                              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98A2B3]" size={15} />
+                              <input
+                                 type="text"
+                                 placeholder="Search employees by name or code..."
+                                 value={adjustmentSearch}
+                                 onChange={(e) => { setAdjustmentSearch(e.target.value); setAdjPage(1); }}
+                                 className="w-full pl-9 pr-4 py-2 bg-white border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] placeholder-[#98A2B3] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7]"
+                              />
+                           </div>
+                        </div>
+
+                        <div className="flex-1 overflow-auto">
+                        <table className="w-full text-[13px] text-left whitespace-nowrap">
+                           <thead className="bg-white text-[12px] font-medium text-[#475467] border-b border-[#EAECF0] sticky top-0 z-20">
                               <tr>
-<th className="px-4 py-3 w-48 text-left uppercase text-[10px] font-black tracking-wider sticky left-0 bg-slate-50 z-20">Employee Name</th>
-                                  <th className="px-4 py-3 w-32 text-left uppercase text-[10px] font-black tracking-wider sticky left-48 bg-slate-50 z-20">Employee ID</th>
-                                 <th className="px-2 py-3 text-right text-[10px] font-black text-indigo-500 uppercase w-24">Basic</th>
-                                 <th className="px-2 py-3 text-right text-[10px] font-black text-indigo-500 uppercase w-24">HRA</th>
-                                 <th className="px-2 py-3 text-right text-[10px] font-black text-indigo-500 uppercase w-32">Special Allow.</th>
-                                 <th className="px-2 py-3 text-right text-[10px] font-black text-indigo-500 uppercase w-24">Transport</th>
-                                 <th className="px-2 py-3 text-right w-28 text-slate-700 font-black uppercase text-[10px] tracking-wider">Gross Total</th>
-                                 <th className="px-2 py-3 text-right text-emerald-600 w-24 uppercase text-[10px] font-black tracking-wider">LOP Reversal</th>
-                                  <th className="px-2 py-3 text-right text-emerald-600 w-28 uppercase text-[10px] font-black tracking-wider">Leave Encashment</th>
-                                 <th className="px-2 py-3 text-right w-24 uppercase text-[10px] font-black tracking-wider">Bonus</th>
-                                 <th className="px-2 py-3 text-right w-40 uppercase text-[10px] font-black tracking-wider">Expense Reimbursement</th>
-                                 <th className="px-2 py-3 text-right w-24 uppercase text-[10px] font-black tracking-wider">Arrears</th>
-                                 <th className="px-2 py-3 text-right text-rose-600 w-28 uppercase text-[10px] font-black tracking-wider">Loan Recovery</th>
-                                 <th className="px-2 py-3 text-right text-rose-600 w-32 uppercase text-[10px] font-black tracking-wider">Salary Advance Recovery</th>
-                                 <th className="px-2 py-3 text-right w-24 uppercase text-[10px] font-black tracking-wider">TDS</th>
+                                 <th className="px-4 py-3.5 w-[56px] min-w-[56px] max-w-[56px] sticky left-0 z-30 bg-white border-b border-[#EAECF0]">No.</th>
+                                 <th className="px-4 py-3.5 min-w-[220px] sticky left-[56px] z-30 bg-white border-b border-[#EAECF0] border-r border-r-[#EAECF0] shadow-[4px_0_8px_-4px_rgba(16,24,40,0.08)]">Employee Name</th>
+                                 <th className="px-4 py-3.5">Employee Status</th>
+                                 {payrollType === 'On-hold Payroll' && <th className="px-4 py-3.5 whitespace-nowrap">Hold Month</th>}
+                                 <th className="px-3 py-3.5 text-center"><span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#12B76A] text-white">Payable Days</span></th>
+                                 <th className="px-3 py-3.5 text-right text-[#067647]">Basic (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#067647]">HRA (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#067647]">Special Allow. (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#067647]">Transport (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#067647] font-semibold">Gross Total (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#067647]">LOP Reversal (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#067647]">Leave Encashment (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#067647]">Variable Bonus (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#067647]">Expense Reimb. (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#067647]">Arrears (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#B42318]">Loan Recovery (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#B42318]">Advance Recov. (₹)</th>
+                                 <th className="px-3 py-3.5 text-right text-[#B42318]">TDS (₹)</th>
                                  {uniqueCustomComponentNames.map(name => (
-                                    <th key={name} className="px-2 py-3 text-right w-28 uppercase text-[10px] font-black tracking-wider text-violet-600 bg-violet-50/30" title={name}>
-                                       {name}
+                                    <th key={name} className="px-3 py-3.5 text-right text-[#3538CD]" title={name}>
+                                       {name} (₹)
                                     </th>
                                  ))}
-                                 <th className="px-4 py-3 text-right font-black bg-slate-100 w-32 uppercase text-[10px] tracking-wider">Final Gross</th>
-                                 <th className="px-4 py-3 text-right font-black bg-emerald-50 text-emerald-700 w-32 uppercase text-[10px] tracking-wider">Net Pay</th>
-                                 <th className="px-4 py-3 w-40 text-center uppercase text-[10px] font-black tracking-wider">Actions</th>
+                                 <th className="px-4 py-3.5 text-right font-semibold text-[#067647]">Total gross (₹)</th>
+                                 <th className="px-4 py-3.5 text-right font-semibold text-[#B42318]">Total Employee Deductions (₹)</th>
+                                 <th className="px-4 py-3.5 text-right font-semibold text-[#3538CD]">Total Employer Contributions (₹)</th>
+                                 <th className="px-4 py-3.5 text-right font-semibold text-[#101828]">Net pay (₹)</th>
+                                 <th className="px-4 py-3.5 text-right font-semibold text-[#101828]">Total CTC (₹)</th>
+                                 <th className="px-4 py-3.5 text-center sticky right-0 z-30 bg-white border-b border-[#EAECF0] border-l border-l-[#EAECF0] shadow-[-4px_0_8px_-4px_rgba(16,24,40,0.08)]">Actions</th>
                               </tr>
                            </thead>
-                           <tbody className="divide-y divide-slate-100 font-medium">
-                              {filteredAdjustments.length > 0 ? filteredAdjustments.slice((adjPage - 1) * adjRowsPerPage, adjPage * adjRowsPerPage).map((row) => {
+                           <tbody className="divide-y divide-[#EAECF0]">
+                              {filteredAdjustments.length > 0 ? filteredAdjustments.slice((adjPage - 1) * adjRowsPerPage, adjPage * adjRowsPerPage).map((row, rowIdx) => {
                                  const customEarnings = (row.customComponents || []).filter((c: any) => c.type === 'Earning').reduce((s: number, c: any) => s + c.amount, 0);
                                  const customDeductions = (row.customComponents || []).filter((c: any) => c.type === 'Deduction').reduce((s: number, c: any) => s + c.amount, 0);
-                                 const total = row.gross + row.bonus + row.arrears + row.expenseReimbursement - row.loanRecovery - row.salaryAdvanceRecovery - row.actualTds - row.lop + row.lopReversal + (row.leaveEncashment || 0) + row.other + customEarnings - customDeductions;
-                                 const isOnHold = payrollEmployees.find(e => e.id === row.id)?.payrollStatus === 'On Hold';
+                                 const finalGrossVal = row.gross + row.bonus + row.arrears + row.expenseReimbursement + row.lopReversal + (row.leaveEncashment || 0) + row.other + customEarnings;
+                                 const totalDedVal = (row.employeePF || 0) + (row.profTax || 200) + row.loanRecovery + row.salaryAdvanceRecovery + row.actualTds + row.lop + customDeductions;
+                                 const emprContribVal = Math.round((row.gross || 0) * 0.06);
+                                 const total = Math.max(0, finalGrossVal - totalDedVal);
+                                 const totalCtcVal = Math.round(finalGrossVal + emprContribVal);
+                                 const empObj = payrollEmployees.find(e => e.id === row.id);
+                                 const isOnHold = empObj?.payrollStatus === 'On Hold';
+                                 const isOnHoldLocked = isOnHold && payrollType !== 'On-hold Payroll';
+                                 const empStatusLabel = empObj?.employment_status || (empObj?.status === 'Relieved' || isFnfRun ? 'Relieved' : 'Confirmed');
+                                 const payDays = payableDaysOverrides[row.id] ?? (attendanceData.find(a => a.id === row.id)?.days || 22);
+                                 const initials = String(row.name || 'U').split(/\s+/).map((p: string) => p[0]).join('').slice(0, 2).toUpperCase();
                                  return (
                                     <React.Fragment key={row.id}>
-                                       <tr className={`transition-colors group ${isOnHold ? 'bg-amber-200 hover:bg-amber-300' : row.isEditing ? 'bg-purple-50/30' : 'hover:bg-slate-50/80'}`}>
-<td className="px-4 py-3 text-slate-800 truncate sticky left-0 bg-white z-10">{row.name}</td>
-                                           <td className="px-4 py-3 text-slate-400 font-bold uppercase tracking-tight text-[10px] sticky left-48 bg-white z-10">{row.employee_id}</td>
+                                       <tr className={`group transition-colors ${row.isEditing ? 'bg-[#F5F8FF]' : 'bg-white hover:bg-[#F9FAFB]'}`}>
+                                          <td className={`px-4 py-3.5 w-[56px] min-w-[56px] max-w-[56px] text-[#475467] sticky left-0 z-10 ${row.isEditing ? 'bg-[#F5F8FF]' : 'bg-white group-hover:bg-[#F9FAFB]'}`}>{((adjPage - 1) * adjRowsPerPage) + rowIdx + 1}</td>
+                                          <td className={`px-4 py-3.5 min-w-[220px] sticky left-[56px] z-10 border-r border-[#EAECF0] shadow-[4px_0_8px_-4px_rgba(16,24,40,0.08)] ${row.isEditing ? 'bg-[#F5F8FF]' : 'bg-white group-hover:bg-[#F9FAFB]'}`}>
+                                             <div className="flex items-center gap-2.5">
+                                                {empObj?.avatar_url ? (
+                                                   <img src={empObj.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover shrink-0 bg-[#EEF4FF]" />
+                                                ) : (
+                                                   <div className="w-8 h-8 rounded-full bg-[#6172F3] text-white text-xs font-semibold flex items-center justify-center shrink-0">{initials}</div>
+                                                )}
+                                                <div>
+                                                   <div className="font-medium text-[#101828]">{row.name}</div>
+                                                   <div className="text-[11px] text-[#667085]">{row.employee_id}</div>
+                                                </div>
+                                             </div>
+                                          </td>
+                                          <td className="px-4 py-3.5">
+                                             <div className="flex items-center gap-1.5">
+                                                <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${EMPLOYMENT_STATUS_BADGE[empStatusLabel] || EMPLOYMENT_STATUS_BADGE.Confirmed}`}>
+                                                   {empStatusLabel}
+                                                </span>
+                                                {isOnHold && (
+                                                   <span className="inline-block px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[#FFFAEB] text-[#B54708] border border-[#FEDF89]">On-hold</span>
+                                                )}
+                                             </div>
+                                          </td>
+                                          {payrollType === 'On-hold Payroll' && (
+                                             <td className="px-4 py-3.5 text-[#475467] whitespace-nowrap">{(empObj as any)?.holdMonth || '-'}</td>
+                                          )}
+                                          <td className="px-3 py-3.5 text-center font-medium text-[#444CE7]">{payDays}</td>
                                           {(row.salaryComponents || []).map((comp: any, idx: number) => (
-                                             <td key={idx} className="px-2 py-3 text-right text-indigo-700 font-medium">₹{comp.amount.toLocaleString()}</td>
+                                             <td key={idx} className="px-3 py-3.5 text-right text-[#067647] font-medium">{Number(comp.amount || 0).toLocaleString('en-IN')}</td>
                                           ))}
-                                          <td className="px-2 py-3 text-right text-slate-700 font-semibold">₹{row.gross.toLocaleString()}</td>
-                                          <td className="px-2 py-3 text-right">
+                                          <td className="px-3 py-3.5 text-right text-[#067647] font-semibold">{Number(row.gross || 0).toLocaleString('en-IN')}</td>
+                                          <td className="px-3 py-3.5 text-right">
                                              {row.isEditing ? (
                                                 <input
                                                    type="number"
                                                    value={row.lopReversal || ''}
                                                    onChange={(e) => handleAdjustmentChange(row.id, 'lopReversal', e.target.value)}
-                                                   className="w-full text-right p-1.5 border border-purple-200 rounded-lg text-emerald-600 font-bold focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none bg-white transition-all"
+                                                   className="w-24 text-right px-2 py-1 border border-[#444CE7] rounded-lg text-[#067647] font-medium focus:outline-none bg-white"
                                                    placeholder="0"
                                                 />
                                              ) : (
-<span className="text-emerald-600">{row.lopReversal > 0 ? `₹${row.lopReversal.toLocaleString()}` : '-'}</span>
-                                              )}
-                                           </td>
-<td className="px-2 py-3 text-right">
-                                              {row.isEditing ? (
-                                                 <input
-                                                    type="number"
-                                                    value={row.leaveEncashment || ''}
-                                                    onChange={(e) => handleAdjustmentChange(row.id, 'leaveEncashment', e.target.value)}
-                                                    className="w-full text-right p-1.5 border border-purple-200 rounded-lg text-emerald-600 font-bold focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none bg-white transition-all"
-                                                    placeholder="0"
-                                                 />
-                                              ) : (
-                                                 <span className="text-emerald-600">{row.leaveEncashment > 0 ? `₹${row.leaveEncashment.toLocaleString()}` : '-'}</span>
-                                              )}
-                                           </td>
-                                           <td className="px-2 py-3 text-right">
+                                                <span className="text-[#067647]">{row.lopReversal > 0 ? row.lopReversal.toLocaleString('en-IN') : '-'}</span>
+                                             )}
+                                          </td>
+                                          <td className="px-3 py-3.5 text-right">
+                                             {row.isEditing && !isFnfRun ? (
+                                                <input
+                                                   type="number"
+                                                   value={row.leaveEncashment || ''}
+                                                   onChange={(e) => handleAdjustmentChange(row.id, 'leaveEncashment', e.target.value)}
+                                                   className="w-24 text-right px-2 py-1 border border-[#444CE7] rounded-lg text-[#067647] font-medium focus:outline-none bg-white"
+                                                   placeholder="0"
+                                                />
+                                             ) : (
+                                                <span className="text-[#067647]">{row.leaveEncashment > 0 ? row.leaveEncashment.toLocaleString('en-IN') : '-'}</span>
+                                             )}
+                                             {isFnfRun && <FnfCellNote row={row} itemKey="leave" />}
+                                          </td>
+                                          <td className="px-3 py-3.5 text-right">
                                              {row.isEditing ? (
                                                 <input
                                                    type="number"
                                                    value={row.bonus || ''}
                                                    onChange={(e) => handleAdjustmentChange(row.id, 'bonus', e.target.value)}
-                                                   className="w-full text-right p-1.5 border border-purple-200 rounded-lg text-slate-800 font-bold focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none bg-white transition-all"
+                                                   className="w-24 text-right px-2 py-1 border border-[#444CE7] rounded-lg text-[#101828] font-medium focus:outline-none bg-white"
                                                    placeholder="0"
                                                 />
                                              ) : (
-                                                <span>{row.bonus > 0 ? `₹${row.bonus.toLocaleString()}` : '-'}</span>
+                                                <span className="text-[#067647]">{row.bonus > 0 ? row.bonus.toLocaleString('en-IN') : '0'}</span>
                                              )}
                                           </td>
-                                          <td className="px-2 py-3 text-right">
-                                             {row.isEditing ? (
+                                          <td className="px-3 py-3.5 text-right">
+                                             {row.isEditing && !isFnfRun ? (
                                                 <input
                                                    type="number"
                                                    value={row.expenseReimbursement || ''}
                                                    onChange={(e) => handleAdjustmentChange(row.id, 'expenseReimbursement', e.target.value)}
-                                                   className="w-full text-right p-1.5 border border-purple-200 rounded-lg text-slate-800 font-bold focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none bg-white transition-all"
+                                                   className="w-24 text-right px-2 py-1 border border-[#444CE7] rounded-lg text-[#067647] font-medium focus:outline-none bg-white"
                                                    placeholder="0"
                                                 />
                                              ) : (
-                                                <span>{row.expenseReimbursement > 0 ? `₹${row.expenseReimbursement.toLocaleString()}` : '-'}</span>
+                                                <span className="text-[#067647]">{row.expenseReimbursement > 0 ? row.expenseReimbursement.toLocaleString('en-IN') : '-'}</span>
                                              )}
+                                             {isFnfRun && <FnfCellNote row={row} itemKey="claims" />}
                                           </td>
-                                          <td className="px-2 py-3 text-right">
+                                          <td className="px-3 py-3.5 text-right">
                                              {row.isEditing ? (
                                                 <input
                                                    type="number"
                                                    value={row.arrears || ''}
                                                    onChange={(e) => handleAdjustmentChange(row.id, 'arrears', e.target.value)}
-                                                   className="w-full text-right p-1.5 border border-purple-200 rounded-lg text-slate-800 font-bold focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none bg-white transition-all"
+                                                   className="w-24 text-right px-2 py-1 border border-[#444CE7] rounded-lg text-[#067647] font-medium focus:outline-none bg-white"
                                                    placeholder="0"
                                                 />
                                              ) : (
-                                                <span>{row.arrears > 0 ? `₹${row.arrears.toLocaleString()}` : '-'}</span>
+                                                <span className="text-[#067647]">{row.arrears > 0 ? row.arrears.toLocaleString('en-IN') : '-'}</span>
                                              )}
                                           </td>
-                                          <td className="px-2 py-3 text-right">
-                                             {row.isEditing ? (
+                                          <td className="px-3 py-3.5 text-right">
+                                             {row.isEditing && !isFnfRun ? (
                                                 <input
                                                    type="number"
                                                    value={row.loanRecovery || ''}
                                                    onChange={(e) => handleAdjustmentChange(row.id, 'loanRecovery', e.target.value)}
-                                                   className="w-full text-right p-1.5 border border-purple-200 rounded-lg text-rose-600 font-bold focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none bg-white transition-all"
+                                                   className="w-24 text-right px-2 py-1 border border-[#444CE7] rounded-lg text-[#B42318] font-medium focus:outline-none bg-white"
                                                    placeholder="0"
                                                 />
                                              ) : (
-                                                <span className="text-rose-600">{row.loanRecovery > 0 ? `- ₹${row.loanRecovery.toLocaleString()}` : '-'}</span>
+                                                <span className="text-[#B42318]">{row.loanRecovery > 0 ? row.loanRecovery.toLocaleString('en-IN') : '-'}</span>
                                              )}
+                                             {isFnfRun && <FnfCellNote row={row} itemKey="loans" />}
                                           </td>
-                                          <td className="px-2 py-3 text-right">
-                                             {row.isEditing ? (
+                                          <td className="px-3 py-3.5 text-right">
+                                             {row.isEditing && !isFnfRun ? (
                                                 <input
                                                    type="number"
                                                    value={row.salaryAdvanceRecovery || ''}
                                                    onChange={(e) => handleAdjustmentChange(row.id, 'salaryAdvanceRecovery', e.target.value)}
-                                                   className="w-full text-right p-1.5 border border-purple-200 rounded-lg text-rose-600 font-bold focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none bg-white transition-all"
+                                                   className="w-24 text-right px-2 py-1 border border-[#444CE7] rounded-lg text-[#B42318] font-medium focus:outline-none bg-white"
                                                    placeholder="0"
                                                 />
                                              ) : (
-                                                <span className="text-rose-600">{row.salaryAdvanceRecovery > 0 ? `- ₹${row.salaryAdvanceRecovery.toLocaleString()}` : '-'}</span>
+                                                <span className="text-[#B42318]">{row.salaryAdvanceRecovery > 0 ? row.salaryAdvanceRecovery.toLocaleString('en-IN') : '-'}</span>
                                              )}
                                           </td>
-                                          <td className="px-2 py-3 text-right">
-                                             {row.isEditing ? (
+                                          <td className="px-3 py-3.5 text-right">
+                                             {row.isEditing && !isFnfRun ? (
                                                 <input
                                                    type="number"
                                                    value={row.actualTds || ''}
                                                    onChange={(e) => handleAdjustmentChange(row.id, 'actualTds', e.target.value)}
-                                                   className="w-full text-right p-1.5 border border-purple-200 rounded-lg text-rose-600 font-bold focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none bg-white transition-all"
+                                                   className="w-24 text-right px-2 py-1 border border-[#444CE7] rounded-lg text-[#B42318] font-medium focus:outline-none bg-white"
                                                    placeholder="0"
                                                 />
                                              ) : (
-                                                <span className="text-rose-600">₹{row.actualTds.toLocaleString()}</span>
+                                                <span className="text-[#B42318]">{Number(row.actualTds || 0).toLocaleString('en-IN')}</span>
                                              )}
+                                             {isFnfRun && <FnfCellNote row={row} itemKey="tds" />}
                                           </td>
                                           {uniqueCustomComponentNames.map(name => {
                                              const comp = (row.customComponents || []).find((c: any) => c.name === name);
                                              return (
-                                                <td key={name} className="px-2 py-3 text-right font-medium">
-                                                   {row.isEditing ? (
+                                                <td key={name} className="px-3 py-3.5 text-right font-medium">
+                                                   {row.isEditing && !(isFnfRun && name === FNF_GRATUITY_COMPONENT) ? (
                                                       <input
                                                          type="number"
                                                          value={comp ? comp.amount : ''}
                                                          onChange={(e) => handleCustomComponentChange(row.id, name, e.target.value)}
-                                                         className={`w-full text-right p-1.5 border border-purple-200 rounded-lg font-bold focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none bg-white transition-all ${comp?.type === 'Deduction' ? 'text-rose-600' : 'text-emerald-600'}`}
+                                                         className={`w-24 text-right px-2 py-1 border border-[#444CE7] rounded-lg font-medium focus:outline-none bg-white ${comp?.type === 'Deduction' ? 'text-[#B42318]' : 'text-[#067647]'}`}
                                                          placeholder="0"
                                                       />
                                                    ) : comp ? (
-                                                      <span className={comp.type === 'Earning' ? 'text-emerald-600' : 'text-rose-600'}>
-                                                         {comp.type === 'Earning' ? '+' : '−'}₹{comp.amount.toLocaleString()}
+                                                      <span className={comp.type === 'Earning' ? 'text-[#067647]' : 'text-[#B42318]'}>
+                                                         {comp.amount.toLocaleString('en-IN')}
                                                       </span>
                                                    ) : (
-                                                      <span className="text-slate-300">-</span>
+                                                      <span className="text-[#98A2B3]">-</span>
                                                    )}
                                                 </td>
                                              );
                                           })}
-                                          <td className="px-4 py-3 text-right font-bold text-slate-800 bg-slate-50 group-hover:bg-slate-100 transition-colors">
-                                             ₹{total.toLocaleString()}
+                                          <td className="px-4 py-3.5 text-right font-semibold text-[#067647]">
+                                             {Math.round(finalGrossVal).toLocaleString('en-IN')}
                                           </td>
-                                          <td className="px-4 py-3 text-right font-bold bg-emerald-50 group-hover:bg-emerald-100 transition-colors">
-                                          <span className={total >= 0 ? 'text-emerald-700' : 'text-rose-600'}>
-                                                ₹{total.toLocaleString()}
-                                             </span>
+                                          <td className="px-4 py-3.5 text-right font-semibold text-[#B42318]">
+                                             {Math.round(totalDedVal).toLocaleString('en-IN')}
                                           </td>
-                                          <td className="px-4 py-3 text-center">
+                                          <td className="px-4 py-3.5 text-right font-medium text-[#3538CD]">
+                                             {emprContribVal.toLocaleString('en-IN')}
+                                          </td>
+                                          <td className="px-4 py-3.5 text-right font-semibold text-[#101828]">
+                                             {Math.round(total).toLocaleString('en-IN')}
+                                          </td>
+                                          <td className="px-4 py-3.5 text-right font-semibold text-[#101828]">
+                                             {totalCtcVal.toLocaleString('en-IN')}
+                                          </td>
+                                          <td className={`px-4 py-3.5 text-center sticky right-0 z-10 border-l border-[#EAECF0] shadow-[-4px_0_8px_-4px_rgba(16,24,40,0.08)] ${row.isEditing ? 'bg-[#F5F8FF]' : 'bg-white group-hover:bg-[#F9FAFB]'}`}>
                                              <div className="flex items-center justify-center gap-1.5">
-{payrollType !== 'F&F Settlement' && (() => {
-                                                    const empStatus = payrollEmployees.find(e => e.id === row.id)?.payrollStatus;
-                                                    return empStatus === 'On Hold' ? (
-                                                       <button
-                                                          onClick={() => !readOnly && payrollType !== 'On-hold Payroll' && !isOnHold && toggleHold(row.id)}
-                                                          disabled={readOnly || payrollType === 'On-hold Payroll' || isOnHold}
-                                                          className="p-1.5 rounded-lg border bg-amber-50 border-amber-300 text-amber-600 hover:bg-amber-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                                          title="Release Hold"
-                                                       >
-                                                          <PlayCircle size={18} />
-                                                       </button>
-                                                    ) : (
-                                                       <button
-                                                          onClick={() => !readOnly && payrollType !== 'On-hold Payroll' && !isOnHold && toggleHold(row.id)}
-                                                          disabled={readOnly || payrollType === 'On-hold Payroll' || isOnHold}
-                                                          className="p-1.5 rounded-lg border bg-white border-slate-200 text-slate-400 hover:text-amber-600 hover:border-amber-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                                          title="Put on Hold"
-                                                       >
-                                                          <PauseCircle size={18} />
-                                                       </button>
-                                                    );
-                                                 })()}
+                                                {payrollType !== 'F&F Settlement' && payrollType !== 'On-hold Payroll' && (() => {
+                                                   const empStatus = empObj?.payrollStatus;
+                                                   return empStatus === 'On Hold' ? (
+                                                      <button
+                                                         onClick={() => !readOnly && toggleHold(row.id)}
+                                                         disabled={readOnly}
+                                                         className="p-1.5 rounded-md text-[#B54708] hover:bg-[#FFFAEB] transition-colors disabled:opacity-40 cursor-pointer"
+                                                         title="Release Hold"
+                                                      >
+                                                         <PlayCircle size={15} />
+                                                      </button>
+                                                   ) : (
+                                                      <button
+                                                         onClick={() => !readOnly && toggleHold(row.id)}
+                                                         disabled={readOnly}
+                                                         className="p-1.5 rounded-md text-[#475467] hover:text-[#101828] hover:bg-[#F2F4F7] transition-colors disabled:opacity-40 cursor-pointer"
+                                                         title="Put on Hold"
+                                                      >
+                                                         <PauseCircle size={15} />
+                                                      </button>
+                                                   );
+                                                })()}
+                                                {isFnfRun && <FnfChecklistButton items={row.fnfChecklist || []} onClick={() => setFnfDrawerEmpId(row.id)} />}
+                                                {row.isEditing ? (
+                                                   <>
+                                                      <button
+                                                         onClick={() => !isOnHoldLocked && toggleEdit(row.id)}
+                                                         disabled={isOnHoldLocked}
+                                                         className="p-1.5 rounded-md text-[#12B76A] hover:bg-[#ECFDF3] transition-colors cursor-pointer"
+                                                         title="Save Changes"
+                                                      >
+                                                         <CheckCircle size={15} />
+                                                      </button>
+                                                      <button
+                                                         onClick={() => !isOnHoldLocked && toggleEdit(row.id)}
+                                                         className="p-1.5 rounded-md text-[#475467] hover:bg-[#F2F4F7] transition-colors cursor-pointer"
+                                                         title="Cancel Edit"
+                                                      >
+                                                         <X size={15} />
+                                                      </button>
+                                                   </>
+                                                ) : (
+                                                   <button
+                                                      onClick={() => !isOnHoldLocked && toggleEdit(row.id)}
+                                                      disabled={isOnHoldLocked}
+                                                      className="p-1.5 rounded-md text-[#475467] hover:text-[#444CE7] hover:bg-[#F2F4F7] transition-colors disabled:opacity-40 cursor-pointer"
+                                                      title="Edit Row"
+                                                   >
+                                                      <Edit2 size={15} />
+                                                   </button>
+                                                )}
                                                 <button
-                                                   onClick={() => !readOnly && payrollType !== 'On-hold Payroll' && !isOnHold && toggleEdit(row.id)}
-                                                   disabled={readOnly || payrollType === 'On-hold Payroll' || isOnHold}
-                                                   className={`p-1.5 rounded-lg transition-all ${row.isEditing ? 'text-emerald-600 bg-emerald-50 hover:bg-emerald-100' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'} disabled:opacity-50 disabled:cursor-not-allowed`}
-                                                   title={row.isEditing ? "Save Changes" : "Edit Row"}
+                                                   onClick={() => { if (!isOnHoldLocked) { setAddCompTargetId(row.id); setShowAddCompModal(true); } }}
+                                                   disabled={isOnHoldLocked}
+                                                   className="p-1.5 rounded-md text-[#475467] hover:text-[#444CE7] hover:bg-[#F2F4F7] transition-colors disabled:opacity-40 cursor-pointer"
+                                                   title="Add one-time component"
                                                 >
-                                                   {row.isEditing ? <CheckCircle size={18} /> : <Edit size={18} />}
+                                                   <Plus size={15} />
                                                 </button>
                                                 <button
-                                                   onClick={() => { if (!readOnly && payrollType !== 'On-hold Payroll' && !isOnHold) { setAddCompTargetId(row.id); setShowAddCompModal(true); } }}
-                                                   disabled={readOnly || payrollType === 'On-hold Payroll' || isOnHold}
-                                                   className="p-1.5 rounded-lg text-violet-600 bg-violet-50 hover:bg-violet-100 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                                                   title="Add one-time earning or deduction"
+                                                   onClick={() => !readOnly && handleRecalculateAttendance(row.id)}
+                                                   disabled={readOnly}
+                                                   className="p-1.5 rounded-md text-[#475467] hover:text-[#444CE7] hover:bg-[#F2F4F7] transition-colors disabled:opacity-40 cursor-pointer"
+                                                   title="Recalculate"
                                                 >
-                                                   <Plus size={18} />
+                                                   <RefreshCw size={14} />
                                                 </button>
                                              </div>
                                           </td>
@@ -3205,200 +3412,208 @@ export const RunPayrollModal: React.FC<{
                                  );
                               }) : (
                                  <tr>
-                                    <td colSpan={17 + uniqueCustomComponentNames.length} className="px-4 py-12 text-center text-slate-400">
-                                       <div className="flex flex-col items-center gap-2">
-                                          <Search size={32} className="text-slate-200" />
-                                          <p>No employees found matching your search.</p>
-                                       </div>
+                                    <td colSpan={22 + uniqueCustomComponentNames.length} className="px-6 py-12 text-center text-[#667085]">
+                                       No employees found matching your search.
                                     </td>
                                  </tr>
                               )}
                            </tbody>
                         </table>
-                        {filteredAdjustments.length > adjRowsPerPage && (
-                           <div className="px-6 py-4 bg-white border-t border-slate-100 flex items-center justify-between">
-                              <div className="text-xs text-slate-500">
-                                 Showing <span className="font-bold text-slate-700">{((adjPage - 1) * adjRowsPerPage) + 1}</span> to <span className="font-bold text-slate-700">{Math.min(adjPage * adjRowsPerPage, filteredAdjustments.length)}</span> of <span className="font-bold text-slate-700">{filteredAdjustments.length}</span> employees
-                              </div>
-                              <div className="flex items-center gap-2">
-                                 <button
-                                    onClick={() => setAdjPage(prev => Math.max(1, prev - 1))}
-                                    disabled={adjPage === 1}
-                                    className={`p-2 rounded-lg border transition-all ${adjPage === 1 ? 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed' : 'bg-white border-slate-200 text-slate-600 hover:border-sky-500 hover:text-sky-600'}`}
-                                 >
-                                    <ChevronLeft size={16} />
-                                 </button>
-                                 <div className="flex items-center gap-1">
-                                    {Array.from({ length: Math.ceil(filteredAdjustments.length / adjRowsPerPage) }).map((_, i) => (
-                                       <button
-                                          key={i}
-                                          onClick={() => setAdjPage(i + 1)}
-                                          className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${adjPage === i + 1 ? 'bg-sky-600 text-white shadow-md shadow-sky-100' : 'text-slate-500 hover:bg-slate-50'}`}
-                                       >
-                                          {i + 1}
-                                       </button>
-                                    ))}
-                                 </div>
-                                 <button
-                                    onClick={() => setAdjPage(prev => Math.min(Math.ceil(filteredAdjustments.length / adjRowsPerPage), prev + 1))}
-                                    disabled={adjPage === Math.ceil(filteredAdjustments.length / adjRowsPerPage)}
-                                    className={`p-2 rounded-lg border transition-all ${adjPage === Math.ceil(filteredAdjustments.length / adjRowsPerPage) ? 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed' : 'bg-white border-slate-200 text-slate-600 hover:border-sky-500 hover:text-sky-600'}`}
-                                 >
-                                    <ChevronRight size={16} />
-                                 </button>
-                              </div>
+                        </div>
+                        {/* Staging Pagination Controls */}
+                        <div className="px-5 py-3 bg-white border-t border-[#EAECF0] flex items-center justify-between text-[13px] text-[#475467]">
+                           <div className="flex items-center gap-2">
+                              <span>Records Per Page</span>
+                              <select value={adjRowsPerPage} onChange={e => { setAdjRowsPerPage(Number(e.target.value)); setAdjPage(1); }} className="px-2.5 py-1 border border-[#D0D5DD] rounded-lg bg-white text-[#101828]">
+                                 {[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}
+                              </select>
                            </div>
-                        )}
+                           <div className="flex items-center gap-1.5">
+                              <button onClick={() => setAdjPage(p => Math.max(1, p - 1))} disabled={adjPage === 1} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#EAECF0] hover:bg-[#F9FAFB] disabled:opacity-40">
+                                 <ChevronLeft size={14} /> Previous
+                              </button>
+                              {Array.from({ length: Math.max(1, Math.ceil(filteredAdjustments.length / adjRowsPerPage)) }, (_, i) => i + 1).map(n => (
+                                 <button key={n} onClick={() => setAdjPage(n)} className={`min-w-[32px] h-8 rounded-lg font-medium ${n === adjPage ? 'bg-[#444CE7] text-white' : 'hover:bg-[#F9FAFB]'}`}>{n}</button>
+                              ))}
+                              <button onClick={() => setAdjPage(p => Math.min(Math.max(1, Math.ceil(filteredAdjustments.length / adjRowsPerPage)), p + 1))} disabled={adjPage >= Math.ceil(filteredAdjustments.length / adjRowsPerPage)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#EAECF0] hover:bg-[#F9FAFB] disabled:opacity-40">
+                                 Next <ChevronRight size={14} />
+                              </button>
+                           </div>
+                        </div>
                      </div>
 
-                     {/* Wizard On-hold Employees Detail Panel */}
-                     {showWizardOnHoldPanel && (
+                     {/* Wizard On-hold Employees Detail Panel (Staging Drawer UI) */}
+                     {showWizardOnHoldPanel && (() => {
+                        const filteredHoldRows = onHoldPanelRows.filter(emp =>
+                           !onHoldSearch.trim() ||
+                           `${emp.first_name} ${emp.last_name} ${emp.employee_id} ${emp.department}`.toLowerCase().includes(onHoldSearch.toLowerCase())
+                        );
+                        return (
                         <div className="fixed inset-0 z-[150] flex justify-end">
-                           <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300" onClick={() => setShowWizardOnHoldPanel(false)}></div>
-                           <div className="relative w-auto min-w-[640px] max-w-[92vw] bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-500 ease-out">
-                              <div className="bg-slate-50 border-b border-slate-200 p-6 flex flex-col gap-4">
-                                 <div className="flex justify-between items-center">
-                                    <div className="flex items-center gap-3">
-                                       <div className="p-2.5 bg-amber-100 text-amber-600 rounded-xl shadow-inner">
-                                          <PauseCircle size={22} />
+                           <div className="absolute inset-0 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150" onClick={() => setShowWizardOnHoldPanel(false)} />
+                           <div className="relative w-full max-w-5xl bg-white h-full shadow-2xl border-l border-[#EAECF0] flex flex-col animate-in slide-in-from-right duration-300">
+                              {/* Staging Clean Header */}
+                              <div className="px-6 py-4 border-b border-[#EAECF0] bg-white flex flex-col gap-2.5 shrink-0">
+                                 <div className="flex items-start justify-between gap-4">
+                                    <div>
+                                       <div className="flex items-center gap-2.5">
+                                          <h2 className="text-[18px] font-semibold text-[#101828]">On-hold Employees</h2>
+                                          <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] border border-[#C7D7FE] text-[12px] font-medium text-[#3538CD]">
+                                             {onHoldPanelRows.length}
+                                          </span>
                                        </div>
-                                       <div>
-                                          <h2 className="text-xl font-black text-slate-800 tracking-tight">On-hold Employees</h2>
-                                          <p className="text-xs text-slate-500 font-medium mt-0.5">Holds from previous payrolls and from this payroll ({selectedPayrollMonth})</p>
-                                       </div>
+                                       <p className="text-[12.5px] text-[#667085] mt-0.5">
+                                          Holds from previous payrolls and from this payroll ({selectedPayrollMonth})
+                                       </p>
                                     </div>
                                     <button
                                        onClick={() => setShowWizardOnHoldPanel(false)}
-                                       className="p-2 hover:bg-slate-200 rounded-full transition-colors group"
+                                       className="p-1.5 text-[#667085] hover:text-[#101828] hover:bg-[#F9FAFB] rounded-lg transition-colors cursor-pointer"
                                     >
-                                       <X size={20} className="text-slate-400 group-hover:text-slate-600" />
+                                       <X size={18} />
                                     </button>
                                  </div>
-                                 <div className="flex items-center gap-2">
-                                    <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-500">
-                                       <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-sky-500"></span>Current payroll</span>
-                                       <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500"></span>Previous payroll</span>
-                                    </div>
+                                 <div className="flex items-center gap-4 text-[12px] text-[#475467]">
+                                    <span className="inline-flex items-center gap-1.5">
+                                       <span className="w-2 h-2 rounded-full bg-[#0BA5EC]" /> Current payroll
+                                    </span>
+                                    <span className="inline-flex items-center gap-1.5">
+                                       <span className="w-2 h-2 rounded-full bg-[#F79009]" /> Previous payroll
+                                    </span>
                                  </div>
                               </div>
 
-                              <div className="flex-1 overflow-y-auto">
-                                 <table className="w-full text-left text-sm border-collapse table-auto whitespace-nowrap">
-                                    <thead className="bg-slate-50 text-[10px] uppercase font-black text-slate-400 sticky top-0 z-10 border-b border-slate-200 tracking-wider">
+                              {/* Staging Search Bar */}
+                              <div className="px-6 py-3 border-b border-[#EAECF0] bg-white shrink-0">
+                                 <div className="relative">
+                                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98A2B3]" />
+                                    <input
+                                       type="text"
+                                       value={onHoldSearch}
+                                       onChange={e => setOnHoldSearch(e.target.value)}
+                                       placeholder="Search employees by name or code..."
+                                       className="w-full pl-9 pr-4 py-2 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] placeholder-[#98A2B3] focus:outline-none focus:border-[#444CE7]"
+                                    />
+                                 </div>
+                              </div>
+
+                              <div className="flex-1 overflow-auto">
+                                 <table className="w-full text-left text-[13px] border-collapse whitespace-nowrap">
+                                    <thead className="bg-[#F9FAFB] text-[12px] font-medium text-[#475467] sticky top-0 z-10 border-b border-[#EAECF0]">
                                        <tr>
-                                          <th className="px-2.5 py-3 w-10">
+                                          <th className="px-4 py-3 w-10">
                                              <input
                                                 type="checkbox"
-                                                checked={selectedOnHoldIds.length === onHoldPanelRows.length && onHoldPanelRows.length > 0}
+                                                checked={filteredHoldRows.length > 0 && filteredHoldRows.every(r => selectedOnHoldIds.includes(r.id))}
                                                 onChange={(e) => {
-                                                   if (e.target.checked) {
-                                                      setSelectedOnHoldIds(onHoldPanelRows.map(r => r.id));
-                                                   } else {
-                                                      setSelectedOnHoldIds([]);
-                                                   }
+                                                   if (e.target.checked) setSelectedOnHoldIds(filteredHoldRows.map(r => r.id));
+                                                   else setSelectedOnHoldIds([]);
                                                 }}
-                                                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                                className="rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7] w-4 h-4 cursor-pointer"
                                              />
                                           </th>
-                                          <th className="px-2.5 py-3">Employee ID</th>
-                                          <th className="px-2.5 py-3">Employee Name</th>
-                                          <th className="px-2.5 py-3">Department</th>
-                                          <th className="px-2.5 py-3">Designation</th>
-                                          <th className="px-2.5 py-3">Last Working Date</th>
-                                          <th className="px-2.5 py-3">Hold Reason</th>
-                                          <th className="px-2.5 py-3">Hold Month</th>
-                                          <th className="px-2.5 py-3">Hold Amount</th>
-                                          <th className="px-2.5 py-3">Status</th>
-                                          <th className="px-2.5 py-3 text-center">Action</th>
+                                          <th className="px-4 py-3 w-12">No.</th>
+                                          <th className="px-4 py-3">Employee Name</th>
+                                          <th className="px-4 py-3">Department</th>
+                                          <th className="px-4 py-3">Designation</th>
+                                          <th className="px-4 py-3">Hold Reason</th>
+                                          <th className="px-4 py-3">Hold Month</th>
+                                          <th className="px-4 py-3 text-right">Hold Amount (₹)</th>
+                                          <th className="px-4 py-3">Status</th>
+                                          <th className="px-4 py-3 text-center">Actions</th>
                                        </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                       {onHoldPanelRows.map(emp => (
-                                          <tr key={emp.id} className={`hover:bg-slate-50 transition-colors ${selectedOnHoldIds.includes(emp.id) ? 'bg-indigo-50/50' : ''}`}>
-                                             <td className="px-2.5 py-3">
-                                                <input
-                                                   type="checkbox"
-                                                   checked={selectedOnHoldIds.includes(emp.id)}
-                                                   onChange={(e) => {
-                                                      if (e.target.checked) {
-                                                         setSelectedOnHoldIds(prev => [...prev, emp.id]);
-                                                      } else {
-                                                         setSelectedOnHoldIds(prev => prev.filter(id => id !== emp.id));
-                                                      }
-                                                   }}
-                                                   className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                                                />
-                                             </td>
-                                             <td className="px-2.5 py-3 font-bold text-slate-400">{emp.employee_id}</td>
-                                             <td className="px-2.5 py-3">
-                                                <div className="flex items-center gap-2">
-                                                   <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-400 overflow-hidden ring-2 ring-white">
-                                                      <img src={emp.avatar_url} alt="" className="w-full h-full object-cover" />
+                                    <tbody className="divide-y divide-[#EAECF0]">
+                                       {filteredHoldRows.map((emp, idx) => {
+                                          const row = adjustments.find(r => r.id === emp.id);
+                                          const holdAmt = (() => {
+                                             if (!row) return emp.ctc ? Math.round(Number(emp.ctc) / 12) : 0;
+                                             const customEarnings = (row.customComponents || []).filter((c: any) => c.type === 'Earning').reduce((s: number, c: any) => s + c.amount, 0);
+                                             const customDeductions = (row.customComponents || []).filter((c: any) => c.type === 'Deduction').reduce((s: number, c: any) => s + c.amount, 0);
+                                             return Math.max(0, row.gross + row.bonus + row.arrears + row.expenseReimbursement - row.loanRecovery - row.salaryAdvanceRecovery - row.actualTds - row.lop + row.lopReversal + (row.leaveEncashment || 0) + row.other + customEarnings - customDeductions);
+                                          })();
+                                          const shortHoldMonth = (() => {
+                                             const hm = String((emp as any).holdMonth || '-').trim();
+                                             const parts = hm.split(' ');
+                                             return parts.length >= 2 ? `${parts[0].slice(0, 3)} ${parts[1]}` : hm;
+                                          })();
+                                          return (
+                                             <tr key={emp.id} className={`hover:bg-[#F9FAFB] transition-colors ${selectedOnHoldIds.includes(emp.id) ? 'bg-[#EEF4FF]/40' : ''}`}>
+                                                <td className="px-4 py-3.5">
+                                                   <input
+                                                      type="checkbox"
+                                                      checked={selectedOnHoldIds.includes(emp.id)}
+                                                      onChange={(e) => {
+                                                         if (e.target.checked) setSelectedOnHoldIds(prev => [...prev, emp.id]);
+                                                         else setSelectedOnHoldIds(prev => prev.filter(id => id !== emp.id));
+                                                      }}
+                                                      className="rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7] w-4 h-4 cursor-pointer"
+                                                   />
+                                                </td>
+                                                <td className="px-4 py-3.5 text-[#475467]">{idx + 1}</td>
+                                                <td className="px-4 py-3.5">
+                                                   <div className="flex items-center gap-2.5">
+                                                      <img src={emp.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover shrink-0 bg-[#EEF4FF]" />
+                                                      <div>
+                                                         <div className="font-medium text-[#101828]">{emp.first_name} {emp.last_name}</div>
+                                                         <div className="text-[11px] text-[#667085]">{emp.employee_id}</div>
+                                                      </div>
                                                    </div>
-                                                   <div className="font-bold text-slate-700">{emp.first_name} {emp.last_name}</div>
-                                                </div>
-                                             </td>
-                                             <td className="px-2.5 py-3 text-slate-500 font-medium">{emp.department}</td>
-                                             <td className="px-2.5 py-3 text-slate-500 font-medium">{emp.designation}</td>
-                                             <td className="px-2.5 py-3 text-slate-500 font-bold whitespace-nowrap">30/11/2025</td>
-                                             <td className="px-2.5 py-3 font-medium text-slate-600 truncate max-w-[120px]" title={emp.holdReason}>
-                                                {emp.holdReason || 'No reason provided'}
-                                             </td>
-                                             <td className="px-2.5 py-3 whitespace-nowrap">
-                                                <div className="flex items-center gap-1.5" title={isCurrentMonthHold(emp) ? 'Held in current payroll' : 'Held in a previous payroll'}>
-                                                   <span className={`w-2 h-2 rounded-full shrink-0 ${isCurrentMonthHold(emp) ? 'bg-sky-500' : 'bg-amber-500'}`}></span>
-                                                   <span className="text-slate-500 font-bold uppercase text-[10px] tracking-tight">{(emp as any).holdMonth || '-'}</span>
-                                                </div>
-                                             </td>
-                                             <td className="px-2.5 py-3 text-slate-700 font-bold whitespace-nowrap">
-                                                {(() => {
-                                                   const row = adjustments.find(r => r.id === emp.id);
-                                                   if (!row) return '-';
-                                                   const customEarnings = (row.customComponents || []).filter((c: any) => c.type === 'Earning').reduce((s: number, c: any) => s + c.amount, 0);
-                                                   const customDeductions = (row.customComponents || []).filter((c: any) => c.type === 'Deduction').reduce((s: number, c: any) => s + c.amount, 0);
-                                                   const holdAmt = row.gross + row.bonus + row.arrears + row.expenseReimbursement - row.loanRecovery - row.salaryAdvanceRecovery - row.actualTds - row.lop + row.lopReversal + (row.leaveEncashment || 0) + row.other + customEarnings - customDeductions;
-                                                   return `₹${holdAmt.toLocaleString()}`;
-                                                })()}
-                                             </td>
-                                             <td className="px-2.5 py-3">
-                                                {emp.payrollStatus === 'On Hold' ? (
-                                                   <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-50 text-amber-700 text-[10px] font-bold uppercase tracking-wider border border-amber-100">
-                                                      <PauseCircle size={10} /> On-hold
-                                                   </span>
-                                                ) : (
-                                                   <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold uppercase tracking-wider border border-emerald-100">
-                                                      <CheckCircle size={10} /> Released
-                                                   </span>
-                                                )}
-                                             </td>
-                                             <td className="px-2.5 py-3">
-                                                <div className="flex items-center justify-center gap-2">
+                                                </td>
+                                                <td className="px-4 py-3.5">
+                                                   <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#3538CD] text-[11.5px] font-medium">{emp.department || '-'}</span>
+                                                </td>
+                                                <td className="px-4 py-3.5 text-[#475467]">{emp.designation || '-'}</td>
+                                                <td className="px-4 py-3.5 text-[#344054] max-w-[200px] truncate" title={emp.holdReason}>
+                                                   {emp.holdReason || 'No reason provided'}
+                                                </td>
+                                                <td className="px-4 py-3.5">
+                                                   <div className="inline-flex items-center gap-1.5" title={isCurrentMonthHold(emp) ? 'Held in current payroll' : 'Held in a previous payroll'}>
+                                                      <span className={`w-2 h-2 rounded-full shrink-0 ${isCurrentMonthHold(emp) ? 'bg-[#0BA5EC]' : 'bg-[#F79009]'}`} />
+                                                      <span className="text-[#475467]">{shortHoldMonth}</span>
+                                                   </div>
+                                                </td>
+                                                <td className="px-4 py-3.5 text-right font-medium text-[#101828]">
+                                                   {holdAmt > 0 ? Math.round(holdAmt).toLocaleString('en-IN') : '-'}
+                                                </td>
+                                                <td className="px-4 py-3.5">
+                                                   {emp.payrollStatus === 'On Hold' ? (
+                                                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FFFAEB] text-[#B54708] border border-[#FEDF89] text-[11.5px] font-medium">
+                                                         On-hold
+                                                      </span>
+                                                   ) : (
+                                                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#ECFDF3] text-[#067647] border border-[#ABEFC6] text-[11.5px] font-medium">
+                                                         Released
+                                                      </span>
+                                                   )}
+                                                </td>
+                                                <td className="px-4 py-3.5 text-center">
                                                    {emp.payrollStatus === 'On Hold' ? (
                                                       <button
                                                          onClick={() => releaseFromPanel(emp.id)}
                                                          disabled={readOnly}
-                                                         title="Release: include this employee in this payroll"
-                                                         className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 border border-emerald-100 transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-50"
+                                                         title="Release hold"
+                                                         className="p-1.5 bg-[#ECFDF3] text-[#067647] rounded-lg hover:bg-[#D1FADF] border border-[#ABEFC6] transition-colors inline-flex items-center justify-center disabled:opacity-50 cursor-pointer"
                                                       >
-                                                         <PlayCircle size={16} />
+                                                         <PlayCircle size={15} />
                                                       </button>
                                                    ) : (
                                                       <button
                                                          onClick={() => isCurrentMonthHold(emp) ? toggleHold(emp.id) : handleHoldAgain(emp.id)}
                                                          disabled={readOnly}
-                                                         title="Hold Again"
-                                                         className="p-1.5 bg-amber-50 text-amber-600 rounded-lg hover:bg-amber-100 border border-amber-100 transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-amber-50"
+                                                         title="Hold again"
+                                                         className="p-1.5 bg-[#FFFAEB] text-[#B54708] rounded-lg hover:bg-[#FEF0C7] border border-[#FEDF89] transition-colors inline-flex items-center justify-center disabled:opacity-50 cursor-pointer"
                                                       >
-                                                         <PauseCircle size={16} />
+                                                         <PauseCircle size={15} />
                                                       </button>
                                                    )}
-                                                </div>
-                                             </td>
-                                          </tr>
-                                       ))}
-                                       {onHoldPanelRows.length === 0 && (
+                                                </td>
+                                             </tr>
+                                          );
+                                       })}
+                                       {filteredHoldRows.length === 0 && (
                                           <tr>
-                                             <td colSpan={11} className="px-5 py-12 text-center text-slate-400 font-medium italic">
+                                             <td colSpan={10} className="px-6 py-12 text-center text-[#667085]">
                                                 No employees currently on hold for this cycle.
                                              </td>
                                           </tr>
@@ -3407,97 +3622,87 @@ export const RunPayrollModal: React.FC<{
                                  </table>
                               </div>
 
-                              <div className="p-6 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
-                                 <div className="flex items-center gap-3">
+                              <div className="px-6 py-3.5 bg-white border-t border-[#EAECF0] flex justify-between items-center shrink-0">
+                                 <div className="flex items-center gap-2.5">
+                                    <button
+                                       onClick={() => setShowWizardOnHoldPanel(false)}
+                                       className="px-4 py-2 bg-white border border-[#D0D5DD] text-[#344054] rounded-lg text-[13px] font-medium hover:bg-[#F9FAFB] cursor-pointer"
+                                    >
+                                       Close
+                                    </button>
                                     {selectedOnHoldIds.length > 0 && (
-                                       <div className="flex items-center gap-3 animate-in fade-in slide-in-from-left duration-200">
-                                          <span className="text-xs font-bold text-slate-500 bg-slate-200 px-3 py-1.5 rounded-lg">{selectedOnHoldIds.length} Selected</span>
-                                          <div className="h-4 w-px bg-slate-300 mx-1"></div>
-                                          <button
-                                             onClick={async () => {
-                                                for (const id of selectedOnHoldIds) {
-                                                   await releaseFromPanel(id);
-                                                }
-                                                setSelectedOnHoldIds([]);
-                                             }}
-                                             className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-emerald-700 shadow-sm flex items-center gap-2 transition-all"
-                                          >
-                                             <PlayCircle size={16} /> Release Selected
-                                          </button>
-                                          <button
-                                             className="px-4 py-2 bg-slate-600 text-white rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-slate-700 shadow-sm flex items-center gap-2 transition-all"
-                                          >
-                                             <CheckCircle size={16} /> Continue Hold Selected
-                                          </button>
-                                       </div>
+                                       <button
+                                          onClick={async () => {
+                                             for (const id of selectedOnHoldIds) {
+                                                await releaseFromPanel(id);
+                                             }
+                                             setSelectedOnHoldIds([]);
+                                          }}
+                                          className="px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                                       >
+                                          <PlayCircle size={14} /> Release ({selectedOnHoldIds.length})
+                                       </button>
                                     )}
                                  </div>
-                                 <button
-                                    onClick={() => setShowWizardOnHoldPanel(false)}
-                                    className="px-8 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl font-bold text-sm hover:bg-slate-50 shadow-sm transition-all"
-                                 >
-                                    Close
-                                 </button>
+                                 <span className="text-[12px] text-[#667085]">{filteredHoldRows.length} total</span>
                               </div>
                            </div>
                         </div>
-                     )}
+                        );
+                     })()}
 
-                     {/* Wizard Employee Exits Detail Panel */}
+                     {/* Wizard Employee Exits Detail Panel (Staging Drawer UI) */}
                      {showWizardExitPanel && (
                         <div className="fixed inset-0 z-[150] flex justify-end">
-                           <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300" onClick={() => setShowWizardExitPanel(false)}></div>
-                           <div className="relative w-full max-w-4xl bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-500 ease-out">
-                              <div className="bg-slate-50 border-b border-slate-200 p-6 flex flex-col gap-4">
-                                 <div className="flex justify-between items-center">
-                                    <div className="flex items-center gap-3">
-                                       <div className="p-2.5 bg-rose-100 text-rose-600 rounded-xl shadow-inner">
-                                          <AlertTriangle size={22} />
-                                       </div>
-                                       <div>
-                                          <h2 className="text-xl font-black text-slate-800 tracking-tight">Employees on Notice Period</h2>
-                                       </div>
-                                    </div>
-                                    <button
-                                       onClick={() => setShowWizardExitPanel(false)}
-                                       className="p-2 hover:bg-slate-200 rounded-full transition-colors group"
-                                    >
-                                       <X size={20} className="text-slate-400 group-hover:text-slate-600" />
-                                    </button>
+                           <div className="absolute inset-0 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150" onClick={() => setShowWizardExitPanel(false)} />
+                           <div className="relative w-full max-w-3xl bg-white h-full shadow-2xl border-l border-[#EAECF0] flex flex-col animate-in slide-in-from-right duration-300">
+                              <div className="px-6 py-4 border-b border-[#EAECF0] bg-white flex justify-between items-center shrink-0">
+                                 <div className="flex items-center gap-2.5">
+                                    <h2 className="text-[18px] font-semibold text-[#101828]">Employees on Notice Period</h2>
+                                    <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] border border-[#C7D7FE] text-[12px] font-medium text-[#3538CD]">{exitEmployees.length}</span>
                                  </div>
+                                 <button
+                                    onClick={() => setShowWizardExitPanel(false)}
+                                    className="p-1.5 hover:bg-[#F9FAFB] rounded-lg text-[#667085] hover:text-[#101828] cursor-pointer"
+                                 >
+                                    <X size={18} />
+                                 </button>
                               </div>
 
                               <div className="flex-1 overflow-y-auto">
-                                 <table className="w-full text-left text-sm border-collapse">
-                                    <thead className="bg-slate-50 text-[10px] uppercase font-black text-slate-400 sticky top-0 z-10 border-b border-slate-200 tracking-wider">
+                                 <table className="w-full text-left text-[13px] border-collapse">
+                                    <thead className="bg-[#F9FAFB] text-[12px] font-medium text-[#475467] sticky top-0 z-10 border-b border-[#EAECF0]">
                                        <tr>
-                                          <th className="px-5 py-4 w-32">Employee ID</th>
-                                          <th className="px-5 py-4">Name</th>
-                                          <th className="px-5 py-4">Department</th>
-                                          <th className="px-5 py-4">Designation</th>
-                                          <th className="px-5 py-4 w-40">Last Working Date</th>
-                                          {payrollType !== 'Regular Monthly Payroll' && <th className="px-5 py-4 text-center w-32">Action</th>}
+                                          <th className="px-4 py-3 w-12">No.</th>
+                                          <th className="px-4 py-3">Employee Name</th>
+                                          <th className="px-4 py-3">Department</th>
+                                          <th className="px-4 py-3">Designation</th>
+                                          <th className="px-4 py-3">Last Working Date</th>
+                                          {payrollType !== 'Regular Monthly Payroll' && <th className="px-4 py-3 text-center">Actions</th>}
                                        </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                       {exitEmployees.map(emp => (
-                                          <tr key={emp.id} className={`transition-colors group ${emp.isOnHold ? 'bg-amber-200 hover:bg-amber-300' : 'hover:bg-slate-50'}`}>
-                                             <td className="px-5 py-4 font-bold text-slate-400">{emp.id}</td>
-                                             <td className="px-5 py-4">
-                                                <div className="font-bold text-slate-700">{emp.name}</div>
+                                    <tbody className="divide-y divide-[#EAECF0]">
+                                       {exitEmployees.map((emp, idx) => (
+                                          <tr key={emp.id} className="hover:bg-[#F9FAFB] transition-colors">
+                                             <td className="px-4 py-3.5 text-[#475467]">{idx + 1}</td>
+                                             <td className="px-4 py-3.5">
+                                                <div className="font-medium text-[#101828]">{emp.name}</div>
+                                                <div className="text-[11px] text-[#667085]">{emp.id}</div>
                                              </td>
-                                             <td className="px-5 py-4 text-slate-500 font-medium">{emp.department}</td>
-                                             <td className="px-5 py-4 text-slate-500 font-medium">{emp.designation}</td>
-                                             <td className="px-5 py-4 text-rose-600 font-black tracking-tight">{emp.lwd}</td>
+                                             <td className="px-4 py-3.5">
+                                                <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#3538CD] text-[11.5px] font-medium">{emp.department}</span>
+                                             </td>
+                                             <td className="px-4 py-3.5 text-[#475467]">{emp.designation}</td>
+                                             <td className="px-4 py-3.5 text-[#B42318] font-medium">{emp.lwd}</td>
                                              {payrollType !== 'Regular Monthly Payroll' && (
-                                                <td className="px-5 py-4 text-center">
+                                                <td className="px-4 py-3.5 text-center">
                                                    {emp.isOnHold ? (
                                                       <button
                                                          onClick={() => {
                                                             setExitEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, isOnHold: false } : e));
                                                             setPayrollEmployees(prev => prev.map(e => String(e.id) === String(emp.id) ? { ...e, payrollStatus: 'Eligible', holdReason: '' } : e));
                                                          }}
-                                                         className="px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-emerald-100 border border-emerald-100 transition-all shadow-sm"
+                                                         className="px-3 py-1 bg-[#ECFDF3] text-[#067647] rounded-lg text-[12px] font-medium hover:bg-[#D1FADF] border border-[#ABEFC6]"
                                                       >
                                                          Unhold
                                                       </button>
@@ -3510,7 +3715,7 @@ export const RunPayrollModal: React.FC<{
                                                             setIsHoldLocked(true);
                                                             setShowHoldModal(true);
                                                          }}
-                                                         className="px-3 py-1.5 bg-slate-50 text-slate-400 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-slate-100 border border-slate-100 transition-all"
+                                                         className="px-3 py-1 bg-white text-[#344054] rounded-lg text-[12px] font-medium hover:bg-[#F9FAFB] border border-[#D0D5DD]"
                                                       >
                                                          Hold
                                                       </button>
@@ -3544,135 +3749,205 @@ export const RunPayrollModal: React.FC<{
                    </div>
                 );
 
-            case 4: // REVIEW
-               const paginatedPreviewEmployees = previewEmployees.slice(
-                  (revPage - 1) * revRowsPerPage,
-                  revPage * revRowsPerPage
+            case 4: { // REVIEW (Salary Register — Staging)
+               const revFiltered = previewEmployees.filter(emp =>
+                  !revSearch.trim() ||
+                  String(emp.name || '').toLowerCase().includes(revSearch.toLowerCase()) ||
+                  String((emp as any).employee_id || '').toLowerCase().includes(revSearch.toLowerCase())
                );
-               const totalPages = Math.ceil(previewEmployees.length / revRowsPerPage);
+               const revTotalPages = Math.max(1, Math.ceil(revFiltered.length / revRowsPerPage));
+               const safeRevPage = Math.min(revPage, revTotalPages);
+               const paginatedPreviewEmployees = revFiltered.slice(
+                  (safeRevPage - 1) * revRowsPerPage,
+                  safeRevPage * revRowsPerPage
+               );
+               const revStart = revFiltered.length === 0 ? 0 : (safeRevPage - 1) * revRowsPerPage + 1;
+               const revEnd = Math.min(safeRevPage * revRowsPerPage, revFiltered.length);
+
+               const registerTotals = revFiltered.reduce((acc, emp) => {
+                  const customImpact = (emp.customComponents || []).reduce((a: number, c: any) => a + (c.type === 'Earning' ? c.amount : -c.amount), 0);
+                  const finalGross = (emp.gross || 0) + (emp.bonus || 0) + (emp.arrears || 0) + (emp.expenseReimbursement || 0) + (emp.lopReversal || 0) + (emp.leaveEncashment || 0) + customImpact;
+                  const empDed = (emp.employeePF || 0) + (emp.profTax || 200) + (emp.loanRecovery || 0) + (emp.salaryAdvanceRecovery || 0) + (emp.actualTds || 0);
+                  const netPay = Math.max(0, finalGross - empDed);
+                  return {
+                     gross: acc.gross + finalGross,
+                     deductions: acc.deductions + empDed,
+                     net: acc.net + netPay,
+                     pf: acc.pf + (emp.employeePF || 0),
+                     pt: acc.pt + (emp.profTax || 200),
+                  };
+               }, { gross: 0, deductions: 0, net: 0, pf: 0, pt: 0 });
+
+               const exportSalaryRegisterXlsx = () => {
+                  const rowsData = revFiltered.map((emp, idx) => ({
+                     'No.': idx + 1,
+                     'Employee Code': (emp as any).employee_id || '',
+                     'Employee Name': emp.name,
+                     'Total Gross': emp.gross,
+                     'Bonus': emp.bonus || 0,
+                     'Leave Encashment': emp.leaveEncashment || 0,
+                     'TDS': emp.actualTds || 0,
+                     'Net Pay': emp.gross + (emp.bonus || 0) + (emp.arrears || 0) + (emp.expenseReimbursement || 0) + (emp.lopReversal || 0) - (emp.loanRecovery || 0) - (emp.salaryAdvanceRecovery || 0) - (emp.actualTds || 0),
+                  }));
+                  const ws = XLSX.utils.json_to_sheet(rowsData);
+                  const wb = XLSX.utils.book_new();
+                  XLSX.utils.book_append_sheet(wb, ws, 'Salary Register');
+                  XLSX.writeFile(wb, `Salary_Register_${selectedPayrollMonth.replace(/\s+/g, '_')}.xlsx`);
+               };
 
                return (
-                  <div className="w-full flex-1 flex flex-col min-h-0 space-y-4">
-                     {/* KPI Summary - 3 Cards */}
-                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-9 gap-2 shrink-0">
-                        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm transition-all hover:shadow-md">
-                           <p className="text-[10px] font-bold text-slate-400 uppercase mb-1 leading-tight">Total Gross</p>
-                           <p className="text-base font-bold text-slate-800 truncate">₹ {(82_08_000).toLocaleString('en-IN')}</p>
+                  <div className="w-full flex-1 flex flex-col min-h-0 space-y-5">
+                     {/* Staging 6 KPI Cards (matches Staging F&F & Regular Review steps/1432) */}
+                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 shrink-0">
+                        <div className="bg-white p-4 rounded-xl border border-[#EAECF0] shadow-2xs">
+                           <p className="text-[12.5px] font-medium text-[#475467]">Total Gross</p>
+                           <p className="text-[22px] font-bold text-[#101828] mt-1.5">₹ {Math.round(registerTotals.gross).toLocaleString('en-IN')}</p>
                         </div>
-                        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm transition-all hover:shadow-md">
-                           <p className="text-[10px] font-bold text-slate-400 uppercase mb-1 leading-tight">Total Deductions</p>
-                           <p className="text-base font-bold text-rose-600 truncate">₹ {(9_85_000).toLocaleString('en-IN')}</p>
+                        <div className="bg-white p-4 rounded-xl border border-[#EAECF0] shadow-2xs">
+                           <p className="text-[12.5px] font-medium text-[#475467]">Total Employee Deductions</p>
+                           <p className="text-[22px] font-bold text-[#101828] mt-1.5">₹ {Math.round(registerTotals.deductions).toLocaleString('en-IN')}</p>
                         </div>
-                        <div className="bg-white p-2 rounded-xl border border-emerald-100 bg-emerald-50 shadow-sm transition-all hover:shadow-md">
-                           <p className="text-[10px] font-bold text-emerald-700 uppercase mb-1 leading-tight">Total Net Pay</p>
-                           <p className="text-base font-bold text-emerald-800 truncate">₹ {(72_23_000).toLocaleString('en-IN')}</p>
+                        <div className="bg-white p-4 rounded-xl border border-[#EAECF0] shadow-2xs">
+                           <p className="text-[12.5px] font-medium text-[#475467]">Net Pay</p>
+                           <p className="text-[22px] font-bold text-[#101828] mt-1.5">₹ {Math.round(registerTotals.net).toLocaleString('en-IN')}</p>
                         </div>
-                        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm transition-all hover:shadow-md">
-                           <p className="text-[10px] font-bold text-slate-400 uppercase mb-1 leading-tight">Total Bonus</p>
-                           <p className="text-base font-bold text-emerald-600 truncate">+ ₹{formatLakh(summary.bonus)}</p>
+                        <div className="bg-white p-4 rounded-xl border border-[#EAECF0] shadow-2xs">
+                           <p className="text-[12.5px] font-medium text-[#475467]">On Hold</p>
+                           <p className="text-[22px] font-bold text-[#101828] mt-1.5">{totalOnHoldCount}</p>
                         </div>
-                        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm transition-all hover:shadow-md">
-                           <p className="text-[10px] font-bold text-slate-400 uppercase mb-1 leading-tight">Expense Reimbursement</p>
-                           <p className="text-base font-bold text-emerald-600 truncate">+ ₹{formatLakh(summary.expenseReimb)}</p>
+                        <div className="bg-white p-4 rounded-xl border border-[#EAECF0] shadow-2xs">
+                           <p className="text-[12.5px] font-medium text-[#475467]">PF (Employee)</p>
+                           <p className="text-[22px] font-bold text-[#101828] mt-1.5">₹ {Math.round(registerTotals.pf).toLocaleString('en-IN')}</p>
                         </div>
-                        {/* LOP Reversal card hidden */}
-                        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm transition-all hover:shadow-md">
-                           <p className="text-[10px] font-bold text-slate-400 uppercase mb-1 leading-tight">Loan & Salary Advance Recovery</p>
-                           <p className="text-base font-bold text-rose-600 truncate">- ₹{formatLakh(summary.loanRecovery + summary.salaryAdvance)}</p>
-                        </div>
-                        <div className="bg-white p-2 rounded-xl border border-slate-200 shadow-sm transition-all hover:shadow-md">
-                           <p className="text-[10px] font-bold text-slate-400 uppercase mb-1 leading-tight">TDS Deductions</p>
-                           <p className="text-base font-bold text-rose-600 truncate">- ₹{formatLakh(summary.tds)}</p>
-                        </div>
-
-                        <div className="bg-amber-50/50 p-2 rounded-xl border border-amber-100 shadow-sm transition-all hover:shadow-md">
-                           <p className="text-[10px] font-bold uppercase mb-1 leading-tight text-amber-700">On-hold</p>
-                           <p className="text-base font-bold truncate text-amber-800">
-                              ₹{formatLakh(onHoldTotalNetPayout)}
-                           </p>
+                        <div className="bg-white p-4 rounded-xl border border-[#EAECF0] shadow-2xs">
+                           <p className="text-[12.5px] font-medium text-[#475467]">Professional Tax</p>
+                           <p className="text-[22px] font-bold text-[#101828] mt-1.5">₹ {Math.round(registerTotals.pt).toLocaleString('en-IN')}</p>
                         </div>
                      </div>
 
-                     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm flex-1 flex flex-col min-h-0">
-                        <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50 shrink-0">
-                           <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2"><FileText size={16} /> Final Register Preview</h3>
-                           <div className="flex gap-2">
+                     <div className="bg-white border border-[#EAECF0] rounded-xl overflow-hidden shadow-2xs flex-1 flex flex-col min-h-0">
+                        <div className="px-5 py-3.5 border-b border-[#EAECF0] flex flex-wrap justify-between items-center gap-3 bg-white shrink-0">
+                           <div className="flex items-center gap-3">
+                              <h3 className="font-semibold text-[#101828] text-[16px]">Salary Register</h3>
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] border border-[#C7D7FE] text-[12px] font-medium text-[#3538CD]">
+                                 {revStart} - {revEnd} of {revFiltered.length} Employee{revFiltered.length === 1 ? '' : 's'}
+                              </span>
+                           </div>
+                           <div className="flex items-center gap-2">
+                              <button
+                                 type="button"
+                                 onClick={exportSalaryRegisterXlsx}
+                                 className="flex items-center gap-1.5 px-3.5 py-2 border border-[#D0D5DD] bg-white text-[#344054] hover:bg-[#F9FAFB] rounded-lg text-[13px] font-medium cursor-pointer"
+                              >
+                                 <FileText size={14} /> Export Salary Register
+                              </button>
+                              <button type="button" className="w-9 h-9 border border-[#D0D5DD] rounded-lg hover:bg-[#F9FAFB] text-[#475467] flex items-center justify-center">
+                                 <Maximize2 size={15} />
+                              </button>
                            </div>
                         </div>
+
+                        <div className="px-4 py-2.5 border-b border-[#EAECF0] bg-[#F9FAFB] shrink-0">
+                           <div className="relative">
+                              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98A2B3]" />
+                              <input
+                                 type="text"
+                                 value={revSearch}
+                                 onChange={e => { setRevSearch(e.target.value); setRevPage(1); }}
+                                 placeholder="Search employees by name or code..."
+                                 className="w-full pl-9 pr-4 py-2 bg-white border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] placeholder-[#98A2B3] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7]"
+                              />
+                           </div>
+                        </div>
+
                         <div className="overflow-auto flex-1 min-h-0">
-                           <table className="w-full text-xs text-left min-w-[2200px]">
-                              <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200 uppercase tracking-wider sticky top-0 z-10">
+                           <table className="w-full text-[13px] text-left min-w-[2000px]">
+                              <thead className="bg-white text-[12px] font-medium text-[#475467] border-b border-[#EAECF0] sticky top-0 z-20">
                                  <tr>
-                                    <th className="px-6 py-4 sticky left-0 bg-slate-50 z-10 w-[200px]">Employee Name</th>
-                                    <th className="px-4 py-4 text-left w-28">Employee ID</th>
-                                    <th className="px-4 py-4 text-right text-indigo-500">Basic</th>
-                                    <th className="px-4 py-4 text-right text-indigo-500">HRA</th>
-                                    <th className="px-4 py-4 text-right text-indigo-500">Special Allow.</th>
-                                    <th className="px-4 py-4 text-right text-indigo-500">Transport</th>
-                                    <th className="px-4 py-4 text-right text-slate-700 font-black">Gross Total</th>
-                                    <th className="px-4 py-4 text-right text-emerald-600">LOP Reversal</th>
-                                    <th className="px-4 py-4 text-right">Bonus</th>
-                                    <th className="px-4 py-4 text-right">Expense Reimb.</th>
-                                    <th className="px-4 py-4 text-right">Arrears</th>
-                                    <th className="px-4 py-4 text-right text-rose-600">Loan Recovery</th>
-                                    <th className="px-4 py-4 text-right text-rose-600">Salary Adv. Recovery</th>
-                                    <th className="px-4 py-4 text-right text-rose-500">TDS</th>
+                                    <th className="px-4 py-3.5 w-[56px] min-w-[56px] max-w-[56px] sticky left-0 z-30 bg-white border-b border-[#EAECF0]">No.</th>
+                                    <th className="px-4 py-3.5 min-w-[220px] sticky left-[56px] z-30 bg-white border-b border-[#EAECF0] border-r border-r-[#EAECF0] shadow-[4px_0_8px_-4px_rgba(16,24,40,0.08)]">Employee Name</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap">Employee Status</th>
+                                    <th className="px-3 py-3.5 whitespace-nowrap"><span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#12B76A] text-white">Payable Days</span></th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#067647]">Basic Salary (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#067647]">House Rent Allowance (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#067647]">Special Allowance (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#067647]">Transport (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#067647]">Leave Encashment (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#067647]">Variable Bonus (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#B42318]">Professional Tax (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#B42318]">TDS (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#B42318]">Loan Recovery (₹)</th>
                                     {uniqueCustomComponentNames.map(name => (
-                                       <th key={name} className="px-4 py-4 text-right text-violet-600">{name}</th>
+                                       <th key={name} className="px-4 py-3.5 whitespace-nowrap text-[#3538CD]">{name} (₹)</th>
                                     ))}
-                                    <th className="px-4 py-4 text-right font-black text-slate-900 bg-slate-100">Final Gross</th>
-                                    <th className="px-6 py-4 text-right font-black text-emerald-700 bg-emerald-50/50">Net Pay</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#067647] font-semibold">Total gross (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#B42318] font-semibold">Total Employee Deductions (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap text-[#3538CD] font-semibold">Total Employer Contributions (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap font-semibold text-[#101828]">Net pay (₹)</th>
+                                    <th className="px-4 py-3.5 whitespace-nowrap font-semibold text-[#101828]">Total CTC (₹)</th>
                                  </tr>
                               </thead>
-                              <tbody className="divide-y divide-slate-100 bg-white">
-                                 {paginatedPreviewEmployees.map((emp) => {
-                                    // Net Pay = Gross + LOP Reversal + Bonus + Reimb + Arrears + Custom - Loan - Advance - TDS
+                              <tbody className="divide-y divide-[#EAECF0] bg-white">
+                                 {paginatedPreviewEmployees.map((emp, idx) => {
                                     const customImpact = (emp.customComponents || []).reduce((acc: number, c: any) =>
                                        acc + (c.type === 'Earning' ? c.amount : -c.amount), 0
                                     );
-                                    const netPay = emp.gross + (emp.lopReversal || 0) + (emp.bonus || 0) + (emp.expenseReimbursement || 0) + (emp.arrears || 0) - (emp.loanRecovery || 0) - (emp.salaryAdvanceRecovery || 0) - (emp.actualTds || 0) + customImpact;
-                                    const finalGross = emp.gross + (emp.bonus || 0) + (emp.arrears || 0) + (emp.expenseReimbursement || 0) + (emp.lopReversal || 0) + customImpact;
+                                    const ptVal = emp.profTax || 200;
+                                    const pfVal = emp.employeePF || 0;
+                                    const empDed = pfVal + ptVal + (emp.loanRecovery || 0) + (emp.salaryAdvanceRecovery || 0) + (emp.actualTds || 0);
+                                    const finalGross = emp.gross + (emp.bonus || 0) + (emp.arrears || 0) + (emp.expenseReimbursement || 0) + (emp.lopReversal || 0) + (emp.leaveEncashment || 0) + customImpact;
+                                    const emprContrib = Math.round((emp.gross || 0) * 0.06);
+                                    const netPay = Math.max(0, finalGross - empDed);
+                                    const totalCtc = Math.round(finalGross + emprContrib);
+                                    const initials = String(emp.name || 'U').split(/\s+/).map((p: string) => p[0]).join('').slice(0, 2).toUpperCase();
+                                    const attRow = attendanceData.find(a => String(a.id) === String(emp.id));
+                                    const payDays = payableDaysOverrides[emp.id] ?? (attRow ? (attRow.days + (attRow.leaves || 0)) : 22);
+                                    const empObj = payrollEmployees.find(e => String(e.id) === String(emp.id));
+                                    const empStatusLabel = empObj?.employment_status || (empObj?.status === 'Relieved' || isFnfRun ? 'Relieved' : 'Confirmed');
 
                                     return (
-                                       <tr key={emp.id} className="hover:bg-slate-50 transition-colors">
-                                          <td className="px-6 py-4 sticky left-0 bg-white z-10 shadow-[2px_0_5px_rgba(0,0,0,0.02)]">
-                                             <div className="flex flex-col">
-                                                <span className="font-bold text-slate-800">{emp.name}</span>
-                                                <span className="text-[10px] text-slate-500 font-medium">{emp.role}</span>
+                                       <tr key={emp.id} className="group bg-white hover:bg-[#F9FAFB] transition-colors">
+                                          <td className="px-4 py-3.5 w-[56px] min-w-[56px] max-w-[56px] text-[#475467] sticky left-0 z-10 bg-white group-hover:bg-[#F9FAFB]">{revStart + idx}</td>
+                                          <td className="px-4 py-3.5 min-w-[220px] sticky left-[56px] z-10 bg-white group-hover:bg-[#F9FAFB] border-r border-[#EAECF0] shadow-[4px_0_8px_-4px_rgba(16,24,40,0.08)]">
+                                             <div className="flex items-center gap-3">
+                                                <div className="w-8 h-8 rounded-full bg-[#6172F3] text-white text-xs font-semibold flex items-center justify-center shrink-0">{initials}</div>
+                                                <div>
+                                                   <div className="font-medium text-[#101828]">{emp.name}</div>
+                                                   <div className="text-[11px] text-[#667085]">{(emp as any).employee_id || '-'}</div>
+                                                </div>
                                              </div>
                                           </td>
-                                          <td className="px-4 py-4 text-slate-400 font-bold uppercase tracking-tight text-[10px]">{(emp as any).employee_id}</td>
-                                          {((emp as any).salaryComponents || []).map((comp: any, idx: number) => (
-                                             <td key={idx} className="px-4 py-4 text-right text-indigo-700 font-medium">₹{comp.amount.toLocaleString('en-IN')}</td>
+                                          <td className="px-4 py-3.5">
+                                             <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-medium border ${EMPLOYMENT_STATUS_BADGE[empStatusLabel] || EMPLOYMENT_STATUS_BADGE.Confirmed}`}>
+                                                {empStatusLabel}
+                                             </span>
+                                          </td>
+                                          <td className="px-3 py-3.5 text-[#3538CD] font-medium">{payDays}</td>
+                                          {((emp as any).salaryComponents || []).map((comp: any, cIdx: number) => (
+                                             <td key={cIdx} className="px-4 py-3.5 text-[#067647] font-medium">{Number(comp.amount || 0).toLocaleString('en-IN')}</td>
                                           ))}
-                                          <td className="px-4 py-4 text-right text-slate-700 font-semibold">₹{emp.gross.toLocaleString('en-IN')}</td>
-                                          <td className="px-4 py-4 text-right text-emerald-600 font-bold">{emp.lopReversal > 0 ? `₹${emp.lopReversal.toLocaleString('en-IN')}` : '-'}</td>
-                                          <td className="px-4 py-4 text-right text-slate-700">{emp.bonus > 0 ? `₹${emp.bonus.toLocaleString('en-IN')}` : '-'}</td>
-                                          <td className="px-4 py-4 text-right text-slate-700">{emp.expenseReimbursement > 0 ? `₹${emp.expenseReimbursement.toLocaleString('en-IN')}` : '-'}</td>
-                                          <td className="px-4 py-4 text-right text-slate-700">{emp.arrears > 0 ? `₹${emp.arrears.toLocaleString('en-IN')}` : '-'}</td>
-                                          <td className="px-4 py-4 text-right text-rose-600 font-medium">{emp.loanRecovery > 0 ? `-₹${emp.loanRecovery.toLocaleString('en-IN')}` : '-'}</td>
-                                          <td className="px-4 py-4 text-right text-rose-600 font-medium">{emp.salaryAdvanceRecovery > 0 ? `-₹${emp.salaryAdvanceRecovery.toLocaleString('en-IN')}` : '-'}</td>
-                                          <td className="px-4 py-4 text-right text-rose-500 font-bold">₹{emp.actualTds.toLocaleString('en-IN')}</td>
+                                          <td className="px-4 py-3.5 text-[#067647]">{emp.leaveEncashment ? Number(emp.leaveEncashment).toLocaleString('en-IN') : '-'}</td>
+                                          <td className="px-4 py-3.5 text-[#067647]">{emp.bonus ? Number(emp.bonus).toLocaleString('en-IN') : '-'}</td>
+                                          <td className="px-4 py-3.5 text-[#B42318]">{ptVal}</td>
+                                          <td className="px-4 py-3.5 text-[#B42318]">{Number(emp.actualTds || 0).toLocaleString('en-IN')}</td>
+                                          <td className="px-4 py-3.5 text-[#B42318]">{emp.loanRecovery ? Number(emp.loanRecovery).toLocaleString('en-IN') : '-'}</td>
                                           {uniqueCustomComponentNames.map(name => {
                                              const comp = (emp.customComponents || []).find((c: any) => c.name === name);
                                              return (
-                                                <td key={name} className="px-4 py-4 text-right font-medium">
+                                                <td key={name} className="px-4 py-3.5 font-medium">
                                                    {comp ? (
-                                                      <span className={comp.type === 'Earning' ? 'text-emerald-600' : 'text-rose-600'}>
-                                                         {comp.type === 'Earning' ? '+' : '−'}₹{comp.amount.toLocaleString('en-IN')}
+                                                      <span className={comp.type === 'Earning' ? 'text-[#067647]' : 'text-[#B42318]'}>
+                                                         {comp.amount.toLocaleString('en-IN')}
                                                       </span>
-                                                   ) : (
-                                                      <span className="text-slate-300">-</span>
-                                                   )}
+                                                   ) : '-'}
                                                 </td>
                                              );
                                           })}
-                                          <td className="px-4 py-4 text-right font-black text-slate-900 bg-slate-100/30">
-                                             ₹{finalGross.toLocaleString('en-IN')}
-                                          </td>
-                                          <td className="px-6 py-4 text-right font-black text-emerald-700 bg-emerald-50/30">
-                                             ₹{netPay.toLocaleString('en-IN')}
-                                          </td>
+                                          <td className="px-4 py-3.5 text-[#067647] font-semibold">{Math.round(finalGross).toLocaleString('en-IN')}</td>
+                                          <td className="px-4 py-3.5 text-[#B42318] font-semibold">{Math.round(empDed).toLocaleString('en-IN')}</td>
+                                          <td className="px-4 py-3.5 text-[#3538CD] font-semibold">{emprContrib.toLocaleString('en-IN')}</td>
+                                          <td className="px-4 py-3.5 text-[#101828] font-semibold">{Math.round(netPay).toLocaleString('en-IN')}</td>
+                                          <td className="px-4 py-3.5 text-[#101828] font-semibold">{totalCtc.toLocaleString('en-IN')}</td>
                                        </tr>
                                     );
                                  })}
@@ -3680,180 +3955,190 @@ export const RunPayrollModal: React.FC<{
                            </table>
                         </div>
 
-                        {/* Pagination Controls */}
-                        {previewEmployees.length > revRowsPerPage && (
-                           <div className="px-6 py-4 bg-white border-t border-slate-100 flex items-center justify-between shrink-0">
-                              <div className="text-xs text-slate-500">
-                                 Showing <span className="font-bold text-slate-700">{((revPage - 1) * revRowsPerPage) + 1}</span> to <span className="font-bold text-slate-700">{Math.min(revPage * revRowsPerPage, previewEmployees.length)}</span> of <span className="font-bold text-slate-700">{previewEmployees.length}</span> employees
-                              </div>
-                              <div className="flex items-center gap-2">
-                                 <button
-                                    onClick={() => setRevPage(prev => Math.max(1, prev - 1))}
-                                    disabled={revPage === 1}
-                                    className={`p-2 rounded-lg border transition-all ${revPage === 1 ? 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed' : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-500 hover:text-indigo-600'}`}
-                                 >
-                                    <ChevronLeft size={16} />
-                                 </button>
-                                 <div className="flex items-center gap-1">
-                                    {Array.from({ length: totalPages }).map((_, i) => (
-                                       <button
-                                          key={i}
-                                          onClick={() => setRevPage(i + 1)}
-                                          className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${revPage === i + 1 ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-slate-500 hover:bg-slate-50'}`}
-                                       >
-                                          {i + 1}
-                                       </button>
-                                    ))}
-                                 </div>
-                                 <button
-                                    onClick={() => setRevPage(prev => Math.min(totalPages, prev + 1))}
-                                    disabled={revPage === totalPages}
-                                    className={`p-2 rounded-lg border transition-all ${revPage === totalPages ? 'bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed' : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-500 hover:text-indigo-600'}`}
-                                 >
-                                    <ChevronRight size={16} />
-                                 </button>
-                              </div>
+                        {/* Staging Pagination Controls */}
+                        <div className="px-5 py-3 bg-white border-t border-[#EAECF0] flex items-center justify-between text-[13px] text-[#475467] shrink-0">
+                           <div className="flex items-center gap-2">
+                              <span>Records Per Page</span>
+                              <select value={revRowsPerPage} onChange={e => { setRevRowsPerPage(Number(e.target.value)); setRevPage(1); }} className="px-2.5 py-1 border border-[#D0D5DD] rounded-lg bg-white text-[#101828]">
+                                 {[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}
+                              </select>
                            </div>
-                        )}
+                           <div className="flex items-center gap-1.5">
+                              <button onClick={() => setRevPage(p => Math.max(1, p - 1))} disabled={safeRevPage === 1} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#EAECF0] hover:bg-[#F9FAFB] disabled:opacity-40">
+                                 <ChevronLeft size={14} /> Previous
+                              </button>
+                              {Array.from({ length: revTotalPages }, (_, i) => i + 1).map(n => (
+                                 <button key={n} onClick={() => setRevPage(n)} className={`min-w-[32px] h-8 rounded-lg font-medium ${n === safeRevPage ? 'bg-[#444CE7] text-white' : 'hover:bg-[#F9FAFB]'}`}>{n}</button>
+                              ))}
+                              <button onClick={() => setRevPage(p => Math.min(revTotalPages, p + 1))} disabled={safeRevPage === revTotalPages} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#EAECF0] hover:bg-[#F9FAFB] disabled:opacity-40">
+                                 Next <ChevronRight size={14} />
+                              </button>
+                           </div>
+                        </div>
                      </div>
                   </div>
                );
+            }
 
-            case 5: // FINALIZE
+            case 5: { // FINALIZE (Staging UI + dynamic totals)
+               const finalizeTotals = previewEmployees.reduce((acc, emp) => {
+                  const customImpact = (emp.customComponents || []).reduce((a: number, c: any) => a + (c.type === 'Earning' ? c.amount : -c.amount), 0);
+                  const extras = (emp.bonus || 0) + (emp.arrears || 0);
+                  const reimb = (emp.expenseReimbursement || 0) + (emp.lopReversal || 0) + (emp.leaveEncashment || 0);
+                  const ptVal = emp.profTax || 200;
+                  const pfVal = emp.employeePF || 0;
+                  const loanRec = (emp.loanRecovery || 0) + (emp.salaryAdvanceRecovery || 0);
+                  const tdsVal = emp.actualTds || 0;
+                  const grossVal = (emp.gross || 0) + extras + reimb + customImpact;
+                  const dedVal = pfVal + ptVal + loanRec + tdsVal + (emp.lop || 0);
+                  return {
+                     base: acc.base + (emp.gross || 0),
+                     bonusesArrears: acc.bonusesArrears + extras,
+                     reimb: acc.reimb + reimb,
+                     gross: acc.gross + grossVal,
+                     tds: acc.tds + tdsVal,
+                     pfPt: acc.pfPt + pfVal + ptVal,
+                     loanRec: acc.loanRec + loanRec,
+                     lop: acc.lop + (emp.lop || 0),
+                     deductions: acc.deductions + dedVal,
+                     net: acc.net + Math.max(0, grossVal - dedVal),
+                  };
+               }, { base: 0, bonusesArrears: 0, reimb: 0, gross: 0, tds: 0, pfPt: 0, loanRec: 0, lop: 0, deductions: 0, net: 0 });
+               const avgNet = previewEmployees.length > 0 ? Math.round(finalizeTotals.net / previewEmployees.length) : 0;
+
                return (
-                  <div className="w-full space-y-8">
-
-                     <div className="grid grid-cols-3 gap-6">
-                        <div className="bg-white p-6 rounded-xl border border-slate-200 border-t-4 border-t-blue-600 shadow-sm space-y-4">
+                  <div className="w-full space-y-5">
+                     {/* 3 Clean Staging Totals Cards */}
+                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="bg-white p-5 rounded-xl border border-[#EAECF0] shadow-2xs space-y-4">
                            <div>
-                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Total Gross</p>
-                              <p className="text-3xl font-bold text-slate-800 tracking-tight">₹ 18.42 Cr</p>
+                              <p className="text-[12.5px] font-medium text-[#475467]">Total Gross</p>
+                              <p className="text-[26px] font-bold text-[#101828] mt-1">₹ {Math.round(finalizeTotals.gross).toLocaleString('en-IN')}</p>
                            </div>
-                           <div className="pt-4 border-t border-slate-100 space-y-2">
-                              <div className="flex justify-between text-[11px] font-medium">
-                                 <span className="text-slate-400">Base salaries</span>
-                                 <span className="text-slate-700">₹ 17.90 Cr</span>
+                           <div className="pt-3.5 border-t border-[#EAECF0] space-y-2 text-[12px]">
+                              <div className="flex justify-between">
+                                 <span className="text-[#667085]">Base salaries</span>
+                                 <span className="text-[#101828] font-medium">₹ {Math.round(finalizeTotals.base).toLocaleString('en-IN')}</span>
                               </div>
-                              <div className="flex justify-between text-[11px] font-medium">
-                                 <span className="text-slate-400">Bonuses & arrears</span>
-                                 <span className="text-slate-700">₹ 38.40 K</span>
+                              <div className="flex justify-between">
+                                 <span className="text-[#667085]">Bonuses &amp; arrears</span>
+                                 <span className="text-[#101828] font-medium">₹ {Math.round(finalizeTotals.bonusesArrears).toLocaleString('en-IN')}</span>
                               </div>
-                              <div className="flex justify-between text-[11px] font-medium">
-                                 <span className="text-slate-400">Expense reimb.</span>
-                                 <span className="text-slate-700">₹ 8.40 K</span>
+                              <div className="flex justify-between">
+                                 <span className="text-[#667085]">Reimbursements &amp; encashment</span>
+                                 <span className="text-[#101828] font-medium">₹ {Math.round(finalizeTotals.reimb).toLocaleString('en-IN')}</span>
                               </div>
                            </div>
                         </div>
 
-                        <div className="bg-white p-6 rounded-xl border border-slate-200 border-t-4 border-t-rose-600 shadow-sm space-y-4">
+                        <div className="bg-white p-5 rounded-xl border border-[#EAECF0] shadow-2xs space-y-4">
                            <div>
-                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Total Deductions</p>
-                              <p className="text-3xl font-bold text-rose-600 tracking-tight">₹ 3.74 Cr</p>
+                              <p className="text-[12.5px] font-medium text-[#475467]">Total Employee Deductions</p>
+                              <p className="text-[26px] font-bold text-[#B42318] mt-1">₹ {Math.round(finalizeTotals.deductions).toLocaleString('en-IN')}</p>
                            </div>
-                           <div className="pt-4 border-t border-slate-100 space-y-2">
-                              <div className="flex justify-between text-[11px] font-medium">
-                                 <span className="text-slate-400">TDS</span>
-                                 <span className="text-slate-700">₹ 2.90 Cr</span>
+                           <div className="pt-3.5 border-t border-[#EAECF0] space-y-2 text-[12px]">
+                              <div className="flex justify-between">
+                                 <span className="text-[#667085]">TDS</span>
+                                 <span className="text-[#101828] font-medium">₹ {Math.round(finalizeTotals.tds).toLocaleString('en-IN')}</span>
                               </div>
-                              <div className="flex justify-between text-[11px] font-medium">
-                                 <span className="text-slate-400">PF (employer + employee)</span>
-                                 <span className="text-slate-700">₹ 72.40 K</span>
+                              <div className="flex justify-between">
+                                 <span className="text-[#667085]">Professional Tax &amp; statutory</span>
+                                 <span className="text-[#101828] font-medium">₹ {Math.round(finalizeTotals.pfPt).toLocaleString('en-IN')}</span>
                               </div>
-                              <div className="flex justify-between text-[11px] font-medium">
-                                 <span className="text-slate-400">Loan & advance recovery</span>
-                                 <span className="text-slate-700">₹ 9.50 K</span>
+                              <div className="flex justify-between">
+                                 <span className="text-[#667085]">Loan &amp; advance recovery</span>
+                                 <span className="text-[#101828] font-medium">₹ {Math.round(finalizeTotals.loanRec).toLocaleString('en-IN')}</span>
                               </div>
-                              <div className="flex justify-between text-[11px] font-medium">
-                                 <span className="text-slate-400">LOP deductions</span>
-                                 <span className="text-slate-700">₹ 0</span>
+                              <div className="flex justify-between">
+                                 <span className="text-[#667085]">LOP deductions</span>
+                                 <span className="text-[#101828] font-medium">₹ {Math.round(finalizeTotals.lop).toLocaleString('en-IN')}</span>
                               </div>
                            </div>
                         </div>
 
-                        <div className="bg-white p-6 rounded-xl border border-slate-200 border-t-4 border-t-emerald-600 shadow-sm space-y-4">
+                        <div className="bg-white p-5 rounded-xl border border-[#EAECF0] shadow-2xs space-y-4">
                            <div>
-                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Net Payable</p>
-                              <p className="text-3xl font-bold text-emerald-800 tracking-tight">₹ 14.68 Cr</p>
+                              <p className="text-[12.5px] font-medium text-[#475467]">Net Payable</p>
+                              <p className="text-[26px] font-bold text-[#067647] mt-1">₹ {Math.round(finalizeTotals.net).toLocaleString('en-IN')}</p>
                            </div>
-                           <div className="pt-4 border-t border-slate-100 space-y-2">
-                              <div className="flex justify-between text-[11px] font-medium">
-                                 <span className="text-slate-400">Employees included</span>
-                                 <span className="text-slate-700">450</span>
+                           <div className="pt-3.5 border-t border-[#EAECF0] space-y-2 text-[12px]">
+                              <div className="flex justify-between">
+                                 <span className="text-[#667085]">Employees included</span>
+                                 <span className="text-[#101828] font-medium">{previewEmployees.length}</span>
                               </div>
-                              <div className="flex justify-between text-[11px] font-medium">
-                                 <span className="text-slate-400">Avg. net per employee</span>
-                                 <span className="text-slate-700">₹ 3.26 L</span>
+                              <div className="flex justify-between">
+                                 <span className="text-[#667085]">Avg. net per employee</span>
+                                 <span className="text-[#101828] font-medium">₹ {avgNet.toLocaleString('en-IN')}</span>
                               </div>
-                              <div className="flex justify-between text-[11px] font-medium">
-                                 <span className="text-slate-400">Pay period</span>
-                                 <span className="text-slate-700">1-30 Nov 2025</span>
+                              <div className="flex justify-between">
+                                 <span className="text-[#667085]">Pay period</span>
+                                 <span className="text-[#101828] font-medium">{payrollType === 'On-hold Payroll' ? 'On-hold Release' : selectedPayrollMonth}</span>
                               </div>
                            </div>
                         </div>
                      </div>
 
-                     <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                        <h4 className="text-sm font-bold text-slate-700 mb-6 flex items-center gap-2">
-                           <UserCheck size={16} className="text-indigo-500" /> Approval Hierarchy
-                        </h4>
-                        <div className="flex items-center gap-6">
-                           <div className="flex-1 p-4 border border-emerald-200 bg-emerald-50/50 rounded-2xl relative">
-                              <div className="flex items-center gap-4 mb-4">
-                                 <div className="w-12 h-12 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700 font-bold text-lg border-2 border-white shadow-sm">KS</div>
+                     {/* Staging Approval Status Card (matches View Payroll Approval Hierarchy) */}
+                     <div className="bg-white p-5 rounded-xl border border-[#EAECF0] shadow-2xs">
+                        <div className="flex items-center justify-between mb-4">
+                           <h4 className="text-[14px] font-semibold text-[#101828] flex items-center gap-2">
+                              <UserCheck size={16} className="text-[#444CE7]" /> Approval Status
+                           </h4>
+                           <span className="text-[12px] text-[#667085]"><span className="font-semibold text-[#101828]">1 of 2</span> approved</span>
+                        </div>
+                        <div className="flex flex-wrap gap-3">
+                           <div className="flex items-center justify-between gap-4 px-4 py-3 bg-white border border-[#EAECF0] rounded-xl min-w-[290px]">
+                              <div className="flex items-center gap-3">
+                                 <div className="w-9 h-9 rounded-full bg-[#6172F3] text-white text-xs font-semibold flex items-center justify-center">KS</div>
                                  <div>
-                                    <p className="text-sm font-bold text-slate-800">Kavita Sharma</p>
-                                    <p className="text-[11px] text-slate-400 font-medium">HR Manager</p>
+                                    <p className="text-[13px] font-semibold text-[#101828]">Kavita Sharma</p>
+                                    <p className="text-[11.5px] text-[#667085]">HR Manager</p>
                                  </div>
                               </div>
-                              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-emerald-100 rounded-full text-[11px] font-bold text-emerald-600 shadow-sm mb-2">
-                                 <CheckCircle size={12} /> Approved
-                              </div>
-                              <p className="text-[10px] text-slate-400 font-medium">27 Mar 2026 · 11:42 AM</p>
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-[#ECFDF3] border border-[#ABEFC6] rounded-full text-[11px] font-medium text-[#067647]">
+                                 <CheckCircle size={11} /> Approved
+                              </span>
                            </div>
 
-                           <div className="text-slate-300">
-                              <ChevronRight size={24} strokeWidth={3} />
-                           </div>
-
-                           <div className="flex-1 p-4 border border-slate-200 bg-white rounded-2xl relative">
-                              <div className="flex items-center gap-4 mb-4">
-                                 <div className="w-12 h-12 rounded-full bg-amber-100 flex items-center justify-center text-amber-700 font-bold text-lg border-2 border-white shadow-sm">RK</div>
+                           <div className="flex items-center justify-between gap-4 px-4 py-3 bg-white border border-[#EAECF0] rounded-xl min-w-[290px]">
+                              <div className="flex items-center gap-3">
+                                 <div className="w-9 h-9 rounded-full bg-[#F79009] text-white text-xs font-semibold flex items-center justify-center">RK</div>
                                  <div>
-                                    <p className="text-sm font-bold text-slate-800">Rajesh Kumar</p>
-                                    <p className="text-[11px] text-slate-400 font-medium">Finance Head</p>
+                                    <p className="text-[13px] font-semibold text-[#101828]">Rajesh Kumar</p>
+                                    <p className="text-[11.5px] text-[#667085]">Finance Head</p>
                                  </div>
                               </div>
-                              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 border border-amber-200 rounded-full text-[11px] font-bold text-amber-700 shadow-sm mb-2">
-                                 <Hourglass size={12} /> Pending approval
-                              </div>
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-[#FFFAEB] border border-[#FEDF89] rounded-full text-[11px] font-medium text-[#B54708]">
+                                 <Clock size={11} /> Pending approval
+                              </span>
                            </div>
                         </div>
                      </div>
 
-                     <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-                        <div className="flex items-start gap-4 mb-6">
-                           <div className="p-2.5 bg-slate-50 text-slate-400 rounded-lg border border-slate-100 italic">
-                              <Lock size={20} />
+                     {/* Confirm & lock payroll card */}
+                     <div className="bg-white border border-[#EAECF0] rounded-xl p-5 shadow-2xs space-y-4">
+                        <div className="flex items-start gap-3">
+                           <div className="w-9 h-9 bg-[#F2F4F7] border border-[#EAECF0] text-[#475467] rounded-lg flex items-center justify-center shrink-0">
+                              <Lock size={17} />
                            </div>
-                           <div className="flex-1">
-                              <h4 className="text-sm font-bold text-slate-800">Confirm & lock payroll</h4>
-                              <p className="text-[11px] text-slate-400 mt-1 leading-relaxed max-w-2xl">
-                                 Once locked, payroll cannot be edited. Payslips and bank disbursal files will be generated automatically.
-                                 All approvals must be complete before you can lock.
+                           <div>
+                              <h4 className="text-[14px] font-semibold text-[#101828]">Confirm &amp; lock payroll</h4>
+                              <p className="text-[12.5px] text-[#667085] mt-0.5 leading-relaxed">
+                                 Once locked, payroll cannot be edited. Payslips and bank disbursal files will be prepared for disbursement.
                               </p>
                            </div>
                         </div>
 
-                        <div className="pt-6 border-t border-slate-100">
-                           <label className="flex items-center gap-3 cursor-pointer group w-full">
+                        <div className="pt-3.5 border-t border-[#EAECF0]">
+                           <label className="flex items-center gap-2.5 cursor-pointer select-none">
                               <input
                                  type="checkbox"
                                  checked={isConfirmed}
                                  onChange={e => setIsConfirmed(e.target.checked)}
                                  disabled={readOnly}
-                                 className="rounded text-indigo-600 focus:ring-indigo-500 w-5 h-5 cursor-pointer disabled:opacity-50 border-slate-300"
+                                 className="rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7] w-4 h-4 cursor-pointer disabled:opacity-50"
                               />
-                              <span className="text-[11px] font-semibold text-slate-600 group-hover:text-indigo-600 transition-colors">
+                              <span className="text-[13px] font-medium text-[#344054]">
                                  I confirm that all figures are accurate and authorise locking this payroll
                               </span>
                            </label>
@@ -3861,103 +4146,188 @@ export const RunPayrollModal: React.FC<{
                      </div>
                   </div>
                );
+            }
 
-            case 6: // DISBURSE
+            case 6: // DISBURSE (Staging Disbursement Actions + preserved custom Mark Payroll as Paid checkbox & employee table)
                return (
-                  <div className="space-y-6">
-                     <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6 flex flex-col items-center justify-center text-center relative overflow-hidden">
-                        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-400 to-green-500"></div>
-                        <div className="h-16 w-16 bg-white rounded-full flex items-center justify-center shadow-sm mb-3">
-                           <Award size={32} className="text-emerald-500" />
+                  <div className="space-y-5">
+                     {/* Staging Green Alert Banner */}
+                     <div className="bg-[#ECFDF3] border border-[#ABEFC6] rounded-xl px-4 py-3 flex items-start gap-3">
+                        <div className="w-8 h-8 rounded-lg bg-[#D1FADF] text-[#067647] flex items-center justify-center shrink-0 mt-0.5">
+                           <ShieldCheck size={18} />
                         </div>
-                        <h2 className="text-2xl font-bold text-emerald-900">November 2025 Payroll Successfully Locked!</h2>
+                        <div>
+                           <p className="text-[13.5px] font-semibold text-[#067647]">Payroll successfully locked</p>
+                           <p className="text-[12.5px] text-[#067647]/90 mt-0.5">Complete the steps below to finish processing this payroll run.</p>
+                        </div>
                      </div>
 
-                     <div className="grid grid-cols-2 gap-6 items-start">
-                        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full">
-                           <div className="flex items-start justify-between mb-4">
-                              <div className="p-2 bg-orange-50 text-orange-600 rounded-lg"><Download size={20} /></div>
-                              {bankFileDownloaded && <span className="text-xs font-bold bg-emerald-50 text-emerald-700 px-2 py-1 rounded-full border border-emerald-100 flex items-center gap-1"><Check size={10} /> Done</span>}
-                           </div>
-                           <h3 className="font-bold text-slate-800">1. Bank Disbursal Sheet</h3>
-                           <button
-                              onClick={handleDownloadBankFile}
-                              disabled={readOnly}
-                              className={`mt-auto w-full py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 ${bankFileDownloaded ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}
-                           >
-                              {bankFileDownloaded ? <><CheckCircle size={16} /> File Downloaded</> : <><Download size={16} /> Download File</>}
-                           </button>
-                        </div>
-
-                        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full">
-                           <div className="flex items-start justify-between mb-4">
-                              <div className="p-2 bg-purple-50 text-purple-600 rounded-lg"><FileText size={20} /></div>
-                              {payslipsGenerated && <span className="text-xs font-bold bg-emerald-50 text-emerald-700 px-2 py-1 rounded-full border border-emerald-100 flex items-center gap-1"><Check size={10} /> Paid</span>}
-                           </div>
-                           <h3 className="font-bold text-slate-800">2. Mark Payroll as Paid</h3>
-                           <p className="text-xs text-slate-500 mt-2 mb-4">Update the payroll status to paid and choose whether to release payslips & taxslips to employees.</p>
-
-                           <div className="mt-auto space-y-3">
-                              <div className="grid grid-cols-2 gap-2">
-                                 <label className={`flex items-center gap-2 ${readOnly || isGenerating || payslipsGenerated ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
-                                    <input
-                                       type="radio"
-                                       name="releaseSlipsOption"
-                                       checked={!releaseSlips}
-                                       onChange={() => toggleReleaseSlips(false)}
-                                       disabled={readOnly || isGenerating || payslipsGenerated}
-                                       className="text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer disabled:opacity-50 border-slate-300"
-                                    />
-                                    <span className="text-xs font-medium text-slate-700 leading-tight">Don't release payslips & taxslips now</span>
-                                 </label>
-                                 <label className={`flex items-center gap-2 ${readOnly || isGenerating || payslipsGenerated ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
-                                    <input
-                                       type="radio"
-                                       name="releaseSlipsOption"
-                                       checked={releaseSlips}
-                                       onChange={() => toggleReleaseSlips(true)}
-                                       disabled={readOnly || isGenerating || payslipsGenerated}
-                                       className="text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer disabled:opacity-50 border-slate-300"
-                                    />
-                                    <span className="text-xs font-medium text-slate-700 leading-tight">Release payslips & taxslips</span>
-                                 </label>
+                     <div>
+                        <h3 className="text-[15px] font-semibold text-[#101828] mb-3">Disbursement Actions</h3>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+                           {/* Card 1: Bank disbursal sheet */}
+                           <div className="bg-white p-5 rounded-xl border border-[#EAECF0] shadow-2xs flex flex-col gap-4">
+                              <div className="flex items-start gap-3">
+                                 <div className="w-9 h-9 rounded-lg border border-[#EAECF0] bg-[#F9FAFB] text-[#F79009] flex items-center justify-center shrink-0">
+                                    <FileSpreadsheet size={18} />
+                                 </div>
+                                 <div className="flex-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                       <h4 className="text-[15px] font-semibold text-[#101828]">Bank disbursal sheet</h4>
+                                       {bankFileDownloaded && (
+                                          <span className="px-2 py-0.5 rounded-full bg-[#ECFDF3] border border-[#ABEFC6] text-[11px] font-medium text-[#067647] flex items-center gap-1">
+                                             <Check size={11} /> Done
+                                          </span>
+                                       )}
+                                    </div>
+                                    <p className="text-[12.5px] text-[#475467] mt-1 leading-relaxed">
+                                       Export the structured file for bank transfers. Share with your finance team to process salary disbursements.
+                                    </p>
+                                 </div>
                               </div>
 
-                              <p className="text-xs text-slate-500 leading-snug">
-                                 {releaseSlips
-                                    ? 'Select employees and release their payslips from the payroll history page.'
-                                    : "Payslips & taxslips will not be sent. You can release them later from the payroll history."}
-                              </p>
+                              <div className="px-3.5 py-2.5 rounded-lg bg-[#FFFAEB] border border-[#FEDF89] flex items-start gap-2.5 text-[12px] text-[#B54708]">
+                                 <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+                                 <div>
+                                    <p className="font-semibold">Company&apos;s bank account is missing for {selectedBUs.length > 0 ? selectedBUs.join(', ') : 'selected units'}</p>
+                                    <p className="mt-0.5">Company account fields in the sheet are blank. <span className="underline font-medium">Set up bank details</span></p>
+                                 </div>
+                              </div>
 
-                              {!payslipsGenerated ? (
-                                 !isGenerating ? (
-                                    <button
-                                       onClick={handleMarkAsPaid}
-                                       disabled={readOnly}
-                                       className="w-full py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                    >
-                                       {releaseSlips ? 'Mark as Paid & Release' : 'Mark as Paid'}
-                                    </button>
-                                 ) : (
-                                    <div className="space-y-2">
-                                       <div className="flex justify-between text-xs font-medium text-slate-600">
-                                          <span>{releaseSlips ? 'Marking as paid & releasing payslips...' : 'Marking as paid...'}</span>
-                                          <span>{generationProgress}%</span>
-                                       </div>
-                                       <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                                          <div className="bg-purple-600 h-full transition-all duration-200" style={{ width: `${generationProgress}%` }}></div>
-                                       </div>
-                                    </div>
-                                 )
-                              ) : (
-                                 <button disabled className="w-full py-2 rounded-lg text-sm font-medium bg-slate-50 text-slate-400 border border-slate-200 cursor-not-allowed flex items-center justify-center gap-2">
-                                    <CheckCircle size={16} /> Marked as Paid
+                              <div>
+                                 <button
+                                    onClick={handleDownloadBankFile}
+                                    disabled={readOnly}
+                                    className={`px-4 py-2 rounded-lg text-[13px] font-medium transition-colors inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 ${bankFileDownloaded ? 'bg-[#F9FAFB] text-[#667085] border border-[#D0D5DD]' : 'bg-[#444CE7] hover:bg-[#3538CD] text-white'}`}
+                                 >
+                                    <Download size={14} /> {bankFileDownloaded ? 'File Downloaded' : 'Download'}
                                  </button>
+                              </div>
+                           </div>
+
+                           {/* Card 2: Mark Payroll as Paid (Staging look + preserved checkbox & multi-select employee table) */}
+                           <div className="bg-white p-5 rounded-xl border border-[#EAECF0] shadow-2xs flex flex-col gap-4">
+                              <div className="flex items-start gap-3">
+                                 <div className="w-9 h-9 rounded-lg border border-[#EAECF0] bg-[#F9FAFB] text-[#444CE7] flex items-center justify-center shrink-0">
+                                    <FileText size={18} />
+                                 </div>
+                                 <div className="flex-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                       <h4 className="text-[15px] font-semibold text-[#101828]">Mark Payroll as Paid</h4>
+                                       {payslipsGenerated && (
+                                          <span className="px-2 py-0.5 rounded-full bg-[#ECFDF3] border border-[#ABEFC6] text-[11px] font-medium text-[#067647] flex items-center gap-1">
+                                             <Check size={11} /> Paid
+                                          </span>
+                                       )}
+                                    </div>
+                                    <p className="text-[12.5px] text-[#475467] mt-1 leading-relaxed">
+                                       Update the payroll status to paid and choose whether to release payslips &amp; taxslips to employees.
+                                    </p>
+                                 </div>
+                              </div>
+
+                              {/* Preserved Checkbox with exact user-requested label */}
+                              <label className={`flex items-center gap-2.5 select-none ${readOnly || isGenerating || payslipsGenerated ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}>
+                                 <input
+                                    type="checkbox"
+                                    checked={releaseSlips}
+                                    onChange={(e) => toggleReleaseSlips(e.target.checked)}
+                                    disabled={readOnly || isGenerating || payslipsGenerated}
+                                    className="rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7] w-4 h-4 cursor-pointer"
+                                 />
+                                 <span className="text-[13px] font-medium text-[#101828]">Release payslips &amp; taxslips to employees</span>
+                              </label>
+
+                              {!releaseSlips && (
+                                 <div className="px-3.5 py-2.5 rounded-lg bg-[#EEF4FF] border border-[#C7D7FE] flex items-center gap-2 text-[12px] text-[#3538CD]">
+                                    <Info size={14} className="shrink-0" />
+                                    <span>Payslips &amp; taxslips will not be sent. You can release them later from the payroll history.</span>
+                                 </div>
                               )}
+
+                              {/* Preserved Employee Multi-select Table when checkbox is checked */}
+                              {releaseSlips && (
+                                 <div className="border border-[#EAECF0] rounded-lg overflow-hidden">
+                                    <div className="max-h-56 overflow-y-auto">
+                                       <table className="w-full text-left text-[12.5px] border-collapse">
+                                          <thead className="bg-[#F9FAFB] text-[#475467] font-medium border-b border-[#EAECF0] sticky top-0">
+                                             <tr>
+                                                <th className="px-3 py-2 w-9">
+                                                   <input
+                                                      type="checkbox"
+                                                      checked={adjustments.length > 0 && releaseEmpIds.length === adjustments.length}
+                                                      onChange={toggleReleaseAll}
+                                                      disabled={readOnly || isGenerating || payslipsGenerated}
+                                                      className="rounded border-[#D0D5DD] text-[#444CE7] w-3.5 h-3.5 cursor-pointer"
+                                                   />
+                                                </th>
+                                                <th className="px-3 py-2">Employee Name</th>
+                                                <th className="px-3 py-2">Department</th>
+                                                <th className="px-3 py-2 text-right">Net Pay</th>
+                                             </tr>
+                                          </thead>
+                                          <tbody className="divide-y divide-[#EAECF0]">
+                                             {adjustments.map(emp => {
+                                                const empObj = payrollEmployees.find(e => e.id === emp.id || e.employee_id === emp.employee_id);
+                                                const dept = empObj?.department || 'Engineering';
+                                                const net = Math.round(getRowNetPay(emp));
+                                                const isChecked = releaseEmpIds.includes(emp.id);
+                                                return (
+                                                   <tr key={emp.id} className={`hover:bg-[#F9FAFB] ${isChecked ? 'bg-[#EEF4FF]/30' : ''}`}>
+                                                      <td className="px-3 py-2">
+                                                         <input
+                                                            type="checkbox"
+                                                            checked={isChecked}
+                                                            onChange={() => toggleReleaseEmp(emp.id)}
+                                                            disabled={readOnly || isGenerating || payslipsGenerated}
+                                                            className="rounded border-[#D0D5DD] text-[#444CE7] w-3.5 h-3.5 cursor-pointer"
+                                                         />
+                                                      </td>
+                                                      <td className="px-3 py-2 font-medium text-[#101828]">{emp.name}</td>
+                                                      <td className="px-3 py-2 text-[#475467]">{dept}</td>
+                                                      <td className="px-3 py-2 text-right font-medium text-[#101828]">₹ {net.toLocaleString('en-IN')}</td>
+                                                   </tr>
+                                                );
+                                             })}
+                                          </tbody>
+                                       </table>
+                                    </div>
+                                    <div className="px-3 py-2 bg-[#F9FAFB] border-t border-[#EAECF0] text-[11.5px] text-[#475467] flex justify-between">
+                                       <span>{releaseEmpIds.length} of {adjustments.length} employee(s) selected</span>
+                                    </div>
+                                 </div>
+                              )}
+
+                              <div>
+                                 {!payslipsGenerated ? (
+                                    !isGenerating ? (
+                                       <button
+                                          onClick={handleMarkAsPaid}
+                                          disabled={readOnly || (releaseSlips && releaseEmpIds.length === 0)}
+                                          className="px-5 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                       >
+                                          Mark as Paid
+                                       </button>
+                                    ) : (
+                                       <div className="space-y-2">
+                                          <div className="flex justify-between text-xs font-medium text-[#475467]">
+                                             <span>{releaseSlips ? 'Marking as paid & releasing payslips...' : 'Marking as paid...'}</span>
+                                             <span>{generationProgress}%</span>
+                                          </div>
+                                          <div className="w-full bg-[#EAECF0] rounded-full h-2 overflow-hidden">
+                                             <div className="bg-[#444CE7] h-full transition-all duration-200" style={{ width: `${generationProgress}%` }}></div>
+                                          </div>
+                                       </div>
+                                    )
+                                 ) : (
+                                    <button disabled className="px-5 py-2 rounded-lg text-[13px] font-medium bg-[#ECFDF3] text-[#067647] border border-[#ABEFC6] cursor-not-allowed inline-flex items-center gap-2">
+                                       <CheckCircle size={15} /> Marked as Paid
+                                    </button>
+                                 )}
+                              </div>
                            </div>
                         </div>
                      </div>
-
                   </div>
                );
 
@@ -4007,52 +4377,62 @@ export const RunPayrollModal: React.FC<{
 
       const innerContent = (
          <>
-            <div className="flex w-full h-full bg-slate-50 relative flex-col overflow-hidden">
-               {/* Top Header */}
-               <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between shrink-0 sticky top-0 z-20">
-                  <div className="flex items-center gap-3">
-                     <div className="w-2 h-2 rounded-full bg-blue-600"></div>
-                     <h2 className="text-lg font-bold text-slate-800">{company.name}</h2>
-                     <span className="text-slate-300">/</span>
-                     <p className="text-sm text-slate-600">Payroll • Nov 2025</p>
-                     {readOnly && <span className="text-xs font-normal text-slate-500 bg-slate-100 px-2 py-0.5 rounded ml-2">Read Only</span>}
-                  </div>
-                  <div className="flex items-center gap-3">
-                     <button onClick={onClose} className="px-4 py-2 border border-blue-600 rounded-lg text-sm font-medium text-blue-600 hover:bg-blue-50 flex items-center gap-2 transition-colors">
-                        <X size={16} className="text-blue-600" /> Close
+            <div className="flex w-full h-full bg-[#F7F8FA] relative flex-col overflow-hidden">
+               {/* Staging Breadcrumb Top Header */}
+               <div className="bg-[#F7F8FA] border-b border-[#EAECF0] px-6 py-3 flex items-center justify-between shrink-0 sticky top-0 z-20">
+                  <div className="flex items-center gap-2 text-[13px]">
+                     <button onClick={onClose} className="text-[#667085] hover:text-[#101828] p-0.5 cursor-pointer" title="Back to Payroll Runs">
+                        <Home size={15} />
                      </button>
+                     <ChevronRight size={14} className="text-[#98A2B3]" />
+                     <button onClick={onClose} className="font-medium text-[#475467] hover:text-[#444CE7] cursor-pointer">Payroll Runs</button>
+                     <ChevronRight size={14} className="text-[#98A2B3]" />
+                     <span className="font-medium text-[#444CE7]">{currentStep === 1 && !readOnly ? 'Initiate Payroll' : 'Edit Payroll'}</span>
+                     {readOnly && <span className="text-[11px] font-medium text-[#475467] bg-[#F2F4F7] px-2 py-0.5 rounded-full ml-1">Read Only</span>}
                   </div>
+                  <button onClick={onClose} className="p-1.5 rounded-lg text-[#667085] hover:text-[#101828] hover:bg-white transition-colors cursor-pointer" title="Close">
+                     <X size={18} />
+                  </button>
                </div>
 
                <div className="flex flex-1 overflow-hidden">
-                  {/* Left Sidebar (Stepper) */}
-                  <div className="w-64 bg-white border-r border-slate-200 p-6 overflow-y-auto shrink-0 relative">
-                     <div className="relative pt-2 pl-2">
-                        {/* Vertical Line */}
-                        <div className="absolute left-[24px] top-6 bottom-6 w-px border-l-2 border-dashed border-slate-200"></div>
+                  {/* Left Sidebar (Staging Payroll Steps) */}
+                  <div className="w-[225px] bg-white border-r border-[#EAECF0] flex flex-col overflow-y-auto shrink-0">
+                     <div className="px-5 py-3.5 border-b border-[#EAECF0]">
+                        <p className="text-[12.5px] font-medium text-[#475467]">Payroll Steps</p>
+                     </div>
+                     <div className="relative p-5 space-y-6">
+                        <div className="absolute left-[34px] top-9 bottom-9 w-px bg-[#EAECF0]" />
 
                         {[
                            { id: 1, label: 'Period & Employees' },
                            { id: 2, label: 'Attendance' },
                            { id: 3, label: 'Adjustments' },
                            { id: 4, label: 'Review' },
-                           { id: 5, label: 'Finalise' },
+                           { id: 5, label: 'Finalize' },
                            { id: 6, label: 'Disburse' }
                         ].map((step) => {
                            const isActive = step.id === currentStep;
                            const isCompleted = step.id < currentStep;
                            return (
-                              <div key={step.id} className="relative mb-6 last:mb-0 bg-white">
-                                 <div
-                                    className={`flex items-start gap-4 cursor-pointer group p-3 transition-colors ${isActive ? 'bg-blue-50/60 rounded-xl rounded-l-none -ml-5 pl-5 border-l-4 border-blue-600' : 'hover:bg-slate-50 rounded-xl -ml-5 pl-5 border-l-4 border-transparent'}`}
-                                    onClick={() => (isCompleted || !readOnly || readOnly) && setCurrentStep(step.id)}
-                                 >
-                                    <div className={`relative z-10 w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-sm font-bold shadow-sm transition-all outline outline-4 outline-white ${isActive ? 'bg-blue-600 text-white' : isCompleted ? 'bg-white border-2 border-slate-300 text-slate-500' : 'bg-white border-2 border-slate-200 text-slate-400'}`}>
-                                       {step.id}
+                              <div
+                                 key={step.id}
+                                 onClick={() => (isCompleted || !readOnly || readOnly) && setCurrentStep(step.id)}
+                                 className="relative flex items-start gap-3 cursor-pointer group"
+                              >
+                                 <div className={`relative z-10 w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[12px] font-semibold transition-all ring-4 ring-white ${
+                                    isActive || isCompleted
+                                       ? 'bg-[#444CE7] text-white'
+                                       : 'bg-[#F2F4F7] text-[#98A2B3]'
+                                 }`}>
+                                    {isCompleted ? <Check size={14} strokeWidth={2.5} /> : step.id}
+                                 </div>
+                                 <div className="pt-0.5">
+                                    <div className={`text-[13px] font-semibold leading-tight ${isActive || isCompleted ? 'text-[#101828]' : 'text-[#98A2B3] group-hover:text-[#475467]'}`}>
+                                       {step.label}
                                     </div>
-                                    <div className={`mt-0.5 ${isActive ? 'opacity-100' : 'opacity-60 group-hover:opacity-100 transition-opacity'}`}>
-                                       <div className={`text-sm font-bold ${isActive ? 'text-blue-600' : 'text-slate-800'}`}>{step.label}</div>
-                                       <div className="text-xs text-slate-500 mt-0.5 leading-snug">{stepDescriptions[step.id]}</div>
+                                    <div className={`text-[11px] mt-0.5 leading-snug ${isActive || isCompleted ? 'text-[#667085]' : 'text-[#98A2B3]'}`}>
+                                       {stepDescriptions[step.id]}
                                     </div>
                                  </div>
                               </div>
@@ -4062,76 +4442,91 @@ export const RunPayrollModal: React.FC<{
                   </div>
 
                   {/* Right Content Area */}
-                  <div className="flex-1 flex flex-col min-w-0 bg-slate-50/50 overflow-hidden relative">
-                     <div className={`flex-1 p-8 ${currentStep === 4 ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}>
+                  <div className="flex-1 flex flex-col min-w-0 bg-[#F7F8FA] overflow-hidden relative">
+                     <div className={`flex-1 p-5 ${currentStep === 4 ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}>
                         <div className={`w-full ${currentStep === 4 ? 'flex-1 flex flex-col min-h-0' : ''}`}>
-                           {/* Dynamic Header based on step */}
-                           <div className="mb-6 pl-4 shrink-0">
-                              <h2 className="text-2xl font-bold text-slate-800">{stepTitles[currentStep]}</h2>
-                              <p className="text-slate-500 mt-1">{stepSubtitles[currentStep]}</p>
-                              {currentStep >= 2 && currentStep <= 6 && (
-                                 <div className="flex items-center gap-2 mt-3">
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">
-                                       <Users size={12} /> {selectedBUs.length > 0 ? selectedBUs.join(', ') : 'All Business Units'}
-                                    </span>
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                                       <Calendar size={12} /> {selectedPayrollMonth}
+                           {/* Staging Top Banner for Steps 2-6 */}
+                           {currentStep >= 2 && currentStep <= 6 && (
+                              <div className="mb-4 bg-white border border-[#EAECF0] rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-2xs">
+                                 <div className="flex items-center gap-2 text-[13px] text-[#344054]">
+                                    <PlayCircle size={15} className="text-[#444CE7] shrink-0" />
+                                    <span>
+                                       Running <span className="text-[#444CE7] font-medium">{payrollType}</span>
+                                       {payrollType !== 'On-hold Payroll' && (
+                                          <> for <span className="text-[#444CE7] font-medium">{selectedPayrollMonth}</span></>
+                                       )}{' '}
+                                       · Business units:{' '}
+                                       <span className="text-[#444CE7] font-medium">{selectedBUs.length > 0 ? selectedBUs.join(', ') : 'All Business Units'}</span>
                                     </span>
                                  </div>
-                              )}
-                           </div>
+                                 <div className="flex items-center gap-2 text-[12px]">
+                                    <span className="text-[#667085]">Status:</span>
+                                    <span className={`px-2.5 py-0.5 rounded-full border font-medium ${currentStep === 6 ? 'bg-[#FFFAEB] text-[#B54708] border-[#FEDF89]' : 'bg-[#F9FAFB] text-[#344054] border-[#EAECF0]'}`}>
+                                       {currentStep === 6 ? 'Locked' : 'Draft'}
+                                    </span>
+                                 </div>
+                              </div>
+                           )}
 
                            {renderStepContent()}
                         </div>
                      </div>
 
-                     {/* Sticky Footer */}
-                     <div className="bg-white border-t border-slate-200 px-8 py-5 flex justify-between items-center shrink-0 shadow-[0_-4px_10px_-1px_rgba(0,0,0,0.05)] sticky bottom-0 z-20">
-                        {currentStep > 1 && currentStep < 6 ? (
-                           <button onClick={handleBack} className="px-6 py-2.5 text-slate-600 hover:bg-slate-50 border border-slate-200 rounded-lg font-medium text-sm transition-colors flex items-center gap-2 shadow-sm">
-                              <ChevronLeft size={16} /> Back
+                     {/* Staging Sticky Footer */}
+                     <div className="bg-white border-t border-[#EAECF0] px-6 py-3 flex justify-end items-center gap-2.5 shrink-0 sticky bottom-0 z-20">
+                        {currentStep > 1 && currentStep < 6 && (
+                           <button
+                              onClick={handleBack}
+                              className="px-4 py-2 text-[#344054] bg-white hover:bg-[#F9FAFB] border border-[#D0D5DD] rounded-lg font-medium text-[13px] transition-colors flex items-center gap-1.5 cursor-pointer"
+                           >
+                              <ChevronLeft size={15} /> Back
                            </button>
-                        ) : <div />}
+                        )}
 
                         {currentStep === 5 ? (
-                           <div className="flex gap-3">
+                           <div className="flex gap-2.5">
                               {readOnly ? (
                                  <button
                                     onClick={handleNext}
-                                    className="px-8 py-2.5 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 shadow-sm flex items-center gap-2 transition-all"
+                                    className="px-5 py-2 bg-[#444CE7] text-white rounded-lg font-medium text-[13px] hover:bg-[#3538CD] flex items-center gap-1.5 cursor-pointer"
                                  >
-                                    Next <ArrowRight size={16} />
+                                    Next <ArrowRight size={15} />
                                  </button>
                               ) : (
                                  <>
                                     {isConfirmed && !readOnly && (
                                        <button
                                           onClick={handleNext}
-                                          className="px-8 py-2.5 bg-rose-600 text-white rounded-lg font-bold text-sm hover:bg-rose-700 shadow-sm flex items-center gap-2 transition-all"
+                                          className="px-4 py-2 bg-[#D92D20] text-white rounded-lg font-medium text-[13px] hover:bg-[#B42318] flex items-center gap-1.5 cursor-pointer"
                                        >
-                                          <AlertTriangle size={16} /> Approve & Force Lock
+                                          <AlertTriangle size={15} /> Approve &amp; Force Lock
                                        </button>
                                     )}
                                     <button
                                        onClick={handleNext}
                                        disabled={(!isConfirmed && !readOnly) || readOnly}
-                                       className="px-8 py-2.5 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 shadow-sm flex items-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                       className="px-5 py-2 bg-[#444CE7] text-white rounded-lg font-medium text-[13px] hover:bg-[#3538CD] flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                     >
-                                       <Lock size={16} /> Approve & Lock Payroll
+                                       <Lock size={15} /> Approve &amp; Lock Payroll
                                     </button>
                                  </>
                               )}
                            </div>
                         ) : currentStep === 6 ? (
-                           null
+                           <button
+                              onClick={onClose}
+                              className="px-4 py-2 bg-white border border-[#D0D5DD] text-[#344054] hover:bg-[#F9FAFB] rounded-lg text-[13px] font-medium flex items-center gap-1.5 cursor-pointer"
+                           >
+                              <Lock size={14} /> Unlock
+                           </button>
                         ) : (
                            <button
                               onClick={currentStep === 2 ? () => setShowStep3ConfirmDialog(true) : handleNext}
                               disabled={currentStep === 1 && (selectedBUs.length === 0 || (processingMode === 'manual' && !manualImportDone) || isExcludeMode || runEmployees.length === 0)}
                               title={currentStep === 1 && isExcludeMode ? 'Click Exclude or Cancel to finish selecting employees' : undefined}
-                              className="px-8 py-2.5 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 shadow-sm flex items-center gap-2 transition-all disabled:opacity-50 disabled:bg-slate-300 disabled:shadow-none"
+                              className="px-5 py-2 bg-[#444CE7] text-white rounded-lg font-medium text-[13px] hover:bg-[#3538CD] flex items-center gap-1.5 transition-all disabled:opacity-50 disabled:bg-[#EAECF0] disabled:text-[#98A2B3] cursor-pointer"
                            >
-                              {getStepButtonLabel()} <ArrowRight size={16} />
+                              {currentStep === 4 ? 'Submit' : 'Next'} <ArrowRight size={15} />
                            </button>
                         )}
                      </div>
@@ -4143,88 +4538,241 @@ export const RunPayrollModal: React.FC<{
             {/* Alerts Modal */}
             <PayrollAlertsModal isOpen={isAlertsOpen} onClose={() => setIsAlertsOpen(false)} />
 
-            {/* Mandatory Hold Reason Modal */}
+            {/* Mandatory Hold Reason Modal (Staging steps/1186) */}
             {showHoldModal && (
-               <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-                  <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
-                     <div className="p-6 border-b border-slate-100 flex items-center gap-3 bg-amber-50">
-                        <div className="p-2 bg-amber-100 text-amber-600 rounded-xl">
-                           <svg width={20} height={20} viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
-                              <rect x="8" y="4" width="84" height="58" rx="10" />
-                              <rect x="16" y="12" width="68" height="42" rx="6" />
-                              <circle cx="35" cy="4" r="3" fill="currentColor" stroke="none" />
-                              <circle cx="65" cy="4" r="3" fill="currentColor" stroke="none" />
-                              <line x1="26" y1="64" x2="20" y2="90" />
-                              <line x1="38" y1="64" x2="35" y2="90" />
-                              <line x1="50" y1="64" x2="50" y2="90" />
-                              <line x1="62" y1="64" x2="65" y2="90" />
-                              <line x1="74" y1="64" x2="80" y2="90" />
-                              <path d="M18 90 Q50 98 82 90" />
-                              <text x="50" y="42" textAnchor="middle" fontSize="18" fontWeight="900" fontFamily="Arial,sans-serif" fill="currentColor" stroke="none">HOLD</text>
-                           </svg>
-                        </div>
-                        <div>
-                           <h3 className="font-extrabold text-slate-800 text-base">Reason for Payroll Hold</h3>
-                           <p className="text-xs text-slate-500 mt-0.5">Select the hold type and provide details</p>
-                        </div>
+               <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150">
+                  <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-[#EAECF0]">
+                     <div className="px-6 py-4 border-b border-[#EAECF0] flex items-center justify-between">
+                        <h3 className="font-semibold text-[#101828] text-[16px]">Reason for Payroll Hold</h3>
+                        <button onClick={() => { setShowHoldModal(false); setHoldType(''); setHoldCategory(''); setIsHoldLocked(false); }} className="p-1 text-[#667085] hover:text-[#101828]">
+                           <X size={18} />
+                        </button>
                      </div>
                      <div className="p-6 space-y-4">
-                        {/* Dropdown Reason Field */}
                         <div>
-                           <label className="block text-sm font-bold text-slate-700 mb-2">
-                              Hold Reason <span className="text-rose-500">*</span>
+                           <label className="block text-[12.5px] font-medium text-[#344054] mb-1.5">
+                              Hold Reason <span className="text-[#F04438]">*</span>
                            </label>
                            <div className="relative">
                               <select
                                  value={holdCategory}
                                  onChange={(e) => setHoldCategory(e.target.value)}
                                  disabled={isHoldLocked}
-                                 className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none pr-8 disabled:bg-slate-50 disabled:opacity-80 disabled:cursor-not-allowed"
+                                 className="w-full px-3.5 py-2 bg-white border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7] appearance-none pr-9 disabled:bg-[#F9FAFB]"
                               >
                                  <option value="">Select reason...</option>
+                                 <option value="Absconding">Absconding</option>
+                                 <option value="Disciplinary Action">Disciplinary Action</option>
+                                 <option value="Pending Documentation">Pending Documentation</option>
                                  <option value="Exit Process">Exit Process</option>
-                                 <option value="Tax Compliance Issue">Tax Compliance Issue</option>
-                                 <option value="PF / ESI Discrepancy">PF / ESI Discrepancy</option>
-                                 <option value="Document Verification Pending">Document Verification Pending</option>
-                                 <option value="Salary Structure Dispute">Salary Structure Dispute</option>
-                                 <option value="Statutory Audit Hold">Statutory Audit Hold</option>
-                                 <option value="Banking / Payroll Processing Error">Banking / Payroll Processing Error</option>
-                                 <option value="Court / Legal Order">Court / Legal Order</option>
-                                 <option value="Other Regulatory Issue">Other Regulatory Issue</option>
-                                 <option value="Others">Others</option>
+                                 <option value="Investigation">Investigation</option>
+                                 <option value="Legal Dispute">Legal Dispute</option>
+                                 <option value="Other">Other</option>
                               </select>
-                              <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                              <ChevronDown size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" />
                            </div>
                         </div>
 
-                        {/* Optional Remarks Text Field */}
                         <div>
-                           <label className="block text-sm font-bold text-slate-700 mb-2">
-                              Remarks <span className="text-slate-400 font-normal">(Optional)</span>
-                           </label>
+                           <label className="block text-[12.5px] font-medium text-[#344054] mb-1.5">Remarks</label>
                            <textarea
                               placeholder="Enter any additional details or remarks..."
                               value={holdReason}
                               onChange={(e) => setHoldReason(e.target.value)}
-                              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 min-h-[80px] resize-none"
+                              className="w-full px-3.5 py-2 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7] min-h-[84px] resize-none"
                            />
                         </div>
 
-                        <div className="flex gap-4 pt-1">
+                        <div className="flex gap-3 pt-1">
                            <button
                               onClick={() => { setShowHoldModal(false); setHoldType(''); setHoldCategory(''); setIsHoldLocked(false); }}
-                              className="flex-1 py-3 text-slate-500 font-bold text-xs uppercase tracking-widest hover:bg-slate-50 rounded-xl transition-colors border border-slate-200"
+                              className="flex-1 py-2.5 text-[#344054] font-medium text-[13px] hover:bg-[#F9FAFB] rounded-lg transition-colors border border-[#D0D5DD]"
                            >
                               Cancel
                            </button>
                            <button
                               onClick={confirmHold}
                               disabled={!holdCategory}
-                              className={`flex-1 py-3 text-white rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg transition-all disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none ${holdCategory ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-100' : 'bg-amber-600 hover:bg-amber-700 shadow-amber-100'}`}
+                              className="flex-1 py-2.5 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg font-medium text-[13px] transition-colors disabled:bg-[#EAECF0] disabled:text-[#98A2B3]"
                            >
                               Confirm
                            </button>
                         </div>
+                     </div>
+                  </div>
+               </div>
+            )}
+
+            {/* Excluded Employees Right Drawer (Staging steps/141 & 1061) */}
+            {showExcludedDrawer && (() => {
+               const excludedRows = payrollEmployees
+                  .filter(e => excludedEmpIds.includes(String(e.id)))
+                  .filter(e => !excludedSearch.trim() || `${e.first_name} ${e.last_name} ${e.employee_id}`.toLowerCase().includes(excludedSearch.toLowerCase()));
+               const allExcludedChecked = excludedRows.length > 0 && excludedRows.every(e => excludedDrawerSelection.includes(String(e.id)));
+               return (
+               <div className="fixed inset-0 z-[150] flex justify-end">
+                  <div className="absolute inset-0 bg-[#101828]/45 backdrop-blur-[1px]" onClick={() => setShowExcludedDrawer(false)} />
+                  <div className="relative w-full max-w-3xl bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
+                     <div className="px-6 py-4 border-b border-[#EAECF0] flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                           <h2 className="text-[18px] font-semibold text-[#101828]">Excluded Employees</h2>
+                           <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] border border-[#C7D7FE] text-[12px] font-medium text-[#3538CD]">{excludedEmpIds.length}</span>
+                        </div>
+                        <button onClick={() => setShowExcludedDrawer(false)} className="p-1.5 text-[#667085] hover:text-[#101828] rounded-lg hover:bg-[#F9FAFB]">
+                           <X size={18} />
+                        </button>
+                     </div>
+                     <div className="px-6 py-3 border-b border-[#EAECF0]">
+                        <div className="relative">
+                           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98A2B3]" />
+                           <input
+                              type="text"
+                              value={excludedSearch}
+                              onChange={e => setExcludedSearch(e.target.value)}
+                              placeholder="Search employees by name or code..."
+                              className="w-full pl-9 pr-4 py-2 border border-[#D0D5DD] rounded-lg text-[13px] focus:outline-none focus:border-[#444CE7]"
+                           />
+                        </div>
+                     </div>
+                     <div className="flex-1 overflow-y-auto">
+                        <table className="w-full text-left text-[13px]">
+                           <thead className="bg-[#F9FAFB] border-b border-[#EAECF0] text-[12px] font-medium text-[#475467] sticky top-0 z-10">
+                              <tr>
+                                 {currentStep === 1 && !readOnly && (
+                                    <th className="px-4 py-3 w-10">
+                                       <input
+                                          type="checkbox"
+                                          checked={allExcludedChecked}
+                                          disabled={excludedRows.length === 0}
+                                          onChange={e => {
+                                             const ids = excludedRows.map(r => String(r.id));
+                                             setExcludedDrawerSelection(e.target.checked ? ids : []);
+                                          }}
+                                          className="w-4 h-4 rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7] cursor-pointer"
+                                       />
+                                    </th>
+                                 )}
+                                 <th className="px-4 py-3 w-12">No.</th>
+                                 <th className="px-4 py-3">Employee Name</th>
+                                 <th className="px-4 py-3">Status</th>
+                                 <th className="px-4 py-3">Designation</th>
+                                 <th className="px-4 py-3">Department</th>
+                              </tr>
+                           </thead>
+                           <tbody className="divide-y divide-[#EAECF0]">
+                              {excludedRows.map((e, idx) => {
+                                 const empIdStr = String(e.id);
+                                 const isChecked = excludedDrawerSelection.includes(empIdStr);
+                                 const empStatus = e.employment_status || 'Confirmed';
+                                 return (
+                                    <tr key={e.id} className="hover:bg-[#F9FAFB]">
+                                       {currentStep === 1 && !readOnly && (
+                                          <td className="px-4 py-3 w-10">
+                                             <input
+                                                type="checkbox"
+                                                checked={isChecked}
+                                                onChange={() => setExcludedDrawerSelection(prev => prev.includes(empIdStr) ? prev.filter(x => x !== empIdStr) : [...prev, empIdStr])}
+                                                className="w-4 h-4 rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7] cursor-pointer"
+                                             />
+                                          </td>
+                                       )}
+                                       <td className="px-4 py-3 text-[#475467]">{idx + 1}</td>
+                                       <td className="px-4 py-3 font-medium text-[#101828]">
+                                          <div className="flex items-center gap-2.5">
+                                             <img src={e.avatar_url} alt="" className="w-7 h-7 rounded-full object-cover shrink-0 bg-[#EEF4FF]" />
+                                             <div>
+                                                <div>{e.first_name} {e.last_name}</div>
+                                                <div className="text-[11px] text-[#667085]">{e.employee_id}</div>
+                                             </div>
+                                          </div>
+                                       </td>
+                                       <td className="px-4 py-3">
+                                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${EMPLOYMENT_STATUS_BADGE[empStatus] || EMPLOYMENT_STATUS_BADGE.Confirmed}`}>
+                                             <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                                             {empStatus}
+                                          </span>
+                                       </td>
+                                       <td className="px-4 py-3 text-[#475467]">{e.designation || '-'}</td>
+                                       <td className="px-4 py-3">
+                                          <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#3538CD] text-[11px] font-medium">{e.department || '-'}</span>
+                                       </td>
+                                    </tr>
+                                 );
+                              })}
+                              {excludedRows.length === 0 && (
+                                 <tr><td colSpan={6} className="px-6 py-12 text-center text-[#667085]">No excluded employees found.</td></tr>
+                              )}
+                           </tbody>
+                        </table>
+                     </div>
+                     {currentStep === 1 && !readOnly && (
+                        <div className="px-6 py-3.5 border-t border-[#EAECF0] bg-white flex items-center gap-2.5">
+                           <button
+                              type="button"
+                              onClick={() => { setExcludedDrawerSelection([]); setShowExcludedDrawer(false); }}
+                              className="px-4 py-2 border border-[#D0D5DD] rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB] cursor-pointer"
+                           >
+                              Cancel
+                           </button>
+                           <button
+                              type="button"
+                              disabled={excludedDrawerSelection.length === 0}
+                              onClick={() => {
+                                 setExcludedEmpIds(prev => prev.filter(id => !excludedDrawerSelection.includes(id)));
+                                 setExcludedDrawerSelection([]);
+                                 setShowExcludedDrawer(false);
+                              }}
+                              className="px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium disabled:bg-[#C7D7FE] disabled:cursor-not-allowed transition-colors cursor-pointer"
+                           >
+                              Include
+                           </button>
+                        </div>
+                     )}
+                  </div>
+               </div>
+               );
+            })()}
+
+            {/* Staging Recalculate Attendance Confirmation Modal (steps/229 & steps/243) */}
+            {recalculateConfirmTarget && (
+               <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150">
+                  <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-[#EAECF0]">
+                     <div className="flex items-start justify-between mb-3">
+                        <div className="w-10 h-10 rounded-full bg-[#FFFAEB] text-[#F79009] flex items-center justify-center">
+                           <RefreshCw size={18} />
+                        </div>
+                        <button onClick={() => setRecalculateConfirmTarget(null)} className="text-[#667085] hover:text-[#101828] p-1 cursor-pointer">
+                           <X size={18} />
+                        </button>
+                     </div>
+                     <h3 className="text-[16px] font-semibold text-[#101828]">Recalculate Attendance</h3>
+                     <p className="text-[13px] text-[#475467] mt-1.5 leading-relaxed">
+                        {recalculateConfirmTarget === 'all'
+                           ? 'Recalculating will replace current attendance and payable days. Do you want to continue?'
+                           : 'Payable days will be replaced with the system-calculated values. Do you want to continue?'}
+                     </p>
+                     <div className="flex gap-3 mt-6">
+                        <button
+                           type="button"
+                           onClick={() => setRecalculateConfirmTarget(null)}
+                           className="flex-1 py-2 border border-[#D0D5DD] rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB] cursor-pointer"
+                        >
+                           Cancel
+                        </button>
+                        <button
+                           type="button"
+                           onClick={() => {
+                              if (recalculateConfirmTarget === 'all') {
+                                 clearPayableDaysOverrides('all');
+                              } else {
+                                 handleRecalculateAttendance(recalculateConfirmTarget);
+                              }
+                              setRecalculateConfirmTarget(null);
+                           }}
+                           className="flex-1 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium cursor-pointer"
+                        >
+                           Confirm
+                        </button>
                      </div>
                   </div>
                </div>
@@ -4318,105 +4866,55 @@ export const RunPayrollModal: React.FC<{
                }}
             />
             
-            {/* Critical Payroll Issues Panel */}
+            {/* Critical Payroll Issues Panel (Staging steps/1044) */}
             {showCriticalIssuesPanel && (
                <div className="fixed inset-0 z-[150] flex justify-end">
-                  <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300" onClick={() => setShowCriticalIssuesPanel(false)}></div>
-                  <div className="relative w-full max-w-4xl bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-500 ease-out">
-                     <div className="bg-slate-50 border-b border-slate-200 p-6 flex flex-col gap-4">
-                        <div className="flex justify-between items-center">
-                           <div className="flex items-center gap-3">
-                              <div className="p-2.5 bg-rose-100 text-rose-600 rounded-xl shadow-inner">
-                                 <AlertTriangle size={22} />
-                              </div>
-                              <div>
-                                 <h2 className="text-xl font-black text-slate-800 tracking-tight">Critical Payroll Issues</h2>
-                              </div>
-                           </div>
-                           <button
-                              onClick={() => setShowCriticalIssuesPanel(false)}
-                              className="p-2 hover:bg-slate-200 rounded-full transition-colors group"
-                           >
-                              <X size={20} className="text-slate-400 group-hover:text-slate-600" />
-                           </button>
-                        </div>
+                  <div className="absolute inset-0 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-200" onClick={() => setShowCriticalIssuesPanel(false)}></div>
+                  <div className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
+                     <div className="px-6 py-4 border-b border-[#EAECF0] flex justify-between items-center bg-white">
+                        <h2 className="text-[17px] font-semibold text-[#101828]">Critical Payroll Issues</h2>
+                        <button onClick={() => setShowCriticalIssuesPanel(false)} className="p-1.5 hover:bg-[#F9FAFB] rounded-lg text-[#667085] hover:text-[#101828]">
+                           <X size={18} />
+                        </button>
                      </div>
 
-                     <div className="flex-1 overflow-y-auto p-6">
-                        <div className="space-y-4">
-                           {/* Issue 1 */}
-                           <div className="bg-rose-50 border border-rose-200 rounded-xl p-5 shadow-sm">
-                              <div className="flex items-start gap-4">
-                                 <div className="w-10 h-10 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center shrink-0">
-                                    <AlertCircle size={20} />
-                                 </div>
-                                 <div className="flex-1">
-                                    <div className="flex items-center justify-between gap-4">
-                                       <h3 className="font-bold text-slate-800">PF Contribution Mismatch</h3>
-                                       <span className="px-2.5 py-1 bg-rose-100 text-rose-700 text-[10px] font-bold uppercase tracking-wider rounded-full">High</span>
-                                    </div>
-                                    <p className="text-slate-600 text-sm mt-1">Employee PF contribution doesn't match employer contribution for Oct 2025.</p>
-                                    <div className="mt-3 flex items-center gap-2 text-sm">
-                                       <span className="font-medium text-slate-700">EMP001 - Rahul Sharma</span>
-                                       <span className="text-slate-400">|</span>
-                                       <span className="text-slate-500">Engineering</span>
-                                    </div>
-                                 </div>
-                              </div>
-                              <div className="mt-4 flex gap-3">
-                                 <button className="px-4 py-2 bg-rose-600 text-white rounded-lg text-sm font-bold hover:bg-rose-700 transition-colors flex-1">
-                                    Resolve
-                                 </button>
-                                 <button className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg text-sm font-bold hover:bg-slate-50 transition-colors flex-1">
-                                    View Details
-                                 </button>
-                              </div>
-                           </div>
-
-                           {/* Issue 2 */}
-                           <div className="bg-rose-50 border border-rose-200 rounded-xl p-5 shadow-sm">
-                              <div className="flex items-start gap-4">
-                                 <div className="w-10 h-10 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center shrink-0">
-                                    <AlertCircle size={20} />
-                                 </div>
-                                 <div className="flex-1">
-                                    <div className="flex items-center justify-between gap-4">
-                                       <h3 className="font-bold text-slate-800">TDS Calculation Error</h3>
-                                       <span className="px-2.5 py-1 bg-amber-100 text-amber-700 text-[10px] font-bold uppercase tracking-wider rounded-full">Medium</span>
-                                    </div>
-                                    <p className="text-slate-600 text-sm mt-1">TDS not calculated for variable pay components exceeding exemption limit.</p>
-                                    <div className="mt-3 flex items-center gap-2 text-sm">
-                                       <span className="font-medium text-slate-700">EMP045 - Priya Patel</span>
-                                       <span className="text-slate-400">|</span>
-                                       <span className="text-slate-500">Sales</span>
-                                    </div>
-                                 </div>
-                              </div>
-                              <div className="mt-4 flex gap-3">
-                                 <button className="px-4 py-2 bg-rose-600 text-white rounded-lg text-sm font-bold hover:bg-rose-700 transition-colors flex-1">
-                                    Resolve
-                                 </button>
-                                 <button className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg text-sm font-bold hover:bg-slate-50 transition-colors flex-1">
-                                    View Details
-                                 </button>
-                              </div>
-                           </div>
-                        </div>
+                     <div className="px-6 py-3 flex items-center justify-between gap-3 border-b border-[#EAECF0]">
+                        <p className="text-[12.5px] text-[#475467]">Review and resolve alerts before processing.</p>
+                        <button
+                           onClick={() => setShowCriticalIssuesPanel(false)}
+                           className="px-3 py-1.5 border border-[#D0D5DD] rounded-lg text-[12px] font-medium text-[#344054] hover:bg-[#F9FAFB] inline-flex items-center gap-1.5 shrink-0"
+                        >
+                           <FileText size={13} /> Export Issues
+                        </button>
                      </div>
 
-                     <div className="p-6 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
-                        <button
-                           onClick={() => setShowCriticalIssuesPanel(false)}
-                           className="px-6 py-2.5 bg-white border border-indigo-600 text-indigo-600 rounded-xl font-bold text-sm hover:bg-indigo-50 shadow-sm transition-all"
-                        >
-                           Export Issues
-                        </button>
-                        <button
-                           onClick={() => setShowCriticalIssuesPanel(false)}
-                           className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:bg-indigo-700 shadow-sm transition-all"
-                        >
-                           Skip & Proceed
-                        </button>
+                     <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F9FAFB]">
+                        {[
+                           { initials: 'RS', color: 'bg-[#6172F3]', name: 'Rahul Sharma (EMP001)', msg: 'No salary structure assigned to employee.' },
+                           { initials: 'PP', color: 'bg-[#F04438]', name: 'Priya Patel (EMP045)', msg: 'Bank account details missing.' },
+                        ].map((issue, idx) => (
+                           <div key={idx} className="bg-white border border-[#EAECF0] rounded-xl p-4 space-y-3">
+                              <div className="flex items-start gap-3">
+                                 <div className={`w-8 h-8 rounded-full ${issue.color} text-white text-xs font-semibold flex items-center justify-center shrink-0`}>{issue.initials}</div>
+                                 <div>
+                                    <p className="text-[13px] font-semibold text-[#101828]">{issue.name}</p>
+                                    <p className="text-[12.5px] text-[#475467] mt-0.5">{issue.msg}</p>
+                                 </div>
+                              </div>
+                              <div className="flex justify-end">
+                                 <button
+                                    onClick={() => setShowCriticalIssuesPanel(false)}
+                                    className="px-3.5 py-1.5 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                                 >
+                                    Update <ExternalLink size={12} />
+                                 </button>
+                              </div>
+                           </div>
+                        ))}
+                     </div>
+
+                     <div className="px-5 py-3 bg-white border-t border-[#EAECF0] text-[12px] text-[#D92D20] font-medium">
+                        2 critical issues must be resolved before proceeding.
                      </div>
                   </div>
                </div>
@@ -4473,89 +4971,83 @@ export const RunPayrollModal: React.FC<{
                </div>
             )}
 
-            {/* Add One-Time Component Modal */}
+            {/* Add One Time Variable Component Modal (Staging steps/1218) */}
             {showAddCompModal && addCompTargetId && !readOnly && (
-               <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-                  <div className="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden border border-violet-100">
-                     <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-violet-50/50">
-                        <div className="flex items-center gap-2">
-                           <div>
-                              <h3 className="font-bold text-violet-900 text-sm">Add One-Time Component</h3>
-                              <p className="text-[11px] text-violet-500 font-medium">
-                                 {adjustments.find(a => a.id === addCompTargetId)?.name || ''}
-                              </p>
-                           </div>
-                        </div>
-                        <button onClick={() => { setShowAddCompModal(false); setAddCompName(''); setAddCompAmount(''); setAddCompType('Earning'); }}>
-                           <X size={18} className="text-slate-400 hover:text-slate-600" />
+               <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150">
+                  <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-[#EAECF0]">
+                     <div className="px-6 py-4 border-b border-[#EAECF0] flex justify-between items-center bg-white">
+                        <h3 className="font-semibold text-[#101828] text-[16px]">Add One Time Variable Component</h3>
+                        <button onClick={() => { setShowAddCompModal(false); setAddCompName(''); setAddCompAmount(''); setAddCompType('Earning'); }} className="p-1 text-[#667085] hover:text-[#101828]">
+                           <X size={18} />
                         </button>
                      </div>
                      <div className="p-6 space-y-4">
                         <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Component Type</label>
-                           <div className="flex gap-3">
-                              <label className="flex items-center gap-2 cursor-pointer group flex-1">
-                                 <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${addCompType === 'Earning' ? 'border-emerald-600' : 'border-slate-300 group-hover:border-emerald-300'}`}>
-                                    {addCompType === 'Earning' && <div className="w-2.5 h-2.5 rounded-full bg-emerald-600" />}
-                                 </div>
-                                 <input type="radio" name="compType" className="hidden" checked={addCompType === 'Earning'} onChange={() => { setAddCompType('Earning'); setAddCompName(''); }} />
-                                 <span className={`text-sm font-semibold ${addCompType === 'Earning' ? 'text-emerald-700' : 'text-slate-500'}`}>Earning</span>
+                           <label className="block text-[12.5px] font-medium text-[#344054] mb-2">Component type</label>
+                           <div className="flex gap-6">
+                              <label className="flex items-center gap-2 cursor-pointer">
+                                 <input
+                                    type="radio"
+                                    name="compType"
+                                    checked={addCompType === 'Earning'}
+                                    onChange={() => { setAddCompType('Earning'); setAddCompName(''); }}
+                                    className="text-[#444CE7] focus:ring-[#444CE7] w-4 h-4 cursor-pointer"
+                                 />
+                                 <span className="text-[13px] font-medium text-[#101828]">Earning</span>
                               </label>
-                              <label className="flex items-center gap-2 cursor-pointer group flex-1">
-                                 <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${addCompType === 'Deduction' ? 'border-rose-600' : 'border-slate-300 group-hover:border-rose-300'}`}>
-                                    {addCompType === 'Deduction' && <div className="w-2.5 h-2.5 rounded-full bg-rose-600" />}
-                                 </div>
-                                 <input type="radio" name="compType" className="hidden" checked={addCompType === 'Deduction'} onChange={() => { setAddCompType('Deduction'); setAddCompName(''); }} />
-                                 <span className={`text-sm font-semibold ${addCompType === 'Deduction' ? 'text-rose-700' : 'text-slate-500'}`}>Deduction</span>
+                              <label className="flex items-center gap-2 cursor-pointer">
+                                 <input
+                                    type="radio"
+                                    name="compType"
+                                    checked={addCompType === 'Deduction'}
+                                    onChange={() => { setAddCompType('Deduction'); setAddCompName(''); }}
+                                    className="text-[#444CE7] focus:ring-[#444CE7] w-4 h-4 cursor-pointer"
+                                 />
+                                 <span className="text-[13px] font-medium text-[#101828]">Deduction</span>
                               </label>
                            </div>
                         </div>
                         <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Component Name</label>
-                           <select
-                              value={addCompName}
-                              onChange={(e) => setAddCompName(e.target.value)}
-                              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 bg-white"
-                           >
-                              <option value="">Select Component</option>
-                              {(addCompType === 'Earning' ? EARNING_COMPONENTS : DEDUCTION_COMPONENTS).map(comp => (
-                                 <option key={comp} value={comp}>{comp}</option>
-                              ))}
-                           </select>
-                        </div>
-                        <div>
-                           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">Amount</label>
+                           <label className="block text-[12.5px] font-medium text-[#344054] mb-1.5">Component name <span className="text-[#F04438]">*</span></label>
                            <div className="relative">
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-bold">₹</span>
-                              <input
-                                 type="number"
-                                 value={addCompAmount}
-                                 onChange={(e) => setAddCompAmount(e.target.value)}
-                                 className="w-full pl-7 pr-3 py-2 border border-slate-200 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
-                                 placeholder="0.00"
-                              />
+                              <select
+                                 value={addCompName}
+                                 onChange={(e) => setAddCompName(e.target.value)}
+                                 className="w-full px-3.5 py-2 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7] bg-white appearance-none pr-9"
+                              >
+                                 <option value="">Select component</option>
+                                 {(addCompType === 'Earning' ? EARNING_COMPONENTS : DEDUCTION_COMPONENTS).map(comp => (
+                                    <option key={comp} value={comp}>{comp}</option>
+                                 ))}
+                              </select>
+                              <ChevronDown size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" />
                            </div>
                         </div>
-                        {addCompName && addCompAmount && (
-                           <div className={`px-3 py-2 rounded-lg text-xs font-bold border ${addCompType === 'Earning' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
-                              {addCompType === 'Earning' ? '+' : '−'}₹{parseFloat(addCompAmount || '0').toLocaleString()} will be {addCompType === 'Earning' ? 'added to' : 'deducted from'} Net Pay
-                           </div>
-                        )}
-                     </div>
-                     <div className="p-4 bg-slate-50 border-t border-slate-100 flex gap-3 justify-end">
-                        <button
-                           onClick={() => { setShowAddCompModal(false); setAddCompName(''); setAddCompAmount(''); setAddCompType('Earning'); }}
-                           className="px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg text-sm font-medium hover:bg-slate-50"
-                        >
-                           Cancel
-                        </button>
-                        <button
-                           onClick={handleAddCustomComponent}
-                           disabled={!addCompName.trim() || !addCompAmount}
-                           className="px-4 py-2 bg-[#444CE7] text-white rounded-lg text-sm font-medium hover:bg-[#444CE7]/90 disabled:opacity-50 shadow-sm"
-                        >
-                           Add
-                        </button>
+                        <div>
+                           <label className="block text-[12.5px] font-medium text-[#344054] mb-1.5">Amount <span className="text-[#F04438]">*</span></label>
+                           <input
+                              type="number"
+                              value={addCompAmount}
+                              onChange={(e) => setAddCompAmount(e.target.value)}
+                              className="w-full px-3.5 py-2 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7]"
+                              placeholder="Enter amount"
+                           />
+                        </div>
+                        <div className="flex gap-3 pt-1">
+                           <button
+                              onClick={() => { setShowAddCompModal(false); setAddCompName(''); setAddCompAmount(''); setAddCompType('Earning'); }}
+                              className="flex-1 py-2.5 bg-white border border-[#D0D5DD] text-[#344054] rounded-lg text-[13px] font-medium hover:bg-[#F9FAFB]"
+                           >
+                              Cancel
+                           </button>
+                           <button
+                              onClick={handleAddCustomComponent}
+                              disabled={!addCompName.trim() || !addCompAmount}
+                              className="flex-1 py-2.5 bg-[#444CE7] text-white rounded-lg text-[13px] font-medium hover:bg-[#3538CD] disabled:bg-[#EAECF0] disabled:text-[#98A2B3]"
+                           >
+                              Confirm
+                           </button>
+                        </div>
                      </div>
                   </div>
                </div>
@@ -4707,25 +5199,24 @@ export const RunPayrollModal: React.FC<{
                </div>
             )}
             {showStep3ConfirmDialog && (
-               <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-                  <div className="bg-white rounded-lg shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
-                     <div className="p-6 border-b border-slate-100 flex items-center gap-3 bg-blue-50">
-                        <div className="p-2 bg-blue-100 text-blue-600 rounded-xl">
+               <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150">
+                  <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-[#EAECF0]">
+                     <div className="flex items-start justify-between mb-3">
+                        <div className="w-10 h-10 rounded-full bg-[#EEF4FF] text-[#444CE7] flex items-center justify-center">
                            <Info size={20} />
                         </div>
-                        <div>
-                           <h3 className="font-extrabold text-slate-800 text-base">Confirm Completion</h3>
-                        </div>
+                        <button onClick={() => setShowStep3ConfirmDialog(false)} className="text-[#667085] hover:text-[#101828] p-1">
+                           <X size={18} />
+                        </button>
                      </div>
-                     <div className="p-8 space-y-6">
-                        <p className="text-slate-600 leading-relaxed font-medium">
-                           Are you sure you want to continue to next step and mark this step as complete?
-                        </p>
-                     </div>
-                     <div className="p-4 bg-slate-50 border-t border-slate-100 flex gap-3 justify-end">
+                     <h3 className="text-[16px] font-semibold text-[#101828]">Confirm Completion</h3>
+                     <p className="text-[13px] text-[#475467] mt-1.5 leading-relaxed">
+                        Are you sure you want to continue to next step and mark this step as complete?
+                     </p>
+                     <div className="flex gap-3 mt-6">
                         <button
                            onClick={() => setShowStep3ConfirmDialog(false)}
-                           className="px-6 py-2 bg-white border border-slate-200 text-slate-600 rounded-md font-bold text-sm hover:bg-slate-50 transition-colors"
+                           className="flex-1 py-2 border border-[#D0D5DD] rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
                         >
                            No
                         </button>
@@ -4734,7 +5225,7 @@ export const RunPayrollModal: React.FC<{
                               setCurrentStep(3);
                               setShowStep3ConfirmDialog(false);
                            }}
-                           className="px-8 py-2 bg-blue-600 text-white rounded-md font-bold text-sm hover:bg-blue-700 shadow-md shadow-blue-200/50 transition-all"
+                           className="flex-1 py-2 bg-[#444CE7] text-white rounded-lg text-[13px] font-medium hover:bg-[#3538CD]"
                         >
                            Yes
                         </button>
@@ -4743,61 +5234,46 @@ export const RunPayrollModal: React.FC<{
                </div>
             )}
             {showStep4BackConfirmDialog && (
-               <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-                  <div className="bg-white rounded-lg shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
-                     <div className="p-6 border-b border-slate-100 flex items-center gap-3 bg-rose-50">
-                        <div className="p-2 bg-rose-100 text-rose-600 rounded-xl">
+               <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150">
+                  <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-[#EAECF0]">
+                     <div className="flex items-start justify-between mb-3">
+                        <div className="w-10 h-10 rounded-full bg-[#FEF3F2] text-[#D92D20] flex items-center justify-center">
                            <AlertTriangle size={20} />
                         </div>
-                        <div>
-                           <h3 className="font-extrabold text-slate-800 text-base">Confirm Go Back</h3>
-                        </div>
-                     </div>
-                     <div className="p-8 space-y-6">
-                        <p className="text-slate-600 leading-relaxed font-medium">
-                           Are you sure you want to go back to previous screen, going back will discard your unsaved changes.
-                        </p>
-                     </div>
-                     <div className="p-4 bg-slate-50 border-t border-slate-100 flex gap-3 justify-end">
-                        <button
-                           onClick={() => setShowStep4BackConfirmDialog(false)}
-                           className="px-6 py-2 bg-white border border-slate-200 text-slate-600 rounded-md font-bold text-sm hover:bg-slate-50 transition-colors"
-                        >
-                           No
+                        <button onClick={() => setShowStep4BackConfirmDialog(false)} className="text-[#667085] hover:text-[#101828] p-1">
+                           <X size={18} />
                         </button>
-                        <button
-                           onClick={() => {
-                              setCurrentStep(2);
-                              setShowStep4BackConfirmDialog(false);
-                           }}
-                           className="px-8 py-2 bg-rose-600 text-white rounded-md font-bold text-sm hover:bg-rose-700 shadow-md shadow-rose-200/50 transition-all"
-                        >
-                           Yes
-                        </button>
+                     </div>
+                     <h3 className="text-[16px] font-semibold text-[#101828]">Confirm Go Back</h3>
+                     <p className="text-[13px] text-[#475467] mt-1.5 leading-relaxed">
+                        Going back will require recalculating the payroll, and any adjustments made so far will be removed. Are you sure you want to continue?
+                     </p>
+                     <div className="flex gap-3 mt-6">
+                        <button onClick={() => setShowStep4BackConfirmDialog(false)} className="flex-1 py-2 border border-[#D0D5DD] rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]">No</button>
+                        <button onClick={() => { setCurrentStep(2); setShowStep4BackConfirmDialog(false); }} className="flex-1 py-2 bg-[#D92D20] text-white rounded-lg text-[13px] font-medium hover:bg-[#B42318]">Yes</button>
                      </div>
                   </div>
                </div>
             )}
             {showStep4NextConfirmDialog && (
-               <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-                  <div className="bg-white rounded-lg shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
-                     <div className="p-6 border-b border-slate-100 flex items-center gap-3 bg-blue-50">
-                        <div className="p-2 bg-blue-100 text-blue-600 rounded-xl">
+               <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150">
+                  <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-[#EAECF0]">
+                     <div className="flex items-start justify-between mb-3">
+                        <div className="w-10 h-10 rounded-full bg-[#EEF4FF] text-[#444CE7] flex items-center justify-center">
                            <Info size={20} />
                         </div>
-                        <div>
-                           <h3 className="font-extrabold text-slate-800 text-base">Confirm Completion</h3>
-                        </div>
+                        <button onClick={() => setShowStep4NextConfirmDialog(false)} className="text-[#667085] hover:text-[#101828] p-1">
+                           <X size={18} />
+                        </button>
                      </div>
-                     <div className="p-8 space-y-6">
-                        <p className="text-slate-600 leading-relaxed font-medium">
-                           Are you sure you want to continue to next step and mark this step as complete?
-                        </p>
-                     </div>
-                     <div className="p-4 bg-slate-50 border-t border-slate-100 flex gap-3 justify-end">
+                     <h3 className="text-[16px] font-semibold text-[#101828]">Confirm Completion</h3>
+                     <p className="text-[13px] text-[#475467] mt-1.5 leading-relaxed">
+                        Are you sure you want to continue to next step and mark this step as complete?
+                     </p>
+                     <div className="flex gap-3 mt-6">
                         <button
                            onClick={() => setShowStep4NextConfirmDialog(false)}
-                           className="px-6 py-2 bg-white border border-slate-200 text-slate-600 rounded-md font-bold text-sm hover:bg-slate-50 transition-colors"
+                           className="flex-1 py-2 border border-[#D0D5DD] rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]"
                         >
                            No
                         </button>
@@ -4806,7 +5282,7 @@ export const RunPayrollModal: React.FC<{
                               setCurrentStep(4);
                               setShowStep4NextConfirmDialog(false);
                            }}
-                           className="px-8 py-2 bg-blue-600 text-white rounded-md font-bold text-sm hover:bg-blue-700 shadow-md shadow-blue-200/50 transition-all"
+                           className="flex-1 py-2 bg-[#444CE7] text-white rounded-lg text-[13px] font-medium hover:bg-[#3538CD]"
                         >
                            Yes
                         </button>
@@ -4814,38 +5290,39 @@ export const RunPayrollModal: React.FC<{
                   </div>
                </div>
             )}
+            {fnfDrawerEmployee && (
+               <FnfChecklistDrawer
+                  employee={fnfDrawerEmployee}
+                  readOnly={readOnly || currentStep >= 4}
+                  onSaveItem={(item) => saveFnfChecklistItem(fnfDrawerEmployee, item)}
+                  onClose={() => setFnfDrawerEmpId(null)}
+               />
+            )}
+            {fnfPendingModal && (
+               <FnfPendingWarningModal
+                  employees={fnfEmployees}
+                  onCancel={() => setFnfPendingModal(null)}
+                  onContinue={() => { setCurrentStep(4); setFnfPendingModal(null); }}
+               />
+            )}
             {showStep5BackConfirmDialog && (
-               <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-                  <div className="bg-white rounded-lg shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
-                     <div className="p-6 border-b border-slate-100 flex items-center gap-3 bg-rose-50">
-                        <div className="p-2 bg-rose-100 text-rose-600 rounded-xl">
+               <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150">
+                  <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-[#EAECF0]">
+                     <div className="flex items-start justify-between mb-3">
+                        <div className="w-10 h-10 rounded-full bg-[#FEF3F2] text-[#D92D20] flex items-center justify-center">
                            <AlertTriangle size={20} />
                         </div>
-                        <div>
-                           <h3 className="font-extrabold text-slate-800 text-base">Confirm Go Back</h3>
-                        </div>
-                     </div>
-                     <div className="p-8 space-y-6">
-                        <p className="text-slate-600 leading-relaxed font-medium">
-                           Are you sure you want to go back to previous screen, going back will discard your unsaved changes.
-                        </p>
-                     </div>
-                     <div className="p-4 bg-slate-50 border-t border-slate-100 flex gap-3 justify-end">
-                        <button
-                           onClick={() => setShowStep5BackConfirmDialog(false)}
-                           className="px-6 py-2 bg-white border border-slate-200 text-slate-600 rounded-md font-bold text-sm hover:bg-slate-50 transition-colors"
-                        >
-                           No
+                        <button onClick={() => setShowStep5BackConfirmDialog(false)} className="text-[#667085] hover:text-[#101828] p-1">
+                           <X size={18} />
                         </button>
-                        <button
-                           onClick={() => {
-                              setCurrentStep(3);
-                              setShowStep5BackConfirmDialog(false);
-                           }}
-                           className="px-8 py-2 bg-rose-600 text-white rounded-md font-bold text-sm hover:bg-rose-700 shadow-md shadow-rose-200/50 transition-all"
-                        >
-                           Yes
-                        </button>
+                     </div>
+                     <h3 className="text-[16px] font-semibold text-[#101828]">Confirm Go Back</h3>
+                     <p className="text-[13px] text-[#475467] mt-1.5 leading-relaxed">
+                        Going back will require recalculating the payroll, and any adjustments made so far will be removed. Are you sure you want to continue?
+                     </p>
+                     <div className="flex gap-3 mt-6">
+                        <button onClick={() => setShowStep5BackConfirmDialog(false)} className="flex-1 py-2 border border-[#D0D5DD] rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB]">No</button>
+                        <button onClick={() => { setCurrentStep(3); setShowStep5BackConfirmDialog(false); }} className="flex-1 py-2 bg-[#D92D20] text-white rounded-lg text-[13px] font-medium hover:bg-[#B42318]">Yes</button>
                      </div>
                   </div>
                </div>
@@ -5205,10 +5682,7 @@ export const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOp
 
    const handleNext = () => {
       if (step === 1) {
-         if (!file) {
-            alert("Please upload an Excel file to proceed.");
-            return;
-         }
+         if (!file) return;
          setStep(2);
          setIsUploading(true);
          setUploadProgress(0);
@@ -5216,7 +5690,7 @@ export const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOp
 
          let progress = 0;
          const interval = setInterval(() => {
-            progress += 10;
+            progress += 20;
             if (progress >= 100) {
                setUploadProgress(100);
                setIsUploading(false);
@@ -5224,9 +5698,7 @@ export const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOp
             } else {
                setUploadProgress(progress);
             }
-         }, 150);
-      } else if (step === 2) {
-         setStep(3);
+         }, 100);
       }
    };
 
@@ -5237,46 +5709,54 @@ export const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOp
    };
 
    return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col max-h-[90vh] border border-slate-100 animate-in zoom-in-95 duration-200">
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-white">
-               <h3 className="font-bold text-slate-800 text-lg">Import Variable Pay - Create new records</h3>
-               <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full text-slate-400 transition-colors">
-                  <X size={20} />
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150">
+         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[92vh] border border-[#EAECF0] animate-in zoom-in-95 duration-200">
+            {/* Header (Staging Import Variable Components - steps/1177) */}
+            <div className="px-6 py-4 border-b border-[#EAECF0] flex justify-between items-center bg-white">
+               <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-[#444CE7] text-white flex items-center justify-center shrink-0">
+                     <FileText size={16} />
+                  </div>
+                  <div>
+                     <div className="flex items-center gap-2.5">
+                        <h3 className="font-semibold text-[#101828] text-[15px]">Import <span className="text-[#444CE7]">Variable Components</span></h3>
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] border border-[#C7D7FE] text-[11px] font-medium text-[#3538CD]">Step {Math.min(step, 2)} of 2</span>
+                     </div>
+                     <p className="text-[12px] text-[#667085] mt-0.5">Select your import method and upload a spreadsheet to get started.</p>
+                  </div>
+               </div>
+               <button onClick={onClose} className="w-8 h-8 border border-[#D0D5DD] hover:bg-[#F9FAFB] rounded-lg text-[#667085] hover:text-[#101828] flex items-center justify-center transition-colors">
+                  <X size={16} />
                </button>
             </div>
 
-            {/* Stepper */}
-            <div className="px-12 py-8 bg-white border-b border-slate-100">
-               <div className="flex items-center justify-between max-w-2xl mx-auto relative">
-                  <div className="absolute top-4 left-0 w-full h-0.5 bg-slate-200 -translate-y-1/2 -z-10"></div>
+            {/* 2-Step Stepper (Staging steps/1177) */}
+            <div className="px-16 py-5 bg-white border-b border-[#EAECF0]">
+               <div className="flex items-center justify-between max-w-4xl mx-auto relative">
+                  <div className="absolute top-3.5 left-12 right-12 h-px bg-[#EAECF0] -z-0"></div>
                   {[
-                     { id: 1, label: 'Prepare' },
-                     { id: 2, label: 'Upload' },
-                     { id: 3, label: 'Results' }
+                     { id: 1, label: 'Upload File' },
+                     { id: 2, label: 'Import Results' }
                   ].map((s) => {
                      const isActive = step === s.id;
                      const isCompleted = step > s.id;
                      return (
-                        <div key={s.id} className="flex flex-col items-center gap-2 relative bg-white px-6 z-10">
-                           <div className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all ${
-                              isActive ? 'border-blue-600 bg-white ring-4 ring-blue-50' :
-                              isCompleted ? 'border-blue-600 bg-blue-600 text-white' :
-                              'border-slate-200 bg-white text-slate-300'
+                        <div key={s.id} className="flex flex-col items-center gap-1.5 relative bg-white px-4 z-10">
+                           <div className={`w-6 h-6 rounded-full flex items-center justify-center border transition-all ${
+                              isCompleted ? 'border-[#444CE7] bg-[#444CE7] text-white' :
+                              isActive ? 'border-[#444CE7] bg-white ring-2 ring-[#EEF4FF]' :
+                              'border-[#D0D5DD] bg-white'
                            }`}>
                               {isCompleted ? (
-                                 <Check size={16} strokeWidth={3} />
+                                 <Check size={13} strokeWidth={2.5} />
                               ) : isActive ? (
-                                 <div className="w-3.5 h-3.5 bg-blue-600 rounded-full" />
+                                 <div className="w-2.5 h-2.5 bg-[#444CE7] rounded-full" />
                               ) : (
-                                 <span className="text-xs font-bold text-slate-300">{s.id}</span>
+                                 <div className="w-2 h-2 bg-[#EAECF0] rounded-full" />
                               )}
                            </div>
-                           <span className={`text-xs font-bold transition-all ${
-                              isActive ? 'text-blue-600 font-extrabold' :
-                              isCompleted ? 'text-blue-600' :
-                              'text-slate-400 font-medium'
+                           <span className={`text-[12px] font-medium ${
+                              isActive || isCompleted ? 'text-[#3538CD]' : 'text-[#667085]'
                            }`}>
                               {s.label}
                            </span>
@@ -5287,188 +5767,196 @@ export const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOp
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto p-8 flex flex-col bg-white">
+            <div className="flex-1 overflow-y-auto p-6 flex flex-col bg-white">
                {step === 1 && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-12 min-h-[300px]">
-                     {/* Left side */}
-                     <div className="space-y-6 flex flex-col justify-center">
-                        <div className="text-sm text-slate-600">
-                           Download a{' '}
-                           <span onClick={handleDownloadSample} className="text-blue-600 font-bold hover:underline cursor-pointer">
-                              Sample File
-                           </span>.
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start max-w-4xl mx-auto w-full py-2">
+                     {/* Left side: Drag & drop zone */}
+                     <div
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                           e.preventDefault();
+                           if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                              setFile(e.dataTransfer.files[0]);
+                           }
+                        }}
+                        className="border border-[#EAECF0] rounded-xl bg-[#F9FAFB]/70 p-8 flex flex-col items-center justify-center text-center min-h-[260px]"
+                     >
+                        <div className="w-10 h-10 rounded-lg bg-[#EEF4FF] text-[#444CE7] flex items-center justify-center mb-3">
+                           <FileText size={18} />
+                        </div>
+                        <p className="text-[13px] font-semibold text-[#101828]">Drag &amp; drop your file here</p>
+                        <p className="text-[12px] text-[#667085] mt-1 mb-4">or click the button below to browse from your computer</p>
+                        <button
+                           type="button"
+                           onClick={handleUploadClick}
+                           className="px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[12.5px] font-medium transition-colors"
+                        >
+                           Browse Files
+                        </button>
+                        <input
+                           type="file"
+                           ref={fileInputRef}
+                           onChange={handleFileChange}
+                           className="hidden"
+                           accept=".xlsx,.xls,.csv"
+                        />
+                        <p className="text-[11px] font-medium text-[#B42318] mt-3">
+                           Max file size: 10 MB. Accepted formats: .xlsx and .xls.
+                        </p>
+                        {file && (
+                           <div className="mt-3 px-3 py-1.5 rounded-lg bg-white border border-[#D0D5DD] text-[12px] text-[#344054] inline-flex items-center gap-1.5">
+                              <Check className="text-[#067647]" size={13} strokeWidth={2.5} />
+                              <span className="font-medium truncate max-w-[220px]">{file.name}</span>
+                           </div>
+                        )}
+                     </div>
+
+                     {/* Right side: Sample Template + Instructions + Override checkbox */}
+                     <div className="space-y-4">
+                        <div className="border border-[#EAECF0] rounded-xl p-4 space-y-3 bg-white">
+                           <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-lg bg-[#444CE7] text-white flex items-center justify-center shrink-0">
+                                 <FileText size={15} />
+                              </div>
+                              <div>
+                                 <p className="text-[13px] font-semibold text-[#101828]">Sample Template</p>
+                                 <p className="text-[11.5px] text-[#667085]">Pre-formatted Excel file</p>
+                              </div>
+                           </div>
+                           <button
+                              type="button"
+                              onClick={handleDownloadSample}
+                              className="w-full py-2 border border-[#D0D5DD] hover:bg-[#F9FAFB] rounded-lg text-[12.5px] font-medium text-[#3538CD] inline-flex items-center justify-center gap-1.5 transition-colors"
+                           >
+                              <Download size={14} /> Download Template
+                           </button>
                         </div>
 
-                        <div className="space-y-4">
-                           <div 
-                              onClick={handleUploadClick}
-                              className="w-full py-3.5 text-center border border-blue-200 bg-blue-50/40 hover:bg-blue-50/60 rounded-lg cursor-pointer transition-all flex items-center justify-center font-bold text-blue-700 text-sm"
-                           >
-                              Upload Excel File <span className="text-rose-500 ml-1">*</span>
-                              <input
-                                 type="file"
-                                 ref={fileInputRef}
-                                 onChange={handleFileChange}
-                                 className="hidden"
-                                 accept=".xlsx,.xls,.csv"
+                        <div className="border border-[#EAECF0] rounded-xl p-4 space-y-2.5 bg-white">
+                           <h4 className="font-semibold text-[#101828] text-[13px]">Instructions</h4>
+                           <ul className="space-y-2">
+                              {[
+                                 <>The sample file lists only the employees included in this payroll. Rows for any other employee will be ignored.</>,
+                                 <>It has a column for each active earning and deduction variable component effective on or before this payroll month.</>,
+                                 <>You can delete the component columns you do not need. Do not rename the remaining column headers.</>,
+                                 <>Columns indicated in <span className="text-[#D92D20] font-medium">red color</span> are mandatory fields.</>,
+                                 <>If a component already exists for an employee, it will not be imported unless &quot;Override the existing data&quot; is checked.</>
+                              ].map((text, i) => (
+                                 <li key={i} className="flex gap-2.5 text-[11.5px] text-[#475467] leading-relaxed">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#C7D7FE] mt-1.5 shrink-0" />
+                                    <span>{text}</span>
+                                 </li>
+                              ))}
+                           </ul>
+                        </div>
+
+                        <label className="inline-flex items-center gap-2 text-[12.5px] font-medium text-[#344054] cursor-pointer select-none pt-1">
+                           <input
+                              type="checkbox"
+                              checked={sendOnboardingEmails}
+                              onChange={(e) => setSendOnboardingEmails(e.target.checked)}
+                              className="w-4 h-4 rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7]"
+                           />
+                           Override the existing data.
+                        </label>
+                     </div>
+                  </div>
+               )}
+
+               {step === 2 && isUploading && (
+                  <div className="flex-1 flex flex-col items-center justify-center min-h-[280px]">
+                     <div className="w-full max-w-xl space-y-6 animate-in fade-in duration-300">
+                        <div className="bg-[#EEF4FF] border border-[#C7D7FE] rounded-xl p-4 flex items-start gap-3.5">
+                           <div className="p-1 bg-white rounded-full text-[#444CE7] shrink-0 mt-0.5">
+                              <Info size={16} />
+                           </div>
+                           <div className="text-[13px] text-[#3538CD] leading-relaxed font-medium">
+                              Uploading &amp; processing <span className="font-semibold font-mono">{file?.name || 'variable_pay_adjustments.xlsx'}</span>...
+                           </div>
+                        </div>
+
+                        <div className="space-y-2">
+                           <div className="flex justify-between text-xs font-semibold text-[#475467]">
+                              <span>Processing spreadsheet</span>
+                              <span>{uploadProgress}%</span>
+                           </div>
+                           <div className="w-full h-2 bg-[#F2F4F7] rounded-full overflow-hidden">
+                              <div
+                                 className="h-full bg-[#444CE7] rounded-full transition-all duration-150"
+                                 style={{ width: `${uploadProgress}%` }}
                               />
                            </div>
-
-                           {file && (
-                              <div className="mt-2 text-xs text-slate-500 flex items-center gap-1.5 animate-in fade-in">
-                                 <Check className="text-emerald-600" size={14} strokeWidth={3} />
-                                 Selected: <span className="font-semibold text-slate-700">{file.name}</span>
-                              </div>
-                           )}
                         </div>
-                     </div>
-
-                     {/* Right side - Instructions */}
-                     <div className="border-l border-slate-100 pl-12 flex flex-col justify-center space-y-4">
-                        <h4 className="font-bold text-slate-800 text-sm">Instructions:</h4>
-                        <ul className="space-y-3.5">
-                           {[
-                              "Do not change the column names provided in the sample Excel template.",
-                              "Columns indicated in red color are mandatory fields.",
-                              "Ensure to follow correct data types for each column.",
-                              "Once the import is complete, verify that the data has been accurately imported. Cross-check a few records to ensure consistency."
-                           ].map((text, i) => (
-                              <li key={i} className="flex gap-3 text-xs text-slate-500 leading-relaxed font-medium">
-                                 <span className="text-slate-300 transform translate-y-1 select-none">•</span>
-                                 <span>{text}</span>
-                              </li>
-                           ))}
-                        </ul>
                      </div>
                   </div>
                )}
 
-               {step === 2 && (
-                  <div className="flex-1 flex flex-col items-center justify-center min-h-[300px]">
-                     {isUploading ? (
-                        <div className="w-full max-w-xl space-y-6 animate-in fade-in duration-300">
-                           <div className="bg-indigo-50/50 border border-indigo-200 rounded-xl p-4 flex items-start gap-3.5 shadow-sm">
-                              <div className="p-1 bg-indigo-100 rounded-full text-indigo-600 shrink-0 mt-0.5">
-                                 <Info size={18} />
-                              </div>
-                              <div className="text-sm text-indigo-800 leading-relaxed font-medium">
-                                 We're currently uploading your file <span className="font-bold font-mono">'{file?.name || 'employees_compensation_sample.xlsx'}'</span>.
-                                 <br />
-                                 <span className="text-indigo-600 font-normal mt-0.5 block">Please be patient while we fully process your data. This could take some time to complete.</span>
-                              </div>
-                           </div>
-
-                           <div className="space-y-2">
-                              <div className="flex justify-between text-xs font-bold text-slate-500 uppercase">
-                                 <span>Uploading & Processing</span>
-                                 <span>{uploadProgress}%</span>
-                              </div>
-                              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                                 <div 
-                                    className="h-full bg-indigo-600 rounded-full transition-all duration-150"
-                                    style={{ width: `${uploadProgress}%` }}
-                                 />
-                              </div>
-                           </div>
-                           
-                           <div className="flex justify-center items-center py-6">
-                              <div className="relative w-12 h-12 animate-spin">
-                                 {[...Array(12)].map((_, i) => (
-                                    <div
-                                       key={i}
-                                       className="absolute w-2 h-2 bg-indigo-500 rounded-full"
-                                       style={{
-                                          top: `${50 + 40 * Math.sin((i * 2 * Math.PI) / 12)}%`,
-                                          left: `${50 + 40 * Math.cos((i * 2 * Math.PI) / 12)}%`,
-                                          transform: 'translate(-50%, -50%)',
-                                          opacity: 0.15 + (i * 0.85) / 11,
-                                       }}
-                                    />
-                                 ))}
-                              </div>
-                           </div>
+               {step === 2 && !isUploading && (
+                  <div className="flex-1 flex flex-col max-w-5xl mx-auto w-full space-y-5 min-h-[280px] animate-in fade-in duration-300">
+                     <div className="w-full bg-[#ECFDF3] border border-[#ABEFC6] rounded-xl p-3.5 flex items-center gap-3">
+                        <div className="p-1 bg-white rounded-full text-[#067647] shrink-0">
+                           <CheckCircle size={16} />
                         </div>
-                     ) : (
-                        <div className="space-y-6 text-center animate-in fade-in duration-300">
-                           <div className="w-16 h-16 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center mx-auto animate-bounce">
-                              <Check size={32} strokeWidth={3} />
-                           </div>
-                           <div>
-                              <h4 className="text-lg font-bold text-slate-800">File Processed Successfully!</h4>
-                              <p className="text-sm text-slate-500 mt-2">File name: <span className="font-semibold text-slate-700 font-mono">{file?.name}</span></p>
-                              <p className="text-xs text-slate-400 mt-1">Ready for database integration.</p>
-                           </div>
-                        </div>
-                     )}
-                  </div>
-               )}
-
-               {step === 3 && (
-                  <div className="flex-1 flex flex-col max-w-5xl mx-auto w-full space-y-6 min-h-[300px] animate-in fade-in duration-300">
-                     <div className="w-full bg-emerald-50/50 border border-emerald-200 rounded-xl p-4 flex items-center gap-3.5 shadow-sm">
-                        <div className="p-1 bg-emerald-100 rounded-full text-emerald-600 shrink-0">
-                           <CheckCircle size={18} />
-                        </div>
-                        <div className="text-sm font-semibold text-emerald-800">
+                        <div className="text-[13px] font-semibold text-[#067647]">
                            All records imported successfully!
                         </div>
                      </div>
 
-                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="border border-slate-200 bg-white rounded-xl p-6 flex items-center gap-5 shadow-sm">
-                           <div className="w-14 h-14 bg-emerald-50 rounded-full flex items-center justify-center text-emerald-600 border border-emerald-100/50 shrink-0">
-                              <Check size={24} strokeWidth={3} />
+                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="border border-[#EAECF0] bg-white rounded-xl p-5 flex items-center gap-4">
+                           <div className="w-11 h-11 bg-[#ECFDF3] rounded-full flex items-center justify-center text-[#067647] shrink-0">
+                              <Check size={20} strokeWidth={2.5} />
                            </div>
-                           <div className="text-sm font-bold text-slate-700 leading-tight">
+                           <div className="text-[13px] font-semibold text-[#101828]">
                               {parsedData.length > 0 ? parsedData.length : 5} record(s) imported successfully.
                            </div>
                         </div>
 
-                        <div className="border border-slate-200 bg-white rounded-xl p-6 flex items-center gap-5 shadow-sm">
-                           <div className="w-14 h-14 bg-rose-50 rounded-full flex items-center justify-center text-rose-600 border border-rose-100/50 shrink-0">
-                              <X size={24} strokeWidth={3} />
+                        <div className="border border-[#EAECF0] bg-white rounded-xl p-5 flex items-center gap-4">
+                           <div className="w-11 h-11 bg-[#FEF3F2] rounded-full flex items-center justify-center text-[#D92D20] shrink-0">
+                              <X size={20} strokeWidth={2.5} />
                            </div>
-                           <div className="text-sm font-bold text-slate-700 leading-tight">
+                           <div className="text-[13px] font-semibold text-[#101828]">
                               0 record(s) failed to import.
                            </div>
                         </div>
                      </div>
 
                      {parsedData.length > 0 && (
-                        <div className="flex-1 flex flex-col space-y-3">
-                           <h4 className="text-sm font-bold text-slate-800">Imported Employee Data:</h4>
-                           <div className="border border-slate-200 bg-white rounded-xl overflow-hidden shadow-sm">
-                              <div className="overflow-x-auto overflow-y-auto max-h-[300px]">
+                        <div className="flex-1 flex flex-col space-y-2.5">
+                           <h4 className="text-[13px] font-semibold text-[#101828]">Imported Employee Data</h4>
+                           <div className="border border-[#EAECF0] bg-white rounded-xl overflow-hidden">
+                              <div className="overflow-x-auto overflow-y-auto max-h-[260px]">
                                  <table className="w-full text-left text-xs border-collapse table-auto">
-                                    <thead className="bg-slate-50 text-[10px] uppercase font-black text-slate-400 sticky top-0 z-10 border-b border-slate-200 tracking-wider">
+                                    <thead className="bg-[#F9FAFB] text-[11px] font-semibold text-[#475467] sticky top-0 z-10 border-b border-[#EAECF0]">
                                        <tr>
                                           {parsedHeaders.map((header, i) => (
-                                             <th key={i} className="px-4 py-3 whitespace-nowrap">{header}</th>
+                                             <th key={i} className="px-4 py-2.5 whitespace-nowrap">{header}</th>
                                           ))}
                                        </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100">
+                                    <tbody className="divide-y divide-[#EAECF0]">
                                        {parsedData.map((row, i) => (
-                                          <tr key={i} className="hover:bg-slate-50 transition-colors">
+                                          <tr key={i} className="hover:bg-[#F9FAFB] transition-colors">
                                              {parsedHeaders.map((header, j) => {
                                                 const val = row[header];
                                                 const normalizedHeader = header.trim().toLowerCase();
-                                                const isMetadata = 
-                                                   normalizedHeader === 'sr. no.' || 
-                                                   normalizedHeader === 'sr.no.' || 
-                                                   normalizedHeader === 'sr no' || 
+                                                const isMetadata =
+                                                   normalizedHeader === 'sr. no.' ||
+                                                   normalizedHeader === 'sr.no.' ||
+                                                   normalizedHeader === 'sr no' ||
                                                    normalizedHeader === 'sr no.' ||
-                                                   normalizedHeader === 'employee name' || 
+                                                   normalizedHeader === 'employee name' ||
                                                    normalizedHeader === 'employee code' ||
                                                    normalizedHeader === 'name' ||
                                                    normalizedHeader === 'code';
-                                                
-                                                const displayVal = isMetadata 
-                                                   ? (val !== undefined && val !== null ? String(val) : "") 
+
+                                                const displayVal = isMetadata
+                                                   ? (val !== undefined && val !== null ? String(val) : "")
                                                    : (val === undefined || val === null || String(val).trim() === "" ? "0" : String(val));
-                                                
+
                                                 return (
-                                                   <td key={j} className="px-4 py-3 text-slate-700 font-medium whitespace-nowrap">
+                                                   <td key={j} className="px-4 py-2.5 text-[#344054] font-medium whitespace-nowrap">
                                                       {displayVal}
                                                    </td>
                                                 );
@@ -5487,56 +5975,40 @@ export const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOp
 
             {/* Footer */}
             {!isUploading && (
-                <div className="px-8 py-6 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
-                   {step === 1 && (
-                      <>
-                         <button 
-                            onClick={onClose} 
-                            className="px-10 py-2.5 border border-slate-200 bg-white text-slate-600 rounded-lg font-bold text-sm hover:bg-slate-50 transition-colors"
-                         >
-                            Cancel
-                         </button>
-                         <button 
-                            onClick={handleNext}
-                            className="px-10 py-2.5 bg-blue-600 text-white rounded-lg font-bold text-sm hover:bg-blue-700 shadow-md shadow-blue-100 transition-all"
-                         >
-                            Next
-                         </button>
-                      </>
-                   )}
+               <div className="px-6 py-4 border-t border-[#EAECF0] bg-white flex justify-end gap-3">
+                  {step === 1 && (
+                     <button
+                        onClick={handleNext}
+                        disabled={!file}
+                        className="px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] disabled:bg-[#C7D7FE] disabled:cursor-not-allowed text-white rounded-lg font-medium text-[13px] transition-colors"
+                     >
+                        Import Variable Components
+                     </button>
+                  )}
 
-                   {step === 2 && (
-                      <>
-                         <button 
-                            onClick={handleBack} 
-                            className="px-10 py-2.5 border border-slate-200 bg-white text-slate-600 rounded-lg font-bold text-sm hover:bg-slate-50 transition-colors"
-                         >
-                            Back
-                         </button>
-                         <button 
-                            onClick={handleNext}
-                            className="px-10 py-2.5 bg-blue-600 text-white rounded-lg font-bold text-sm hover:bg-blue-700 shadow-md shadow-blue-100 transition-all"
-                         >
-                            Next
-                         </button>
-                      </>
-                   )}
-
-                   {step === 3 && (
-                      <button 
-                         onClick={() => {
-                            if (onImport) {
-                               onImport(parsedData, parsedHeaders);
-                            }
-                            onClose();
-                         }} 
-                         className="px-10 py-2.5 bg-blue-600 text-white rounded-lg font-bold text-sm hover:bg-blue-700 shadow-md shadow-blue-100 transition-all"
-                      >
-                         Done
-                      </button>
-                   )}
-                </div>
-             )}
+                  {step === 2 && (
+                     <>
+                        <button
+                           onClick={handleBack}
+                           className="px-4 py-2 border border-[#D0D5DD] bg-white text-[#344054] rounded-lg font-medium text-[13px] hover:bg-[#F9FAFB] transition-colors"
+                        >
+                           Back
+                        </button>
+                        <button
+                           onClick={() => {
+                              if (onImport) {
+                                 onImport(parsedData, parsedHeaders);
+                              }
+                              onClose();
+                           }}
+                           className="px-5 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg font-medium text-[13px] transition-colors"
+                        >
+                           Done
+                        </button>
+                     </>
+                  )}
+               </div>
+            )}
          </div>
       </div>
    );

@@ -49,7 +49,14 @@ import {
     ChevronUp,
     AlertTriangle,
     DollarSign,
-    Wallet
+    Wallet,
+    Home,
+    ArrowUpDown,
+    Sigma,
+    Maximize2,
+    Minimize2,
+    Columns,
+    ArrowRight
 } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 import { MOCK_TAX_DECLARATIONS } from '../constants';
@@ -743,7 +750,7 @@ const ApproveDeclarationModal: React.FC<ApproveModalProps> = ({ doc, onClose, on
 
     useEffect(() => {
         if (decision === 'Partially Approved' && doc.breakdown && doc.breakdown.length > 0) {
-            const total = Object.values(itemApprovals).reduce((sum, val) => sum + val, 0);
+            const total = (Object.values(itemApprovals) as number[]).reduce((sum: number, val: number) => sum + Number(val || 0), 0);
             setApprovedAmount(total);
         }
     }, [itemApprovals, doc.breakdown, decision]);
@@ -1053,14 +1060,15 @@ const ViewDeclarationDetail: React.FC<ViewModalProps> = ({ doc, onClose, onEdit,
     const sortedTds = [...tdsRecords].sort((a, b) => a.month.localeCompare(b.month) || a.source.localeCompare(b.source));
     const totalTds = sortedTds.reduce((sum, t) => sum + (t.tds_amount || 0), 0);
     const tdsYears = Array.from(new Set(sortedTds.map(t => t.financial_year)));
-    const getStatusStyle = (status: string) => {
+    const getStagingStatusPill = (status: string) => {
         switch (status) {
-            case 'Approved': return 'bg-emerald-50 text-emerald-700 border-emerald-100';
-            case 'Rejected': return 'bg-rose-50 text-rose-700 border-rose-100';
-            case 'Pending': return 'bg-orange-50 text-orange-700 border-orange-100';
-            case 'In Review': return 'bg-amber-50 text-amber-700 border-amber-100';
-            case 'Partially Approved': return 'bg-sky-50 text-sky-700 border-sky-100';
-            default: return 'bg-slate-100 text-slate-600 border-slate-200';
+            case 'Approved': return 'bg-[#ECFDF3] text-[#067647] border-[#ABEFC6]';
+            case 'Rejected': return 'bg-[#FEF3F2] text-[#B42318] border-[#FECDCA]';
+            case 'Partially Approved': return 'bg-[#EEF4FF] text-[#3538CD] border-[#C7D7FE]';
+            case 'Pending':
+            case 'In Review':
+            default:
+                return 'bg-[#FFFAEB] text-[#B54708] border-[#FEDF89]';
         }
     };
 
@@ -1070,7 +1078,14 @@ const ViewDeclarationDetail: React.FC<ViewModalProps> = ({ doc, onClose, onEdit,
     const totalDeclared = employeeSections.reduce((sum, section) => sum + (section.amount || 0), 0);
     const totalApproved = employeeSections.reduce((sum, section) => sum + (section.approved_amount || 0), 0);
 
-    const maxLimit = SECTION_LIMITS[doc.type] || 'NA';
+    const maxLimit = SECTION_LIMITS[doc.type] || '-';
+
+    const getInitials = (name: string) => {
+        const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+        if (parts.length === 0) return 'U';
+        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+        return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+    };
 
     const handleViewProof = (fileName: string) => {
         const dummyContent = `<html><head><title>${fileName}</title></head><body style="display:flex;justify-content:center;align-items:center;height:100vh;background:#f1f5f9;font-family:sans-serif;">
@@ -1098,316 +1113,316 @@ const ViewDeclarationDetail: React.FC<ViewModalProps> = ({ doc, onClose, onEdit,
         URL.revokeObjectURL(url);
     };
 
+    const [openBreakdownCards, setOpenBreakdownCards] = useState<Record<number, boolean>>({});
+
     return (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full animate-in slide-in-from-right-4 duration-300">
-            {/* Header */}
-            <div className="px-8 py-5 border-b border-sky-100 bg-sky-50 flex justify-between items-center shadow-sm">
-                <div className="flex items-center gap-4">
-                    <button onClick={onClose} className="p-2 hover:bg-sky-100 rounded-full text-slate-500 hover:text-sky-700 transition-colors bg-white shadow-sm border border-slate-200">
-                        <ChevronLeft size={20} />
+        <div className="min-h-full bg-[#F2F4F7] flex flex-col overflow-hidden animate-in fade-in duration-200">
+            {/* Staging Breadcrumb Bar */}
+            <div className="bg-white border-b border-[#EAECF0] px-6 py-2.5 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2 text-[13px] text-[#667085]">
+                    <button type="button" onClick={onClose} className="hover:text-[#3538CD] transition-colors cursor-pointer flex items-center">
+                        <Home size={14} />
                     </button>
-                    <div>
-                        <h3 className="font-bold text-slate-800 text-lg">View Investment Declaration</h3>
-                        <p className="text-xs text-sky-700 font-medium">{doc?.employee_name || 'N/A'} ({doc?.employee_id || 'N/A'})</p>
-                    </div>
+                    <ChevronRight size={13} className="text-[#D0D5DD]" />
+                    <button type="button" onClick={onClose} className="hover:text-[#3538CD] transition-colors cursor-pointer font-medium">
+                        Tax Declarations
+                    </button>
+                    <ChevronRight size={13} className="text-[#D0D5DD]" />
+                    <span className="font-semibold text-[#444CE7]">{doc?.employee_name || 'Declaration'}</span>
                 </div>
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="p-1.5 text-[#667085] hover:text-[#101828] hover:bg-[#F9FAFB] rounded-lg transition-colors cursor-pointer"
+                    title="Close"
+                >
+                    <X size={18} />
+                </button>
             </div>
 
-            <div className="px-8 py-3 bg-white border-b border-slate-100">
-                {/* Employee Info Header */}
-                <div className="flex items-center gap-6 p-4 border border-slate-100 rounded-2xl bg-slate-50/50 shadow-sm">
-                    {doc?.avatar_url ? (
-                        <img src={doc.avatar_url} alt="" className="w-14 h-14 rounded-full border-4 border-white shadow-md object-cover" />
-                    ) : (
-                        <div className="w-14 h-14 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 border-4 border-white shadow-md">
-                            <User size={28} />
-                        </div>
-                    )}
-                    <div className="flex-1 flex justify-between items-center text-center sm:text-left">
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto p-5 lg:p-6 space-y-5 max-w-[1600px] w-full mx-auto">
+                {/* Staging Top Employee Summary Strip */}
+                <div className="bg-white rounded-xl border border-[#EAECF0] px-5 py-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5">
+                        {doc?.avatar_url ? (
+                            <img src={doc.avatar_url} alt="" className="w-11 h-11 rounded-full object-cover border border-[#EAECF0] shrink-0" />
+                        ) : (
+                            <div className="w-11 h-11 rounded-full bg-[#8098F9] text-white flex items-center justify-center font-semibold text-sm shrink-0">
+                                {getInitials(doc?.employee_name || '')}
+                            </div>
+                        )}
                         <div>
-                            <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
-                                <p className="font-bold text-slate-800 text-lg leading-tight">{doc?.employee_name || 'N/A'}</p>
-                                <p className="text-xs text-slate-500 font-medium">({doc?.employee_id || 'N/A'})</p>
+                            <div className="text-[15px] font-semibold text-[#101828]">
+                                {doc?.employee_name || 'N/A'} <span className="font-medium text-[#475467]">({doc?.employee_id || 'N/A'})</span>{' '}
+                                <span className="text-[#444CE7]">- {doc?.financial_year || '2026-2027'}</span>
+                            </div>
+                            <div className="text-[12px] text-[#667085] mt-0.5">HR Manager</div>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-5">
+                        <div className="flex items-center gap-2">
+                            <span className="px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#F9FAFB] text-[#344054] border border-[#EAECF0]">
+                                {doc?.regime || 'Old Regime'}
+                            </span>
+                            <span className={`px-2.5 py-1 rounded-full text-[11.5px] font-medium border ${getStagingStatusPill(parentStatus)}`}>
+                                {parentStatus}
+                            </span>
+                        </div>
+
+                        <div className="flex items-center gap-6">
+                            <div>
+                                <div className="text-[11px] text-[#667085]">Total Declared</div>
+                                <div className="text-[16px] font-semibold text-[#101828] tabular-nums">₹ {totalDeclared.toLocaleString('en-IN')}</div>
+                            </div>
+                            <div>
+                                <div className="text-[11px] text-[#667085]">Total Approved</div>
+                                <div className="text-[16px] font-semibold text-[#667085] tabular-nums">₹ {totalApproved.toLocaleString('en-IN')}</div>
                             </div>
                         </div>
 
-                            <div className="flex items-center gap-4">
-                                <div className="hidden sm:flex flex-col items-end mr-2">
-                                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">Total Declared</span>
-                                    <span className="text-sm font-black text-slate-800 leading-none">₹{totalDeclared.toLocaleString('en-IN')}</span>
-                                </div>
-                                <div className="hidden sm:flex flex-col items-end mr-4">
-                                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">Total Approved</span>
-                                    <span className="text-sm font-black text-emerald-600 leading-none">₹{totalApproved.toLocaleString('en-IN')}</span>
-                                </div>
-                                <span className={`hidden sm:inline-flex items-center px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 shadow-sm`}>
-                                    Tax Regime: {doc?.regime || 'N/A'}
-                                </span>
-
-                                <div className="flex flex-col items-end gap-1">
-                                    <span className={`inline-flex items-center px-3 py-1.5 rounded-lg text-[11px] font-bold border shadow-sm ${getStatusStyle(parentStatus)}`}>
-                                        {parentStatus}
-                                    </span>
-                                </div>
-
-                                <div className="flex items-center gap-2 ml-2 border-l border-slate-200 pl-4">
-                                    {['Approved', 'Partially Approved'].includes(parentStatus) && (
-                                        <button
-                                            onClick={onEdit}
-                                            className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-indigo-600 transition-colors bg-white border border-slate-200 shadow-sm mr-1 flex items-center justify-center animate-in zoom-in duration-200"
-                                            title="Edit Declaration"
-                                        >
-                                            <Edit2 size={14} />
-                                        </button>
-                                    )}
-                                    <button
-                                        onClick={onClose}
-                                        className={['Approved', 'Partially Approved', 'Rejected'].includes(parentStatus)
-                                            ? "px-4 py-2 bg-blue-600 text-white font-black text-[10px] uppercase tracking-widest rounded-lg shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all active:scale-95 flex items-center gap-1.5"
-                                            : "px-4 py-2 bg-white border border-slate-200 text-slate-600 font-black text-[10px] uppercase tracking-widest rounded-lg hover:bg-slate-50 transition-all shadow-sm"
-                                        }
-                                    >
-                                        {['Approved', 'Partially Approved', 'Rejected'].includes(parentStatus) ? 'Close' : 'Cancel'}
-                                    </button>
-                                    {(!['Approved', 'Partially Approved', 'Rejected'].includes(parentStatus) || parentStatus === 'Partially Approved') && (
-                                        <button
-                                            onClick={onClose}
-                                            className="px-4 py-2 bg-blue-600 text-white font-black text-[10px] uppercase tracking-widest rounded-lg shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all active:scale-95 flex items-center gap-1.5"
-                                        >
-                                            <CheckCircle size={14} /> Submit
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={onEdit}
+                                className="w-9 h-9 rounded-lg border border-[#C7D7FE] text-[#444CE7] hover:bg-[#F5F8FF] flex items-center justify-center transition-colors cursor-pointer"
+                                title="Edit Declaration"
+                            >
+                                <Edit2 size={15} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium transition-colors cursor-pointer"
+                            >
+                                Submit
+                            </button>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <div className="flex-1 flex overflow-hidden">
-                {/* Sidebar */}
-                    <div className="w-80 border-r border-slate-100 bg-slate-50/30 overflow-y-auto shrink-0 animate-in slide-in-from-left-4 duration-300">
-                        <div className="p-4 space-y-3">
-                            <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2 flex items-center gap-2">
-                                <Zap size={12} className="text-indigo-500" /> All Declarations
-                            </h4>
-                            {allDeclarations
-                                .filter(d => d.employee_id === doc.employee_id)
-                                .map((item) => (
+                {/* Master-Detail Split Card */}
+                <div className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[520px]">
+                    {/* Left Sections List */}
+                    <div className="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-[#EAECF0] p-4 bg-white">
+                        <div className="mb-3">
+                            <h4 className="text-[13.5px] font-semibold text-[#101828]">Sections</h4>
+                            <p className="text-[11.5px] text-[#667085] mt-0.5 leading-snug">Select a section to view its declared investments.</p>
+                        </div>
+                        <div className="space-y-2.5">
+                            {employeeSections.map((item) => {
+                                const isActive = item.id === doc.id;
+                                const proofCount = (item.proofs || []).length;
+                                return (
                                     <button
                                         key={item.id}
+                                        type="button"
                                         onClick={() => onSwitchDoc(item.id)}
-                                        className={`w-full text-left p-4 rounded-xl border transition-all duration-200 group ${item.id === doc.id
-                                            ? 'bg-white border-indigo-200 shadow-md ring-1 ring-indigo-50'
-                                            : 'bg-white border-slate-100 hover:border-indigo-200 hover:shadow-sm'
-                                            }`}
+                                        className={`w-full text-left p-3 rounded-lg border transition-all cursor-pointer ${
+                                            isActive
+                                                ? 'border-[#8098F9] bg-[#F5F8FF]'
+                                                : 'border-[#EAECF0] bg-white hover:border-[#D0D5DD]'
+                                        }`}
                                     >
-                                        <div className="flex justify-between items-start mb-2">
-                                            <span className={`text-xs font-bold ${item.id === doc.id ? 'text-indigo-600' : 'text-slate-700'}`}>
-                                                {item.type_label}
+                                        <div className="flex items-start justify-between gap-2">
+                                            <span className={`text-[12.5px] font-semibold leading-snug ${isActive ? 'text-[#3538CD]' : 'text-[#101828]'}`}>
+                                                {item.type_label || item.type}
                                             </span>
-                                            <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md uppercase border ${item.status === 'Approved' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' :
-                                                item.status === 'Rejected' ? 'bg-rose-50 text-rose-600 border-rose-100' :
-                                                    'bg-orange-50 text-orange-600 border-orange-100'
-                                                }`}>
+                                            <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-medium border shrink-0 ${getStagingStatusPill(item.status)}`}>
                                                 {item.status}
                                             </span>
                                         </div>
-                                        <div className="flex justify-between items-center text-[11px]">
-                                            <span className="font-bold text-slate-500">
-                                                INR {item.amount.toLocaleString('en-IN')}
+                                        <div className="flex items-center justify-between mt-2 text-[12px]">
+                                            <span className="font-semibold text-[#101828] tabular-nums">
+                                                ₹ {(item.amount || 0).toLocaleString('en-IN')}
                                             </span>
-                                            <div className="flex items-center gap-1 text-slate-400 font-bold">
-                                                <Paperclip size={10} />
-                                                {(item.proofs || []).length}
-                                            </div>
+                                            {proofCount > 0 && (
+                                                <span className="inline-flex items-center gap-1 text-[#667085] text-[11.5px]">
+                                                    <Paperclip size={11} /> {proofCount}
+                                                </span>
+                                            )}
                                         </div>
                                     </button>
-                                ))}
+                                );
+                            })}
                         </div>
                     </div>
 
-                    {/* Main Content Area */}
-                    <div className="flex-1 overflow-y-auto p-8 space-y-8">
-                        {/* Declaration Summary */}
-                        <div className={`grid grid-cols-2 ${doc?.status === 'Approved' || doc?.status === 'Partially Approved' || doc?.status === 'Pending' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-6 border-b border-slate-100 pb-8`}>
-                            <div>
-                                <p className="text-[11px] text-slate-400 font-bold uppercase mb-2">Declaration Type</p>
-                                <p className="font-bold text-purple-700 text-base">{doc?.status === 'Approved' || doc?.status === 'Partially Approved' ? 'Confirmed Investment' : 'Proposed Investment'}</p>
+                    {/* Right Pane: Active Section Details */}
+                    <div className="lg:col-span-9 p-6 space-y-5 bg-white">
+                        {/* Section Top Meta & Approve/Reject Icons */}
+                        <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#EAECF0]">
+                            <div className="flex items-center gap-10 flex-wrap">
+                                <div>
+                                    <div className="text-[12px] text-[#667085]">Maximum Limit</div>
+                                    <div className="text-[14px] font-semibold text-[#101828] mt-1">{maxLimit}</div>
+                                </div>
+                                <div>
+                                    <div className="text-[12px] text-[#667085]">Declared Amount</div>
+                                    <div className="text-[14px] font-semibold text-[#101828] mt-1 tabular-nums">
+                                        ₹ {(doc?.amount || 0).toLocaleString('en-IN')}
+                                    </div>
+                                </div>
+                                {(doc?.status === 'Approved' || doc?.status === 'Partially Approved') && (
+                                    <div>
+                                        <div className="text-[12px] text-[#667085]">Approved Amount</div>
+                                        <div className="text-[14px] font-semibold text-[#17B26A] mt-1 tabular-nums">
+                                            ₹ {(doc?.approved_amount ?? doc?.amount ?? 0).toLocaleString('en-IN')}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
-                            <div>
-                                <p className="text-[11px] text-slate-400 font-bold uppercase mb-2">Maximum Limit</p>
-                                <p className="font-bold text-slate-600 text-base">{maxLimit}</p>
-                            </div>
-                    <div>
-                        <p className="text-[11px] text-slate-400 font-bold uppercase mb-2">Declared Amount</p>
-                        <p className="font-bold text-slate-600 text-base">₹{(doc?.amount || 0).toLocaleString('en-IN')}</p>
-                    </div>
 
-                    {doc.status === 'Pending' && (
-                            <div className="flex items-end pb-1 h-full">
-                                <div className="flex gap-3 p-1.5">
-                                    {/* Approve icon button — green circle checkmark */}
+                            {doc?.status === 'Pending' && (
+                                <div className="flex items-center gap-2">
                                     <button
+                                        type="button"
                                         onClick={() => onApprove('Approved')}
-                                        title="Approve"
-                                        className="w-10 h-10 flex items-center justify-center rounded-full bg-emerald-500 hover:bg-emerald-600 transition-all shadow-md shadow-emerald-100 active:scale-95 group"
+                                        title="Approve Section"
+                                        className="w-8 h-8 rounded-lg border border-[#ABEFC6] bg-[#ECFDF3] text-[#17B26A] hover:bg-[#D1FADF] flex items-center justify-center transition-colors cursor-pointer"
                                     >
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5">
-                                            <path d="M20 6L9 17l-5-5" />
-                                        </svg>
+                                        <CheckCircle size={17} />
                                     </button>
-                                    {/* Reject icon button — red circle X */}
                                     <button
+                                        type="button"
                                         onClick={() => onApprove('Rejected')}
-                                        title="Reject"
-                                        className="w-10 h-10 flex items-center justify-center rounded-full bg-rose-500 hover:bg-rose-600 transition-all shadow-md shadow-rose-100 active:scale-95 group"
+                                        title="Reject Section"
+                                        className="w-8 h-8 rounded-lg border border-[#FECDCA] bg-[#FEF3F2] text-[#F04438] hover:bg-[#FEE4E2] flex items-center justify-center transition-colors cursor-pointer"
                                     >
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5">
-                                            <path d="M18 6L6 18M6 6l12 12" />
-                                        </svg>
+                                        <XCircle size={17} />
                                     </button>
                                 </div>
-                            </div>
-                    )}
-                    {(doc?.status === 'Approved' || doc?.status === 'Partially Approved') && (
-                        <div>
-                            <p className="text-[11px] text-slate-400 font-bold uppercase mb-2">Approved Amount</p>
-                            <p className="font-bold text-emerald-700 text-base">₹{(doc?.approved_amount || 0).toLocaleString('en-IN')}</p>
-                            {doc?.status === 'Partially Approved' && doc?.remarks && (
-                                <p className="text-[10px] text-slate-500 italic mt-2 leading-tight" title={doc.remarks}>
-                                    <span className="font-bold uppercase text-[9px] text-slate-400 mr-1">Reason:</span>
-                                    {doc.remarks}
-                                </p>
                             )}
                         </div>
-                    )}
-                </div>
 
-                {/* Breakdown Table */}
-                <div>
-                    <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Declaration Breakdown</h4>
-                    <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                        <table className="w-full text-sm text-left">
-                            <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                                <tr>
-                                    <th className="px-6 py-4 border-b border-slate-200">Sub-Item / Category</th>
-                                    {doc?.status === 'Partially Approved' ? (
-                                        <>
-                                            <th className="px-6 py-4 border-b border-slate-200 text-right">Declared Amount</th>
-                                            <th className="px-6 py-4 border-b border-slate-200 text-right text-emerald-700">Approved Amount</th>
-                                        </>
-                                    ) : (
-                                        <th className="px-6 py-4 border-b border-slate-200 text-right">Amount</th>
-                                    )}
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {(doc?.breakdown || []).map((item, idx) => (
-                                    <tr key={idx} className="hover:bg-slate-50 transition-colors">
-                                        <td className="px-6 py-4 text-slate-700 font-medium">{item?.label || 'N/A'}</td>
-                                        {doc?.status === 'Partially Approved' ? (
-                                            <>
-                                                <td className="px-6 py-4 text-right font-bold text-slate-500">₹{(item?.amount || 0).toLocaleString('en-IN')}</td>
-                                                <td className="px-6 py-4 text-right font-bold text-emerald-600">₹{(item?.approved_amount !== undefined ? item.approved_amount : item?.amount || 0).toLocaleString('en-IN')}</td>
-                                            </>
-                                        ) : (
-                                            <td className="px-6 py-4 text-right font-bold text-slate-900">₹{(item?.amount || 0).toLocaleString('en-IN')}</td>
-                                        )}
-                                    </tr>
-                                ))}
-                                <tr className="bg-slate-50/50 font-black text-lg">
-                                    <td className="px-6 py-4 text-slate-800">Total</td>
-                                    {doc?.status === 'Partially Approved' ? (
-                                        <>
-                                            <td className="px-6 py-4 text-right text-slate-500">₹{(doc?.amount || 0).toLocaleString('en-IN')}</td>
-                                            <td className="px-6 py-4 text-right text-emerald-700">₹{(doc?.approved_amount || 0).toLocaleString('en-IN')}</td>
-                                        </>
-                                    ) : (
-                                        <td className="px-6 py-4 text-right text-indigo-700">₹{(doc?.amount || 0).toLocaleString('en-IN')}</td>
-                                    )}
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                {/* TDS already deducted (from the import) */}
-                {sortedTds.length > 0 && (
-                    <div>
-                        <div className="flex items-center justify-between mb-4">
-                            <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest">
-                                TDS Deducted So Far {tdsYears.length === 1 ? `(FY ${tdsYears[0]})` : ''}
-                            </h4>
-                            <span className="text-xs font-bold text-slate-500">Total: <span className="text-slate-900">₹{totalTds.toLocaleString('en-IN')}</span></span>
+                        {/* Investments Count Header */}
+                        <div className="flex items-center gap-2">
+                            <span className="text-[13.5px] font-semibold text-[#101828]">Investments</span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#3538CD] text-[11px] font-medium">
+                                {(doc?.breakdown || []).length || 1} {(doc?.breakdown || []).length === 1 ? 'Item' : 'Items'}
+                            </span>
                         </div>
-                        <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                            <table className="w-full text-sm text-left">
-                                <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                                    <tr>
-                                        <th className="px-6 py-3 border-b border-slate-200">Month</th>
-                                        <th className="px-6 py-3 border-b border-slate-200">Source</th>
-                                        <th className="px-6 py-3 border-b border-slate-200 text-right">Gross Salary</th>
-                                        <th className="px-6 py-3 border-b border-slate-200 text-right">TDS Deducted</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {sortedTds.map(t => (
-                                        <tr key={t.id} className="hover:bg-slate-50 transition-colors">
-                                            <td className="px-6 py-3 text-slate-700 font-medium">{t.month_label}</td>
-                                            <td className="px-6 py-3 text-slate-600">
-                                                {t.source}
-                                                {t.source === 'Previous Employer' && t.employer_name && (
-                                                    <span className="block text-[11px] text-slate-400">{t.employer_name}{t.employer_tan ? ` · ${t.employer_tan}` : ''}</span>
+
+                        {/* Collapsible Investment Cards */}
+                        <div className="space-y-3">
+                            {(doc?.breakdown && doc.breakdown.length > 0
+                                ? doc.breakdown
+                                : [{ label: doc?.type_label || doc?.type || 'Declared Investment', amount: doc?.amount || 0 }]
+                            ).map((item: any, idx: number) => {
+                                const isCollapsed = openBreakdownCards[idx] === false;
+                                return (
+                                    <div key={idx} className="border border-[#EAECF0] rounded-xl overflow-hidden bg-white">
+                                        <button
+                                            type="button"
+                                            onClick={() => setOpenBreakdownCards(prev => ({ ...prev, [idx]: isCollapsed }))}
+                                            className="w-full px-5 py-3.5 border-b border-[#EAECF0] flex items-center justify-between text-left hover:bg-[#F9FAFB] transition-colors cursor-pointer"
+                                        >
+                                            <span className="text-[13.5px] font-semibold text-[#101828]">{item?.label || 'N/A'}</span>
+                                            {isCollapsed ? <ChevronDown size={16} className="text-[#667085]" /> : <ChevronUp size={16} className="text-[#667085]" />}
+                                        </button>
+                                        {!isCollapsed && (
+                                            <div className="p-5 space-y-4">
+                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                                    <div>
+                                                        <div className="text-[11.5px] text-[#667085]">Declared Amount</div>
+                                                        <div className="text-[14px] font-semibold text-[#101828] mt-0.5 tabular-nums">
+                                                            ₹ {(item?.amount || 0).toLocaleString('en-IN')}
+                                                        </div>
+                                                    </div>
+                                                    {doc?.status === 'Partially Approved' && (
+                                                        <div>
+                                                            <div className="text-[11.5px] text-[#667085]">Approved Amount</div>
+                                                            <div className="text-[14px] font-semibold text-[#17B26A] mt-0.5 tabular-nums">
+                                                                ₹ {(item?.approved_amount !== undefined ? item.approved_amount : item?.amount || 0).toLocaleString('en-IN')}
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                    {doc?.hra_details && (
+                                                        <>
+                                                            <div>
+                                                                <div className="text-[11.5px] text-[#667085]">Landlord Name</div>
+                                                                <div className="text-[13.5px] font-medium text-[#101828] mt-0.5">{(doc.hra_details as any).landlord_name || '-'}</div>
+                                                            </div>
+                                                            <div>
+                                                                <div className="text-[11.5px] text-[#667085]">Landlord PAN</div>
+                                                                <div className="text-[13.5px] font-medium text-[#101828] mt-0.5">{(doc.hra_details as any).landlord_pan || '-'}</div>
+                                                            </div>
+                                                        </>
+                                                    )}
+                                                </div>
+
+                                                {/* Proofs Chips if on first item */}
+                                                {idx === 0 && (doc?.proofs || []).length > 0 && (
+                                                    <div>
+                                                        <div className="text-[11.5px] text-[#667085] mb-2">Proofs</div>
+                                                        <div className="flex flex-wrap gap-2">
+                                                            {(doc.proofs || []).map((proof, pIdx) => (
+                                                                <div key={pIdx} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#C7D7FE] bg-[#F5F8FF] text-[#3538CD] text-[12px] font-medium">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleViewProof(proof?.file_name || 'proof.pdf')}
+                                                                        className="inline-flex items-center gap-1.5 hover:underline cursor-pointer"
+                                                                    >
+                                                                        <FileText size={13} />
+                                                                        <span className="max-w-[180px] truncate">{proof?.file_name || 'File'}</span>
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleDownloadProof(proof?.file_name || 'proof.pdf')}
+                                                                        className="ml-1 text-[#444CE7] hover:text-[#101828] cursor-pointer"
+                                                                        title="Download"
+                                                                    >
+                                                                        <Download size={12} />
+                                                                    </button>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
                                                 )}
-                                            </td>
-                                            <td className="px-6 py-3 text-right text-slate-600">{t.gross_salary !== null && t.gross_salary !== undefined ? `₹${t.gross_salary.toLocaleString('en-IN')}` : '—'}</td>
-                                            <td className="px-6 py-3 text-right font-bold text-slate-900">₹{(t.tds_amount || 0).toLocaleString('en-IN')}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
                         </div>
-                    </div>
-                )}
 
-                {/* Attached Proofs */}
-                <div className="pb-4">
-                    <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Attached Proofs ({(doc?.proofs || []).length})</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        {(doc?.proofs || []).map((proof, i) => (
-                            <div key={i} className="border border-slate-200 rounded-2xl p-4 flex flex-col items-center text-center gap-3 hover:border-indigo-400 transition-all group bg-white shadow-sm hover:shadow-lg relative cursor-pointer active:scale-95">
-                                <div className="p-3 bg-slate-50 rounded-xl group-hover:bg-indigo-50 transition-colors">
-                                    {proof?.file_type === 'pdf' ? <FileText size={32} className="text-rose-500" /> : <ImageIcon size={32} className="text-sky-500" />}
+                        {/* TDS already deducted (if imported) */}
+                        {sortedTds.length > 0 && (
+                            <div className="border border-[#EAECF0] rounded-xl overflow-hidden">
+                                <div className="px-5 py-3 border-b border-[#EAECF0] bg-[#F9FAFB] flex items-center justify-between">
+                                    <span className="text-[13px] font-semibold text-[#101828]">
+                                        TDS Deducted So Far {tdsYears.length === 1 ? `(FY ${tdsYears[0]})` : ''}
+                                    </span>
+                                    <span className="text-[12.5px] font-semibold text-[#101828]">Total: ₹{totalTds.toLocaleString('en-IN')}</span>
                                 </div>
-                                <div className="w-full">
-                                    <p className="text-[11px] font-bold text-slate-700 truncate px-1" title={proof?.file_name || 'File'}>{proof?.file_name || 'File'}</p>
-                                    <p className="text-[10px] text-slate-400 font-medium mt-1">{proof?.size || '0 KB'}</p>
-                                </div>
-                                {/* Hover Actions */}
-                                <div className="absolute inset-0 bg-indigo-600/90 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 backdrop-blur-[2px]">
-                                    <button
-                                        onClick={(e) => { e.stopPropagation(); handleViewProof(proof?.file_name || 'file.pdf'); }}
-                                        className="p-2 bg-white shadow-lg rounded-xl text-indigo-600 hover:scale-110 transition-transform"
-                                        title="View"
-                                    >
-                                        <Eye size={18} />
-                                    </button>
-                                    <button
-                                        onClick={(e) => { e.stopPropagation(); handleDownloadProof(proof?.file_name || 'file.pdf'); }}
-                                        className="p-2 bg-white shadow-lg rounded-xl text-indigo-600 hover:scale-110 transition-transform"
-                                        title="Download"
-                                    >
-                                        <Download size={18} />
-                                    </button>
-                                </div>
+                                <table className="w-full text-[13px] text-left">
+                                    <thead className="bg-[#F9FAFB] text-[11.5px] font-medium text-[#475467] border-b border-[#EAECF0]">
+                                        <tr>
+                                            <th className="px-5 py-2.5">Month</th>
+                                            <th className="px-5 py-2.5">Source</th>
+                                            <th className="px-5 py-2.5 text-right">Gross Salary</th>
+                                            <th className="px-5 py-2.5 text-right">TDS Deducted</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#EAECF0]">
+                                        {sortedTds.map(t => (
+                                            <tr key={t.id}>
+                                                <td className="px-5 py-2.5 text-[#101828] font-medium">{t.month_label}</td>
+                                                <td className="px-5 py-2.5 text-[#475467]">{t.source}</td>
+                                                <td className="px-5 py-2.5 text-right text-[#475467]">{t.gross_salary ? `₹${t.gross_salary.toLocaleString('en-IN')}` : '-'}</td>
+                                                <td className="px-5 py-2.5 text-right font-semibold text-[#101828]">₹{(t.tds_amount || 0).toLocaleString('en-IN')}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
                             </div>
-                        ))}
+                        )}
                     </div>
                 </div>
             </div>
         </div>
-    </div>
-);
+    );
 };
 
 // --- Mock data for HR Add Declarations feature ---
@@ -1454,20 +1469,59 @@ const HR_DECL_SECTIONS = [
 ];
 
 const SECTION_80C_OPTS = [
-    'Life Insurance Premium (LIC)', 'Public Provident Fund (PPF)', 'ELSS Mutual Fund',
-    'NSC (National Savings Certificate)', 'Tax Saving FD', 'Sukanya Samriddhi Yojana',
-    'Employee Provident Fund (EPF)', 'Tuition Fees', 'Home Loan Principal Repayment',
+    'Mutual Funds (ELSS)',
+    'National Savings Certificate (NSC)',
+    'Tax Saving Fixed Deposit',
+    'ULIP',
+    'Home Loan Principal Repayment',
+    'Tuition Fees',
+    'Sukanya Samriddhi Yojana (SSY)',
+    'Senior Citizen Savings Scheme',
+    'NABARD Bonds',
+    'Previous Employer PF',
+    'Interest on National Saving Certificate',
+    'Stamp Duty for Purchase of House Property',
+    'Infrastructure Bonds',
+    'Employee NPS Contribution – 80CCD(1)',
+    'Pension Fund – 80CCC',
 ];
-const SECTION_80D_OPTS = ['Self, Spouse, Children (below 60 years)', 'Self, Spouse & Parents (all below 60)', 'Parents above 60'];
+const SECTION_80D_OPTS = [
+    'Health Insurance – Premium Paid by Employer (Deducted from Salary)',
+    'Health Insurance – Self, Spouse & Children',
+    'Health Insurance – Parents (Below 60)',
+    'Health Insurance – Parents (60 & Above)',
+    'Preventive Health Checkup – Self, Spouse & Children',
+    'Preventive Health Checkup – Parents',
+];
+const SECTION_80DDB_OPTS = [
+    'Medical Treatment – Self (Below 60)',
+    'Medical Treatment – Dependent (Below 60)',
+    'Medical Treatment – Dependent (60 & Above)',
+];
 const SECTION_HRA_OPTS = ['House Rent Allowance'];
-const SECTION_80CCD_OPTS = ['80CCD(1B) – Additional NPS Contribution', '80CCD(2) – Employer NPS Contribution'];
+const SECTION_80CCD_OPTS = ['80CCD(1B) – Additional NPS Contribution'];
 const SECTION_80E_OPTS = ['Interest on Education Loan'];
 const SECTION_80G_OPTS = ['Donations (100% Tax Exempt)', 'Donations (50% Tax Exempt)'];
-const SECTION_OTHERS_OPTS = ['Section 80U – Disability', 'Section 80EEA – Affordable Housing Interest', 'Section 80TTA – Savings Interest', 'LTA – Leave Travel Allowance'];
+const SECTION_OTHERS_OPTS = [
+    '80U – Self Disability (Normal)',
+    '80U – Self Disability (Severe)',
+    '80DD – Dependent Disability (Normal)',
+    '80DD – Dependent Disability (Severe)',
+    '80E – Education Loan',
+    '80G – Donations',
+    'Leave Travel Allowance (LTA)',
+    '80EE – Additional Home Loan Interest',
+    '80EEA – Affordable Housing Loan Interest',
+    '80EEB – Electric Vehicle Loan Interest',
+    '80GGC – Donation to Political Parties',
+    '80RRB – Royalty from Patent',
+    '80GGA – Donations to Scientific Research / Rural Development',
+];
 
 const getSectionOpts = (code: string) => {
     if (code === '80C') return SECTION_80C_OPTS;
     if (code === '80D') return SECTION_80D_OPTS;
+    if (code === '80DDB') return SECTION_80DDB_OPTS;
     if (code === 'HRA') return SECTION_HRA_OPTS;
     if (code === '80CCD') return SECTION_80CCD_OPTS;
     if (code === '80E') return SECTION_80E_OPTS;
@@ -1475,179 +1529,964 @@ const getSectionOpts = (code: string) => {
     return SECTION_OTHERS_OPTS;
 };
 
-// --- HR Declaration Form (inline, used for Add Declarations and Edit) ---
-interface HRDeclRow { id: number; section: string; title: string; amount: number; }
+interface StagingInvestmentRow {
+    id: number;
+    type: string;
+    amount: string;
+    proofs: string[];
+    locked?: boolean;
+    hint?: string;
+}
+
+interface StagingHomeLoanItem {
+    id: number;
+    title: string;
+    sanctionDate: string;
+    sanctionedAmount: string;
+    interestPaid: string;
+    lenderName: string;
+    lenderPan: string;
+    open: boolean;
+}
+
+interface StagingLetOutItem {
+    id: number;
+    title: string;
+    annualRent: string;
+    municipalTax: string;
+    hasHomeLoan: boolean;
+    interestPaid: string;
+    lenderName: string;
+    lenderPan: string;
+    open: boolean;
+}
+
+const parseNum = (val: string | number | undefined): number => {
+    if (typeof val === 'number') return val;
+    if (!val) return 0;
+    const digits = String(val).replace(/[^0-9]/g, '');
+    return parseInt(digits, 10) || 0;
+};
+
+const fmtNum = (val: string | number | undefined): string => {
+    const n = parseNum(val);
+    return n > 0 ? n.toLocaleString('en-IN') : '';
+};
+
+const RupeesInput: React.FC<{
+    value: string;
+    onChange?: (val: string) => void;
+    disabled?: boolean;
+    placeholder?: string;
+}> = ({ value, onChange, disabled, placeholder }) => (
+    <div className="flex items-stretch border border-[#D0D5DD] rounded-lg overflow-hidden bg-white focus-within:border-[#444CE7]">
+        <input
+            type="text"
+            value={value}
+            disabled={disabled}
+            placeholder={placeholder}
+            onChange={(e) => onChange?.(e.target.value.replace(/[^0-9,]/g, ''))}
+            className={`w-full px-3 py-2 text-[13.5px] text-[#101828] focus:outline-none tabular-nums ${disabled ? 'bg-[#F9FAFB] text-[#667085] cursor-not-allowed' : 'bg-white'}`}
+        />
+        <span className="px-3 bg-[#F9FAFB] border-l border-[#EAECF0] text-[#475467] text-[13px] flex items-center justify-center shrink-0">
+            ₹
+        </span>
+    </div>
+);
 
 const HRDeclarationForm: React.FC<{
     employeeName: string;
     employeeId: string;
     mode: 'use_last' | 'new';
+    regime?: string;
+    initialFormData?: any;
     onBack: () => void;
-}> = ({ employeeName, employeeId, mode, onBack }) => {
-    const [rows, setRows] = useState<HRDeclRow[]>(mode === 'use_last' ? LAST_APPROVED_HR_DATA : []);
-    const [expandedSection, setExpandedSection] = useState<string | null>('80C');
-    const [addingSection, setAddingSection] = useState<string | null>(null);
-    const [newTitle, setNewTitle] = useState('');
-    const [newAmount, setNewAmount] = useState('');
+    onSubmitDeclaration?: (
+        totalDeclared: number,
+        summarySections: any[],
+        formData: any,
+        allProofNames: string[]
+    ) => Promise<void> | void;
+}> = ({ employeeName, employeeId, mode, regime = 'Old Regime', initialFormData, onBack, onSubmitDeclaration }) => {
     const [isSaved, setIsSaved] = useState(false);
 
-    const totalDeclared = rows.reduce((s, r) => s + r.amount, 0);
+    // 1. Previous Employment Income
+    const [showPrevEmp, setShowPrevEmp] = useState<boolean>(
+        initialFormData?.showPrevEmp !== undefined ? !!initialFormData.showPrevEmp : mode === 'use_last'
+    );
+    const [prevEmp, setPrevEmp] = useState(() => initialFormData?.prevEmp || {
+        employerName: mode === 'use_last' ? 'Het Prajapati' : '',
+        employerPan: mode === 'use_last' ? 'ABCDE1234F' : '',
+        employerAddress: mode === 'use_last' ? '23, harksa' : '',
+        empFrom: mode === 'use_last' ? '2026-10-16' : '',
+        empTo: mode === 'use_last' ? '2026-10-16' : '',
+        taxableSalary: mode === 'use_last' ? '2,13,456' : '',
+        tdsDeducted: mode === 'use_last' ? '2' : '',
+        profTaxPaid: mode === 'use_last' ? '2' : '',
+        proofs: mode === 'use_last' ? ['form16-prev-emp.pdf'] : [] as string[],
+    });
 
-    const handleAdd = () => {
-        if (!addingSection || !newTitle || !newAmount) return;
-        setRows(prev => [...prev, { id: Date.now(), section: addingSection, title: newTitle, amount: parseInt(newAmount) || 0 }]);
-        setNewTitle(''); setNewAmount(''); setAddingSection(null);
+    // 2. Home Loan Interest (Section 24B)
+    const [homeLoans, setHomeLoans] = useState<StagingHomeLoanItem[]>(
+        () => initialFormData?.homeLoans || (mode === 'use_last'
+            ? [{ id: 1, title: 'Home Loan 1', sanctionDate: '2026-11-30', sanctionedAmount: '68,688', interestPaid: '6,767', lenderName: '', lenderPan: '', open: true }]
+            : [])
+    );
+
+    // 3. Income from Let Out Property
+    const [letOutProps, setLetOutProps] = useState<StagingLetOutItem[]>(
+        () => initialFormData?.letOutProps || (mode === 'use_last'
+            ? [{ id: 1, title: 'Let Out Property 1', annualRent: '3,60,000', municipalTax: '1,200', hasHomeLoan: true, interestPaid: '5,000', lenderName: 'HDFC Bank', lenderPan: '', open: true }]
+            : [])
+    );
+
+    // 4. 80C Investments (includes auto-populated VPF + PF rows like Staging)
+    const [sec80CRows, setSec80CRows] = useState<StagingInvestmentRow[]>(() => {
+        if (Array.isArray(initialFormData?.sec80CRows)) return initialFormData.sec80CRows;
+        const base: StagingInvestmentRow[] = [
+            { id: 1, type: 'Voluntary Provident Fund (VPF)', amount: '44,335', proofs: [], locked: true, hint: 'This value is auto-populated from payroll records and cannot be edited.' },
+            { id: 2, type: 'Employee Contribution towards PF', amount: '858', proofs: [], locked: true },
+        ];
+        if (mode === 'use_last') {
+            base.push({ id: 3, type: 'Mutual Funds (ELSS)', amount: '25,000', proofs: ['elss-statement.pdf'] });
+        }
+        return base;
+    });
+
+    // 5. 80CCD(1B)
+    const [sec80CCDAmt, setSec80CCDAmt] = useState<string>(
+        initialFormData?.sec80CCDAmt !== undefined ? String(initialFormData.sec80CCDAmt) : (mode === 'use_last' ? '2,600' : '')
+    );
+    const [sec80CCDProofs, setSec80CCDProofs] = useState<string[]>(
+        () => initialFormData?.sec80CCDProofs || (mode === 'use_last' ? ['nps-receipt.pdf'] : [])
+    );
+    const [show80CCD, setShow80CCD] = useState<boolean>(
+        initialFormData?.show80CCD !== undefined ? !!initialFormData.show80CCD : true
+    );
+
+    // 6. 80D Medical Insurance
+    const [sec80DRows, setSec80DRows] = useState<StagingInvestmentRow[]>(
+        () => initialFormData?.sec80DRows || (mode === 'use_last' ? [{ id: 1, type: 'Health Insurance – Self, Spouse & Children', amount: '15,000', proofs: [] }] : [])
+    );
+
+    // 7. 80DDB Medical Treatment
+    const [sec80DDBRows, setSec80DDBRows] = useState<StagingInvestmentRow[]>(
+        () => initialFormData?.sec80DDBRows || []
+    );
+
+    // 8. Other Investments & Exemptions
+    const [otherRows, setOtherRows] = useState<StagingInvestmentRow[]>(
+        () => initialFormData?.otherRows || (mode === 'use_last' ? [{ id: 1, type: '80U – Self Disability (Normal)', amount: '200', proofs: ['disability-cert.pdf'] }] : [])
+    );
+
+    // 9. Professional Tax (auto-populated disabled row like Staging)
+    const [profTaxDeclared] = useState<string>(initialFormData?.profTaxDeclared || '1,000');
+
+    const prevEmpTotal = showPrevEmp ? parseNum(prevEmp.taxableSalary) : 0;
+    const homeLoanTotal = homeLoans.reduce((s, h) => s + parseNum(h.interestPaid), 0);
+    const letOutTotal = letOutProps.reduce((s, p) => s + parseNum(p.annualRent), 0);
+    const sec80CTotal = sec80CRows.reduce((s, r) => s + parseNum(r.amount), 0);
+    const sec80CCDTotal = show80CCD ? parseNum(sec80CCDAmt) : 0;
+    const sec80DTotal = sec80DRows.reduce((s, r) => s + parseNum(r.amount), 0);
+    const sec80DDBTotal = sec80DDBRows.reduce((s, r) => s + parseNum(r.amount), 0);
+    const otherTotal = otherRows.reduce((s, r) => s + parseNum(r.amount), 0);
+    const profTaxTotal = parseNum(profTaxDeclared);
+
+    const totalDeclared =
+        prevEmpTotal +
+        homeLoanTotal +
+        letOutTotal +
+        sec80CTotal +
+        sec80CCDTotal +
+        sec80DTotal +
+        sec80DDBTotal +
+        otherTotal +
+        profTaxTotal;
+
+    const handleUploadProofPick = (onPicked: (fileName: string) => void) => {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.pdf,.png,.jpg,.jpeg';
+        inp.onchange = (e: any) => {
+            const f = e.target?.files?.[0];
+            if (f) onPicked(f.name);
+        };
+        inp.click();
     };
 
-    const handleRemove = (id: number) => setRows(prev => prev.filter(r => r.id !== id));
+    const handleSave = async () => {
+        setIsSaved(true);
+        try {
+            const summarySections = [
+                ...(showPrevEmp && prevEmpTotal > 0 ? [{ label: 'Previous Employment Income', amount: prevEmpTotal }] : []),
+                ...(homeLoanTotal > 0 ? [{ label: 'Home Loan Interest (Section 24B)', amount: homeLoanTotal }] : []),
+                ...(letOutTotal > 0 ? [{ label: 'Income from Let Out Property', amount: letOutTotal }] : []),
+                ...(sec80CTotal > 0 ? [{ label: '80C Investments', amount: sec80CTotal }] : []),
+                ...(sec80CCDTotal > 0 ? [{ label: '80CCD(1B) – Additional NPS Contribution', amount: sec80CCDTotal }] : []),
+                ...(sec80DTotal > 0 ? [{ label: '80D Medical Insurance', amount: sec80DTotal }] : []),
+                ...(sec80DDBTotal > 0 ? [{ label: '80DDB – Medical Treatment', amount: sec80DDBTotal }] : []),
+                ...(otherTotal > 0 ? [{ label: 'Other Investments & Exemptions', amount: otherTotal }] : []),
+                ...(profTaxTotal > 0 ? [{ label: 'Professional Tax', amount: profTaxTotal }] : []),
+            ];
+            const allProofNames = Array.from(new Set([
+                ...(showPrevEmp ? prevEmp.proofs : []),
+                ...sec80CRows.flatMap(r => r.proofs || []),
+                ...(show80CCD ? sec80CCDProofs : []),
+                ...sec80DRows.flatMap(r => r.proofs || []),
+                ...sec80DDBRows.flatMap(r => r.proofs || []),
+                ...otherRows.flatMap(r => r.proofs || []),
+            ].filter(Boolean)));
 
-    const handleSave = () => { setIsSaved(true); setTimeout(onBack, 1200); };
-
-    const sectionColor: Record<string, string> = {
-        '80C': 'purple', '80D': 'sky', 'HRA': 'orange', '80CCD': 'indigo',
-        '80E': 'emerald', '80G': 'amber', 'OTHERS': 'slate'
+            if (onSubmitDeclaration) {
+                await onSubmitDeclaration(
+                    totalDeclared,
+                    summarySections,
+                    { showPrevEmp, prevEmp, homeLoans, letOutProps, sec80CRows, sec80CCDAmt, sec80CCDProofs, show80CCD, sec80DRows, sec80DDBRows, otherRows, profTaxDeclared },
+                    allProofNames
+                );
+            }
+            setTimeout(onBack, 400);
+        } catch (err: any) {
+            setIsSaved(false);
+            alert(`Failed to save declaration: ${err?.message || 'Unknown database error'}`);
+        }
     };
 
-    const colorClasses: Record<string, { bg: string; text: string; border: string }> = {
-        purple: { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-100' },
-        sky: { bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-100' },
-        orange: { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-100' },
-        indigo: { bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-100' },
-        emerald: { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-100' },
-        amber: { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-100' },
-        slate: { bg: 'bg-slate-50', text: 'text-slate-600', border: 'border-slate-100' },
+    const renderTableSection = (
+        title: string,
+        desc: string,
+        rows: StagingInvestmentRow[],
+        setRows: React.Dispatch<React.SetStateAction<StagingInvestmentRow[]>>,
+        options: string[],
+        maxLimitText?: string,
+        addDefaultFirst?: boolean,
+        showAddButton = true
+    ) => {
+        const sectionSum = rows.reduce((s, r) => s + parseNum(r.amount), 0);
+        return (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-3 pt-1">
+                    <h3 className="text-[13.5px] font-semibold text-[#101828]">{title}</h3>
+                    <p className="text-[12px] text-[#667085] mt-1 leading-relaxed">{desc}</p>
+                </div>
+                <div className="lg:col-span-9 bg-white rounded-xl border border-[#EAECF0] shadow-2xs p-5 space-y-4">
+                    {rows.length === 0 ? (
+                        <button
+                            type="button"
+                            onClick={() => setRows([{ id: Date.now(), type: addDefaultFirst ? options[0] : '', amount: '', proofs: [] }])}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#C7D7FE] bg-[#F5F8FF] hover:bg-[#EEF4FF] text-[#3538CD] rounded-lg text-[12.5px] font-medium cursor-pointer"
+                        >
+                            <Plus size={14} /> Add
+                        </button>
+                    ) : (
+                        <>
+                            <div className="flex items-center justify-between gap-3">
+                                <span className="text-[13px] font-semibold text-[#444CE7]">
+                                    Total declared: ₹ {sectionSum.toLocaleString('en-IN')}
+                                    {maxLimitText ? ` (Max Limit: ${maxLimitText})` : ''}
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FFFAEB] text-[#B54708] border border-[#FEDF89]">
+                                    Pending
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-12 gap-3 text-[12px] font-medium text-[#344054]">
+                                <div className="col-span-5">Investment Type <span className="text-[#F04438]">*</span></div>
+                                <div className="col-span-3">Amount <span className="text-[#F04438]">*</span></div>
+                                <div className="col-span-4">Proofs</div>
+                            </div>
+
+                            <div className="space-y-3">
+                                {rows.map(row => (
+                                    <div key={row.id} className="grid grid-cols-12 gap-3 items-center">
+                                        <div className="col-span-5">
+                                            {row.locked ? (
+                                                <div className="relative" title={row.hint || ''}>
+                                                    <div className="w-full px-3 py-2 border border-[#EAECF0] bg-[#F9FAFB] rounded-lg text-[13px] text-[#344054] flex items-center justify-between">
+                                                        <span className="truncate">{row.type}</span>
+                                                        <ChevronDown size={14} className="text-[#98A2B3] shrink-0" />
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="relative">
+                                                    <select
+                                                        value={row.type}
+                                                        onChange={(e) =>
+                                                            setRows(prev => prev.map(r => r.id === row.id ? { ...r, type: e.target.value } : r))
+                                                        }
+                                                        className="w-full px-3 py-2 pr-8 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] bg-white appearance-none focus:outline-none focus:border-[#444CE7]"
+                                                    >
+                                                        <option value="">Select</option>
+                                                        {options.map(opt => (
+                                                            <option key={opt} value={opt}>{opt}</option>
+                                                        ))}
+                                                    </select>
+                                                    <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" />
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="col-span-3">
+                                            <RupeesInput
+                                                value={row.amount}
+                                                disabled={row.locked}
+                                                onChange={(val) =>
+                                                    setRows(prev => prev.map(r => r.id === row.id ? { ...r, amount: val } : r))
+                                                }
+                                            />
+                                        </div>
+
+                                        <div className="col-span-4 flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                {row.proofs.map((pf, pIdx) => (
+                                                    <span key={pIdx} className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#C7D7FE] bg-[#F5F8FF] text-[#3538CD] text-[11.5px] max-w-[125px]">
+                                                        <FileText size={11} className="shrink-0" />
+                                                        <span className="truncate">{pf}</span>
+                                                        {!row.locked && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setRows(prev => prev.map(r => r.id === row.id ? { ...r, proofs: r.proofs.filter((_, i) => i !== pIdx) } : r))}
+                                                                className="text-[#444CE7] hover:text-[#101828] cursor-pointer"
+                                                            >
+                                                                <X size={11} />
+                                                            </button>
+                                                        )}
+                                                    </span>
+                                                ))}
+                                                <button
+                                                    type="button"
+                                                    disabled={row.locked}
+                                                    onClick={() => handleUploadProofPick((fn) => setRows(prev => prev.map(r => r.id === row.id ? { ...r, proofs: [...r.proofs, fn] } : r)))}
+                                                    className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 ${
+                                                        row.locked
+                                                            ? 'border-[#EAECF0] text-[#D0D5DD] cursor-not-allowed'
+                                                            : 'border-[#C7D7FE] bg-[#F5F8FF] text-[#444CE7] hover:bg-[#EEF4FF] cursor-pointer'
+                                                    }`}
+                                                    title={row.locked ? 'Auto-populated' : 'Upload proof'}
+                                                >
+                                                    <Plus size={13} />
+                                                </button>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                disabled={row.locked}
+                                                onClick={() => setRows(prev => prev.filter(r => r.id !== row.id))}
+                                                className={`p-1 shrink-0 ${row.locked ? 'text-[#D0D5DD] cursor-not-allowed' : 'text-[#F04438] hover:text-[#B42318] cursor-pointer'}`}
+                                                title="Remove row"
+                                            >
+                                                <Trash2 size={15} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {showAddButton && (
+                                <button
+                                    type="button"
+                                    onClick={() => setRows(prev => [...prev, { id: Date.now(), type: '', amount: '', proofs: [] }])}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#C7D7FE] bg-[#F5F8FF] hover:bg-[#EEF4FF] text-[#3538CD] rounded-lg text-[12.5px] font-medium cursor-pointer"
+                                >
+                                    <Plus size={14} /> Add
+                                </button>
+                            )}
+                        </>
+                    )}
+                </div>
+            </div>
+        );
     };
 
     return (
-        <div className="flex flex-col h-full bg-slate-50 overflow-hidden animate-in fade-in duration-300">
-            {/* Header */}
-            <div className="bg-white border-b border-slate-200 px-8 py-5 shrink-0">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                        <button onClick={onBack} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors">
-                            <ArrowLeft size={20} />
-                        </button>
-                        <div>
-                            <p className="text-xs text-slate-500 font-medium mb-0.5">Tax Declaration for Employee</p>
-                            <h2 className="text-xl font-bold text-slate-800">{employeeName} <span className="text-sm font-mono text-slate-400 ml-2">({employeeId})</span></h2>
-                        </div>
-                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border ${mode === 'use_last' ? 'bg-sky-50 text-sky-700 border-sky-100' : 'bg-emerald-50 text-emerald-700 border-emerald-100'}`}>
-                            {mode === 'use_last' ? 'From Last Approved' : 'New Declaration'}
-                        </span>
+        <div className="min-h-full bg-[#F2F4F7] flex flex-col overflow-hidden animate-in fade-in duration-200">
+            {/* Staging Breadcrumb */}
+            <div className="bg-white border-b border-[#EAECF0] px-6 py-2.5 flex items-center gap-2 text-[13px] text-[#667085] shrink-0">
+                <button type="button" onClick={onBack} className="hover:text-[#3538CD] cursor-pointer flex items-center">
+                    <Home size={14} />
+                </button>
+                <ChevronRight size={13} className="text-[#D0D5DD]" />
+                <button type="button" onClick={onBack} className="hover:text-[#3538CD] cursor-pointer font-medium">
+                    Tax Declarations
+                </button>
+                <ChevronRight size={13} className="text-[#D0D5DD]" />
+                <span className="font-medium text-[#667085]">{employeeName}</span>
+                <ChevronRight size={13} className="text-[#D0D5DD]" />
+                <span className="font-semibold text-[#444CE7]">Edit Declaration</span>
+            </div>
+
+            {/* Sticky Staging Header Strip */}
+            <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-4 max-w-[1600px] w-full mx-auto shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-[19px] font-semibold text-[#101828]">
+                        Edit Declaration - <span className="text-[#444CE7]">2026-2027</span>
+                    </h2>
+                    <span className="px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-white text-[#344054] border border-[#EAECF0]">
+                        {employeeName} ({employeeId})
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#EEF4FF] text-[#3538CD] border border-[#C7D7FE]">
+                        {regime}
+                    </span>
+                </div>
+                <div className="flex items-center gap-4">
+                    <div className="text-right">
+                        <div className="text-[11px] text-[#667085]">Total Declared Amount</div>
+                        <div className="text-[17px] font-semibold text-[#101828] tabular-nums">₹ {totalDeclared.toLocaleString('en-IN')}</div>
                     </div>
-                    <div className="flex items-center gap-3">
-                        <div className="px-4 py-2 bg-indigo-50 rounded-xl border border-indigo-100">
-                            <p className="text-[10px] font-black text-indigo-400 uppercase">Total Declared</p>
-                            <p className="text-base font-black text-indigo-800">₹{totalDeclared.toLocaleString('en-IN')}</p>
-                        </div>
-                        <button
-                            onClick={handleSave}
-                            disabled={isSaved}
-                            className="px-6 py-2.5 bg-sky-600 text-white font-bold text-sm rounded-xl hover:bg-sky-700 shadow-lg shadow-sky-100 transition-all flex items-center gap-2 disabled:opacity-70"
-                        >
-                            {isSaved ? <><Check size={16} /> Saved!</> : <><Save size={16} /> Save Declaration</>}
-                        </button>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={onBack}
+                        className="px-4 py-2 bg-white border border-[#D0D5DD] text-[#344054] rounded-lg text-[13px] font-medium hover:bg-[#F9FAFB] cursor-pointer"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleSave}
+                        disabled={isSaved}
+                        className="px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white font-medium text-[13px] rounded-lg transition-colors flex items-center gap-2 disabled:opacity-70 cursor-pointer"
+                    >
+                        {isSaved ? <><Check size={15} /> Submitted</> : 'Submit Declaration'}
+                    </button>
                 </div>
             </div>
 
-            {/* Sections */}
-            <div className="flex-1 overflow-y-auto p-8 space-y-4">
-                <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 flex items-start gap-3 mb-6">
-                    <Info size={16} className="text-amber-600 mt-0.5 shrink-0" />
-                    <p className="text-xs text-amber-800 font-medium leading-relaxed">
-                        You are adding tax declarations on behalf of <strong>{employeeName}</strong>. Ensure all declared amounts are verified. Submitted declarations will be visible to the employee.
-                    </p>
-                </div>
-
-                {HR_DECL_SECTIONS.map(section => {
-                    const sectionRows = rows.filter(r => r.section === section.code);
-                    const sectionTotal = sectionRows.reduce((s, r) => s + r.amount, 0);
-                    const isExpanded = expandedSection === section.code;
-                    const color = sectionColor[section.code] || 'slate';
-                    const cc = colorClasses[color];
-
-                    return (
-                        <div key={section.code} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            {/* 9 Staging Two-Column Form Sections */}
+            <div className="flex-1 overflow-y-auto px-6 pb-10 space-y-6 max-w-[1600px] w-full mx-auto">
+                {/* 1. Previous Employment Income */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-3 pt-1">
+                        <h3 className="text-[13.5px] font-semibold text-[#101828]">Previous Employment Income</h3>
+                        <p className="text-[12px] text-[#667085] mt-1 leading-relaxed">
+                            Income and TDS details from previous employer(s) in the current financial year
+                        </p>
+                    </div>
+                    <div className="lg:col-span-9 bg-white rounded-xl border border-[#EAECF0] shadow-2xs p-5">
+                        {!showPrevEmp ? (
                             <button
-                                onClick={() => setExpandedSection(isExpanded ? null : section.code)}
-                                className="w-full px-6 py-4 flex items-center justify-between hover:bg-slate-50 transition-colors"
+                                type="button"
+                                onClick={() => setShowPrevEmp(true)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#C7D7FE] bg-[#F5F8FF] hover:bg-[#EEF4FF] text-[#3538CD] rounded-lg text-[12.5px] font-medium cursor-pointer"
                             >
-                                <div className="flex items-center gap-4">
-                                    <div className={`px-2.5 py-1 rounded-lg text-xs font-black border ${cc.bg} ${cc.text} ${cc.border}`}>{section.code}</div>
-                                    <div className="text-left">
-                                        <p className="font-bold text-slate-800 text-sm">{section.name}</p>
-                                        <p className="text-xs text-slate-400 font-medium">Limit: {section.limit}</p>
+                                <Plus size={14} /> Add
+                            </button>
+                        ) : (
+                            <div className="space-y-4">
+                                <div className="flex items-center justify-end gap-2">
+                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FFFAEB] text-[#B54708] border border-[#FEDF89]">
+                                        Pending
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPrevEmp(false)}
+                                        className="p-1 text-[#F04438] hover:text-[#B42318] cursor-pointer"
+                                        title="Remove Previous Employment Income"
+                                    >
+                                        <Trash2 size={15} />
+                                    </button>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                            Employer Name <span className="text-[#F04438]">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={prevEmp.employerName}
+                                            onChange={e => setPrevEmp(p => ({ ...p, employerName: e.target.value }))}
+                                            placeholder="Enter employer name"
+                                            className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] focus:outline-none focus:border-[#444CE7]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                            Employer PAN <span className="text-[#F04438]">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={prevEmp.employerPan}
+                                            onChange={e => setPrevEmp(p => ({ ...p, employerPan: e.target.value.toUpperCase() }))}
+                                            placeholder="ABCDE1234F"
+                                            className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] uppercase focus:outline-none focus:border-[#444CE7]"
+                                        />
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-4">
-                                    {sectionTotal > 0 && (
-                                        <span className="text-sm font-black text-indigo-700">₹{sectionTotal.toLocaleString('en-IN')}</span>
-                                    )}
-                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${sectionRows.length > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-slate-50 text-slate-500 border-slate-100'}`}>
-                                        {sectionRows.length} item{sectionRows.length !== 1 ? 's' : ''}
-                                    </span>
-                                    {isExpanded ? <ChevronUp size={18} className="text-slate-400" /> : <ChevronDown size={18} className="text-slate-400" />}
-                                </div>
-                            </button>
 
-                            {isExpanded && (
-                                <div className="px-6 pb-5 border-t border-slate-100 animate-in slide-in-from-top-1">
-                                    {sectionRows.length > 0 && (
-                                        <div className="mt-4 space-y-2">
-                                            {sectionRows.map(row => (
-                                                <div key={row.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                                    <span className="text-sm font-medium text-slate-700">{row.title}</span>
-                                                    <div className="flex items-center gap-3">
-                                                        <span className="text-sm font-black text-slate-800">₹{row.amount.toLocaleString('en-IN')}</span>
-                                                        <button onClick={() => handleRemove(row.id)} className="p-1 text-slate-300 hover:text-rose-500 transition-colors"><X size={14} /></button>
-                                                    </div>
-                                                </div>
+                                <div>
+                                    <label className="block text-[12px] font-medium text-[#667085] mb-1.5">Employer Address</label>
+                                    <input
+                                        type="text"
+                                        value={prevEmp.employerAddress}
+                                        onChange={e => setPrevEmp(p => ({ ...p, employerAddress: e.target.value }))}
+                                        placeholder="Enter employer address"
+                                        className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] focus:outline-none focus:border-[#444CE7]"
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-[12px] font-medium text-[#667085] mb-1.5">Employment From</label>
+                                        <div className="relative">
+                                            <input
+                                                type="date"
+                                                value={prevEmp.empFrom}
+                                                onChange={e => setPrevEmp(p => ({ ...p, empFrom: e.target.value }))}
+                                                className="w-full px-3 py-2 pr-8 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] focus:outline-none focus:border-[#444CE7]"
+                                            />
+                                            {prevEmp.empFrom && (
+                                                <button type="button" onClick={() => setPrevEmp(p => ({ ...p, empFrom: '' }))} className="absolute right-8 top-1/2 -translate-y-1/2 text-[#667085] hover:text-[#101828] cursor-pointer">
+                                                    <X size={13} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-[12px] font-medium text-[#667085] mb-1.5">Employment To</label>
+                                        <div className="relative">
+                                            <input
+                                                type="date"
+                                                value={prevEmp.empTo}
+                                                onChange={e => setPrevEmp(p => ({ ...p, empTo: e.target.value }))}
+                                                className="w-full px-3 py-2 pr-8 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] focus:outline-none focus:border-[#444CE7]"
+                                            />
+                                            {prevEmp.empTo && (
+                                                <button type="button" onClick={() => setPrevEmp(p => ({ ...p, empTo: '' }))} className="absolute right-8 top-1/2 -translate-y-1/2 text-[#667085] hover:text-[#101828] cursor-pointer">
+                                                    <X size={13} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="flex items-center gap-1 text-[12px] font-medium text-[#667085] mb-1.5">
+                                            Total Taxable Salary <span className="text-[#F04438]">*</span> <Info size={12} className="text-[#98A2B3]" />
+                                        </label>
+                                        <RupeesInput value={prevEmp.taxableSalary} onChange={val => setPrevEmp(p => ({ ...p, taxableSalary: val }))} placeholder="0" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                            Total TDS Deducted <span className="text-[#F04438]">*</span>
+                                        </label>
+                                        <RupeesInput value={prevEmp.tdsDeducted} onChange={val => setPrevEmp(p => ({ ...p, tdsDeducted: val }))} placeholder="0" />
+                                    </div>
+                                    <div>
+                                        <label className="flex items-center gap-1 text-[12px] font-medium text-[#667085] mb-1.5">
+                                            Professional Tax Paid <span className="text-[#F04438]">*</span> <Info size={12} className="text-[#98A2B3]" />
+                                        </label>
+                                        <RupeesInput value={prevEmp.profTaxPaid} onChange={val => setPrevEmp(p => ({ ...p, profTaxPaid: val }))} placeholder="0" />
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="block text-[12px] font-medium text-[#667085]">Proofs</label>
+                                    {prevEmp.proofs.length > 0 && (
+                                        <div className="flex flex-wrap gap-2">
+                                            {prevEmp.proofs.map((pf, idx) => (
+                                                <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#C7D7FE] bg-[#F5F8FF] text-[#3538CD] text-[12px]">
+                                                    <FileText size={12} />
+                                                    <span>{pf}</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPrevEmp(p => ({ ...p, proofs: p.proofs.filter((_, i) => i !== idx) }))}
+                                                        className="text-[#444CE7] hover:text-[#101828] cursor-pointer"
+                                                    >
+                                                        <X size={12} />
+                                                    </button>
+                                                </span>
                                             ))}
                                         </div>
                                     )}
+                                    <button
+                                        type="button"
+                                        onClick={() => handleUploadProofPick(fn => setPrevEmp(p => ({ ...p, proofs: [...p.proofs, fn] })))}
+                                        className="px-3.5 py-1.5 rounded-lg border border-[#C7D7FE] bg-[#F5F8FF] hover:bg-[#EEF4FF] text-[#3538CD] text-[12.5px] font-medium cursor-pointer"
+                                    >
+                                        Upload Proof
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
 
-                                    {addingSection === section.code ? (
-                                        <div className="mt-4 p-4 bg-sky-50 border border-sky-100 rounded-xl space-y-3 animate-in fade-in">
-                                            <div className="relative">
-                                                <select
-                                                    value={newTitle}
-                                                    onChange={e => setNewTitle(e.target.value)}
-                                                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm bg-white appearance-none focus:outline-none focus:border-sky-500"
-                                                >
-                                                    <option value="">Select investment type</option>
-                                                    {getSectionOpts(section.code).map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                                                </select>
-                                                <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                                            </div>
-                                            <div className="relative">
+                {/* 2. Home Loan Interest (Section 24B) */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-3 pt-1">
+                        <h3 className="text-[13.5px] font-semibold text-[#101828]">Home Loan Interest (Section 24B)</h3>
+                        <p className="text-[12px] text-[#667085] mt-1 leading-relaxed">
+                            Deduction on interest paid on home loan. ₹2,00,000 for self-occupied; no limit for let-out property
+                        </p>
+                    </div>
+                    <div className="lg:col-span-9 bg-white rounded-xl border border-[#EAECF0] shadow-2xs p-5 space-y-4">
+                        {homeLoans.length > 0 && (
+                            <div className="flex justify-end">
+                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FFFAEB] text-[#B54708] border border-[#FEDF89]">
+                                    Pending
+                                </span>
+                            </div>
+                        )}
+                        {homeLoans.map((loan, idx) => (
+                            <div key={loan.id} className="border border-[#EAECF0] rounded-xl overflow-hidden bg-white">
+                                <div className="px-4 py-3 flex items-center justify-between bg-white border-b border-[#EAECF0]">
+                                    <button
+                                        type="button"
+                                        onClick={() => setHomeLoans(prev => prev.map(h => h.id === loan.id ? { ...h, open: !h.open } : h))}
+                                        className="flex items-center gap-2 text-left cursor-pointer"
+                                    >
+                                        <span className="text-[13.5px] font-semibold text-[#101828]">{loan.title || `Home Loan ${idx + 1}`}</span>
+                                        <span className="text-[13px] text-[#667085] tabular-nums">₹ {fmtNum(loan.interestPaid) || '0'}</span>
+                                    </button>
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setHomeLoans(prev => prev.filter(h => h.id !== loan.id))}
+                                            className="p-1 text-[#F04438] hover:text-[#B42318] cursor-pointer"
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setHomeLoans(prev => prev.map(h => h.id === loan.id ? { ...h, open: !h.open } : h))}
+                                            className="p-1 text-[#667085] cursor-pointer"
+                                        >
+                                            {loan.open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                                        </button>
+                                    </div>
+                                </div>
+                                {loan.open && (
+                                    <div className="p-4 space-y-4">
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                            <div>
+                                                <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                                    Loan Sanction Date <span className="text-[#F04438]">*</span>
+                                                </label>
                                                 <input
-                                                    type="number"
-                                                    value={newAmount}
-                                                    onChange={e => setNewAmount(e.target.value)}
-                                                    placeholder="Enter amount (₹)"
-                                                    className="w-full pl-8 pr-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-sky-500"
+                                                    type="date"
+                                                    value={loan.sanctionDate}
+                                                    onChange={e => setHomeLoans(prev => prev.map(h => h.id === loan.id ? { ...h, sanctionDate: e.target.value } : h))}
+                                                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] focus:outline-none focus:border-[#444CE7]"
                                                 />
-                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-bold">₹</span>
                                             </div>
-                                            <div className="flex gap-2">
-                                                <button onClick={() => { setAddingSection(null); setNewTitle(''); setNewAmount(''); }} className="px-4 py-2 text-sm text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50">Cancel</button>
-                                                <button onClick={handleAdd} disabled={!newTitle || !newAmount} className="px-4 py-2 text-sm text-white bg-sky-600 rounded-lg hover:bg-sky-700 disabled:opacity-50 font-medium">Add</button>
+                                            <div>
+                                                <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                                    Sanctioned Loan Amount <span className="text-[#F04438]">*</span>
+                                                </label>
+                                                <RupeesInput value={loan.sanctionedAmount} onChange={val => setHomeLoans(prev => prev.map(h => h.id === loan.id ? { ...h, sanctionedAmount: val } : h))} />
+                                            </div>
+                                            <div>
+                                                <label className="flex items-center gap-1 text-[12px] font-medium text-[#667085] mb-1.5">
+                                                    Interest Paid on Home Loan <span className="text-[#F04438]">*</span> <Info size={12} className="text-[#98A2B3]" />
+                                                </label>
+                                                <RupeesInput value={loan.interestPaid} onChange={val => setHomeLoans(prev => prev.map(h => h.id === loan.id ? { ...h, interestPaid: val } : h))} />
                                             </div>
                                         </div>
-                                    ) : (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="block text-[12px] font-medium text-[#667085] mb-1.5">Name of the Lender</label>
+                                                <input
+                                                    type="text"
+                                                    value={loan.lenderName}
+                                                    onChange={e => setHomeLoans(prev => prev.map(h => h.id === loan.id ? { ...h, lenderName: e.target.value } : h))}
+                                                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] focus:outline-none focus:border-[#444CE7]"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-[12px] font-medium text-[#667085] mb-1.5">Lender PAN</label>
+                                                <input
+                                                    type="text"
+                                                    value={loan.lenderPan}
+                                                    onChange={e => setHomeLoans(prev => prev.map(h => h.id === loan.id ? { ...h, lenderPan: e.target.value.toUpperCase() } : h))}
+                                                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] uppercase focus:outline-none focus:border-[#444CE7]"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                        <button
+                            type="button"
+                            onClick={() => setHomeLoans(prev => [...prev, { id: Date.now(), title: `Home Loan ${prev.length + 1}`, sanctionDate: '', sanctionedAmount: '', interestPaid: '', lenderName: '', lenderPan: '', open: true }])}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#C7D7FE] bg-[#F5F8FF] hover:bg-[#EEF4FF] text-[#3538CD] rounded-lg text-[12.5px] font-medium cursor-pointer"
+                        >
+                            <Plus size={14} /> Add
+                        </button>
+                    </div>
+                </div>
+
+                {/* 3. Income from Let Out Property */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-3 pt-1">
+                        <h3 className="text-[13.5px] font-semibold text-[#101828]">Income from Let Out Property</h3>
+                        <p className="text-[12px] text-[#667085] mt-1 leading-relaxed">
+                            Net annual income from rented property after property tax, 30% standard deduction and home loan interest
+                        </p>
+                    </div>
+                    <div className="lg:col-span-9 bg-white rounded-xl border border-[#EAECF0] shadow-2xs p-5 space-y-4">
+                        {letOutProps.length > 0 && (
+                            <div className="flex justify-end">
+                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FFFAEB] text-[#B54708] border border-[#FEDF89]">
+                                    Pending
+                                </span>
+                            </div>
+                        )}
+                        {letOutProps.map((prop, idx) => (
+                            <div key={prop.id} className="border border-[#EAECF0] rounded-xl overflow-hidden bg-white">
+                                <div className="px-4 py-3 flex items-center justify-between bg-white border-b border-[#EAECF0]">
+                                    <button
+                                        type="button"
+                                        onClick={() => setLetOutProps(prev => prev.map(p => p.id === prop.id ? { ...p, open: !p.open } : p))}
+                                        className="flex items-center gap-2 text-left cursor-pointer"
+                                    >
+                                        <span className="text-[13.5px] font-semibold text-[#101828]">{prop.title || `Let Out Property ${idx + 1}`}</span>
+                                        <span className="text-[13px] text-[#667085] tabular-nums">₹ {fmtNum(prop.annualRent) || '0'}/yr</span>
+                                    </button>
+                                    <div className="flex items-center gap-2">
                                         <button
-                                            onClick={() => setAddingSection(section.code)}
-                                            className="mt-4 w-full flex items-center justify-center gap-2 py-2.5 border-2 border-dashed border-slate-200 rounded-xl text-sm text-slate-500 hover:border-sky-300 hover:text-sky-600 transition-colors"
+                                            type="button"
+                                            onClick={() => setLetOutProps(prev => prev.filter(p => p.id !== prop.id))}
+                                            className="p-1 text-[#F04438] hover:text-[#B42318] cursor-pointer"
                                         >
-                                            <Plus size={16} /> Add {section.name} Investment
+                                            <Trash2 size={14} />
                                         </button>
-                                    )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setLetOutProps(prev => prev.map(p => p.id === prop.id ? { ...p, open: !p.open } : p))}
+                                            className="p-1 text-[#667085] cursor-pointer"
+                                        >
+                                            {prop.open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                                        </button>
+                                    </div>
                                 </div>
-                            )}
+                                {prop.open && (
+                                    <div className="p-4 space-y-4">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                                    Annual Rent Received <span className="text-[#F04438]">*</span>
+                                                </label>
+                                                <RupeesInput value={prop.annualRent} onChange={val => setLetOutProps(prev => prev.map(p => p.id === prop.id ? { ...p, annualRent: val } : p))} />
+                                            </div>
+                                            <div>
+                                                <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                                    Municipal Taxes Paid <span className="text-[#F04438]">*</span>
+                                                </label>
+                                                <RupeesInput value={prop.municipalTax} onChange={val => setLetOutProps(prev => prev.map(p => p.id === prop.id ? { ...p, municipalTax: val } : p))} />
+                                            </div>
+                                        </div>
+
+                                        <label className="flex items-center gap-2 text-[13px] font-medium text-[#101828] cursor-pointer select-none">
+                                            <input
+                                                type="checkbox"
+                                                checked={prop.hasHomeLoan}
+                                                onChange={e => setLetOutProps(prev => prev.map(p => p.id === prop.id ? { ...p, hasHomeLoan: e.target.checked } : p))}
+                                                className="w-4 h-4 rounded border-[#D0D5DD] accent-[#444CE7] cursor-pointer"
+                                            />
+                                            <span>Does this property have a home loan?</span>
+                                        </label>
+
+                                        {prop.hasHomeLoan && (
+                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                                <div>
+                                                    <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                                        Interest Paid <span className="text-[#F04438]">*</span>
+                                                    </label>
+                                                    <RupeesInput value={prop.interestPaid} onChange={val => setLetOutProps(prev => prev.map(p => p.id === prop.id ? { ...p, interestPaid: val } : p))} />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[12px] font-medium text-[#667085] mb-1.5">
+                                                        Lender Name <span className="text-[#F04438]">*</span>
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        value={prop.lenderName}
+                                                        onChange={e => setLetOutProps(prev => prev.map(p => p.id === prop.id ? { ...p, lenderName: e.target.value } : p))}
+                                                        className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] focus:outline-none focus:border-[#444CE7]"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[12px] font-medium text-[#667085] mb-1.5">Lender PAN</label>
+                                                    <input
+                                                        type="text"
+                                                        value={prop.lenderPan}
+                                                        onChange={e => setLetOutProps(prev => prev.map(p => p.id === prop.id ? { ...p, lenderPan: e.target.value.toUpperCase() } : p))}
+                                                        className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] uppercase focus:outline-none focus:border-[#444CE7]"
+                                                    />
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                        <button
+                            type="button"
+                            onClick={() => setLetOutProps(prev => [...prev, { id: Date.now(), title: `Let Out Property ${prev.length + 1}`, annualRent: '', municipalTax: '', hasHomeLoan: false, interestPaid: '', lenderName: '', lenderPan: '', open: true }])}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#C7D7FE] bg-[#F5F8FF] hover:bg-[#EEF4FF] text-[#3538CD] rounded-lg text-[12.5px] font-medium cursor-pointer"
+                        >
+                            <Plus size={14} /> Add
+                        </button>
+                    </div>
+                </div>
+
+                {/* 4. 80C Investments */}
+                {renderTableSection(
+                    '80C Investments',
+                    'Deduction on investments in specified instruments. Combined limit ₹1,50,000',
+                    sec80CRows,
+                    setSec80CRows,
+                    SECTION_80C_OPTS,
+                    '₹ 1,50,000',
+                    false,
+                    true
+                )}
+
+                {/* 5. 80CCD(1B) – Additional NPS Contribution */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-3 pt-1">
+                        <h3 className="text-[13.5px] font-semibold text-[#101828]">80CCD(1B) – Additional NPS Contribution</h3>
+                        <p className="text-[12px] text-[#667085] mt-1 leading-relaxed">
+                            80CCD(1B) extra ₹50,000 above 80C ₹1,50,000 limit
+                        </p>
+                    </div>
+                    <div className="lg:col-span-9 bg-white rounded-xl border border-[#EAECF0] shadow-2xs p-5 space-y-4">
+                        {!show80CCD ? (
+                            <button
+                                type="button"
+                                onClick={() => setShow80CCD(true)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#C7D7FE] bg-[#F5F8FF] hover:bg-[#EEF4FF] text-[#3538CD] rounded-lg text-[12.5px] font-medium cursor-pointer"
+                            >
+                                <Plus size={14} /> Add
+                            </button>
+                        ) : (
+                            <>
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="text-[13px] font-semibold text-[#444CE7]">
+                                        Total declared: ₹ {sec80CCDTotal.toLocaleString('en-IN')} (Max Limit: ₹ 50,000)
+                                    </span>
+                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FFFAEB] text-[#B54708] border border-[#FEDF89]">
+                                        Pending
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-12 gap-3 text-[12px] font-medium text-[#344054]">
+                                    <div className="col-span-5">Investment Type <span className="text-[#F04438]">*</span></div>
+                                    <div className="col-span-3">Amount <span className="text-[#F04438]">*</span></div>
+                                    <div className="col-span-4">Proofs</div>
+                                </div>
+                                <div className="grid grid-cols-12 gap-3 items-center">
+                                    <div className="col-span-5">
+                                        <div className="text-[13px] font-medium text-[#101828]">80CCD(1B) – Additional NPS Contribution</div>
+                                        <div className="text-[11.5px] text-[#667085] mt-0.5">Max Limit: ₹ 50,000</div>
+                                    </div>
+                                    <div className="col-span-3">
+                                        <RupeesInput value={sec80CCDAmt} onChange={setSec80CCDAmt} placeholder="0" />
+                                    </div>
+                                    <div className="col-span-4 flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            {sec80CCDProofs.map((pf, idx) => (
+                                                <span key={idx} className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#C7D7FE] bg-[#F5F8FF] text-[#3538CD] text-[11.5px]">
+                                                    <FileText size={11} />
+                                                    <span className="max-w-[100px] truncate">{pf}</span>
+                                                    <button type="button" onClick={() => setSec80CCDProofs(prev => prev.filter((_, i) => i !== idx))} className="cursor-pointer">
+                                                        <X size={11} />
+                                                    </button>
+                                                </span>
+                                            ))}
+                                            <button
+                                                type="button"
+                                                onClick={() => handleUploadProofPick(fn => setSec80CCDProofs(prev => [...prev, fn]))}
+                                                className="w-7 h-7 rounded-full border border-[#C7D7FE] bg-[#F5F8FF] text-[#444CE7] hover:bg-[#EEF4FF] flex items-center justify-center cursor-pointer"
+                                                title="Upload proof"
+                                            >
+                                                <Plus size={13} />
+                                            </button>
+                                        </div>
+                                        <button type="button" onClick={() => { setShow80CCD(false); setSec80CCDAmt(''); }} className="p-1 text-[#F04438] hover:text-[#B42318] cursor-pointer">
+                                            <Trash2 size={15} />
+                                        </button>
+                                    </div>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </div>
+
+                {/* 6. 80D Medical Insurance */}
+                {renderTableSection(
+                    '80D Medical Insurance',
+                    'Deduction on health insurance premiums. ₹25,000 self/family; ₹25,000 parents below 60 or ₹50,000 parents above 60',
+                    sec80DRows,
+                    setSec80DRows,
+                    SECTION_80D_OPTS,
+                    '₹ 75,000',
+                    false,
+                    true
+                )}
+
+                {/* 7. 80DDB – Medical Treatment */}
+                {renderTableSection(
+                    '80DDB – Medical Treatment',
+                    'Deduction on medical expenses for specified diseases. ₹40,000 for self/dependent below 60; ₹1,00,000 if patient is senior citizen',
+                    sec80DDBRows,
+                    setSec80DDBRows,
+                    SECTION_80DDB_OPTS,
+                    '₹ 1,00,000',
+                    false,
+                    true
+                )}
+
+                {/* 8. Other Investments & Exemptions */}
+                {renderTableSection(
+                    'Other Investments & Exemptions',
+                    'Disability deductions and other specific investment instruments',
+                    otherRows,
+                    setOtherRows,
+                    SECTION_OTHERS_OPTS,
+                    undefined,
+                    false,
+                    true
+                )}
+
+                {/* 9. Professional Tax */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-3 pt-1">
+                        <h3 className="text-[13.5px] font-semibold text-[#101828]">Professional Tax</h3>
+                        <p className="text-[12px] text-[#667085] mt-1 leading-relaxed">
+                            Professional tax paid during the financial year deductible under old regime
+                        </p>
+                    </div>
+                    <div className="lg:col-span-9 bg-white rounded-xl border border-[#EAECF0] shadow-2xs p-5 space-y-4">
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="text-[13px] font-semibold text-[#444CE7]">
+                                Total declared: ₹ {profTaxTotal.toLocaleString('en-IN')}
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FFFAEB] text-[#B54708] border border-[#FEDF89]">
+                                Pending
+                            </span>
                         </div>
-                    );
-                })}
+                        <div className="grid grid-cols-12 gap-3 text-[12px] font-medium text-[#344054]">
+                            <div className="col-span-5">Investment Type <span className="text-[#F04438]">*</span></div>
+                            <div className="col-span-3">Amount <span className="text-[#F04438]">*</span></div>
+                            <div className="col-span-4">Proofs</div>
+                        </div>
+                        <div className="grid grid-cols-12 gap-3 items-center">
+                            <div className="col-span-5 text-[13px] font-medium text-[#101828]">Professional Tax</div>
+                            <div className="col-span-3">
+                                <RupeesInput value={profTaxDeclared} disabled />
+                            </div>
+                            <div className="col-span-4 flex items-center justify-between">
+                                <button type="button" disabled className="w-7 h-7 rounded-full border border-[#EAECF0] text-[#D0D5DD] flex items-center justify-center cursor-not-allowed">
+                                    <Plus size={13} />
+                                </button>
+                                <button type="button" disabled className="p-1 text-[#D0D5DD] cursor-not-allowed">
+                                    <Trash2 size={15} />
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     );
@@ -1681,14 +2520,51 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
     const [showImportOptions, setShowImportOptions] = useState(false);
     const [importType, setImportType] = useState<TaxImportType | null>(null);
     const [tdsRecords, setTdsRecords] = useState<TdsRecord[]>([]);
+    const [dbEmployees, setDbEmployees] = useState<{ id: string; name: string; department?: string; designation?: string; regime?: string; avatar_url?: string }[]>([]);
     const canImport = userRole === 'HR_MANAGER' || userRole === 'SUPER_ADMIN';
 
-    // FIELDS configuration for Lookup Filter
+    // FIELDS configuration for Staging Lookup Filter
     const FIELDS = [
-        { name: 'Employee', icon: User },
-        { name: 'Declaration Type', icon: FileText },
-        { name: 'Status', icon: CheckSquare }
+        { name: 'Employee Name', icon: User },
+        { name: 'Type', icon: FileText },
+        { name: 'Status', icon: CheckSquare },
+        { name: 'Created at', icon: Calendar },
+        { name: 'Hidden Profile', icon: Eye }
     ];
+
+    const [currentPage, setCurrentPage] = useState(1);
+    const [recordsPerPage, setRecordsPerPage] = useState(10);
+    const [sortBy, setSortBy] = useState<'none' | 'name' | 'amount' | 'status'>('none');
+    const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    const [viewOptionsOpen, setViewOptionsOpen] = useState(false);
+    const [viewOptionsSub, setViewOptionsSub] = useState<'main' | 'columns' | 'sort' | 'perPage'>('main');
+    const viewOptionsRef = useRef<HTMLDivElement>(null);
+
+    const DEFAULT_DECL_COLS = [
+        { id: 'no', label: 'No.', visible: true },
+        { id: 'employee', label: 'Employee Name & ID', visible: true },
+        { id: 'type', label: 'Type', visible: true },
+        { id: 'fy', label: 'Financial Year', visible: true },
+        { id: 'amount', label: 'Declared Amount', visible: true },
+        { id: 'status', label: 'Status', visible: true },
+        { id: 'createdBy', label: 'Created By', visible: true },
+        { id: 'modifiedBy', label: 'Last Modified By', visible: true },
+        { id: 'actions', label: 'Actions', visible: true },
+    ];
+    const [declColumns, setDeclColumns] = useState(DEFAULT_DECL_COLS);
+    const isDeclColVisible = (id: string) => declColumns.find(c => c.id === id)?.visible !== false;
+
+    useEffect(() => {
+        const handleVOOutside = (e: MouseEvent) => {
+            if (viewOptionsRef.current && !viewOptionsRef.current.contains(e.target as Node)) {
+                setViewOptionsOpen(false);
+                setViewOptionsSub('main');
+            }
+        };
+        document.addEventListener('mousedown', handleVOOutside);
+        return () => document.removeEventListener('mousedown', handleVOOutside);
+    }, []);
 
     // Lookup Filter States
     const [completedFilters, setCompletedFilters] = useState<any[]>([]);
@@ -1714,24 +2590,28 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
     }, []);
 
     const getOptionsForField = (field: string) => {
-        if (field === 'Declaration Type') {
-            return ['Proposed Investment', 'Confirmed Investment'];
+        if (field === 'Type' || field === 'Declaration Type') {
+            return ['Investment Declaration', 'Proof of Investment'];
         }
         if (field === 'Status') {
-            return ['Approved', 'Pending', 'Rejected', 'Partially Approved'];
+            return ['Pending', 'Approved', 'Partially Approved', 'Rejected', 'Draft'];
+        }
+        if (field === 'Hidden Profile') {
+            return ['Yes', 'No'];
         }
         if (field === 'Section') {
             return ['80C', '80D', '80CCD', 'HRA', '80G', 'Others'];
         }
-        
-        // Extract unique values
+
         const uniqueValues = new Set<string>();
         (declarations || []).forEach(doc => {
-            if (field === 'Employee') {
+            if (field === 'Employee' || field === 'Employee Name') {
                 uniqueValues.add(doc.employee_name || '');
+            } else if (field === 'Created at') {
+                uniqueValues.add(doc.created_at || doc.submitted_date || '');
             }
         });
-        
+
         return Array.from(uniqueValues).filter(Boolean).sort();
     };
 
@@ -1798,29 +2678,53 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
 
     const fetchDeclarations = async () => {
         setIsLoading(true);
-        const { data, error } = await supabase
-            .from('tax_declarations')
-            .select(`
-                *,
-                employee:employees(name, avatar_url)
-            `)
-            .order('submitted_date', { ascending: false });
+        const [{ data, error }, { data: empRows }] = await Promise.all([
+            supabase
+                .from('tax_declarations')
+                .select('*')
+                .order('submitted_date', { ascending: false }),
+            supabase
+                .from('employees')
+                .select('id, eid, name, department, designation, tax_regime, avatar_url')
+        ]);
+
+        const empMap = new Map<string, any>();
+        if (Array.isArray(empRows)) {
+            const mappedEmps = empRows.map((e: any) => ({
+                id: e.eid || String(e.id),
+                name: e.name || e.eid || `Emp ${e.id}`,
+                department: e.department || '',
+                designation: e.designation || '',
+                regime: e.tax_regime || 'Old Regime',
+                avatar_url: e.avatar_url || ''
+            }));
+            setDbEmployees(mappedEmps);
+            empRows.forEach((e: any) => {
+                if (e.eid) empMap.set(String(e.eid), e);
+                if (e.id) empMap.set(String(e.id), e);
+            });
+        }
 
         if (!error && data && data.length > 0) {
             const mappedData = data.map((d: any) => {
-                // Imported rows keep their extra details in declaration_data
                 const extra = d.declaration_data || {};
+                const emp = empMap.get(String(d.employee_id));
                 return {
                     ...d,
-                    employee_name: d.employee?.name || d.employee_name,
-                    avatar_url: d.employee?.avatar_url || d.avatar_url,
-                    type_label: d.type_label || extra.type_label || d.type,
+                    employee_name: d.employee_name || emp?.name || `Employee (${d.employee_id})`,
+                    avatar_url: emp?.avatar_url || d.avatar_url || extra.avatar_url,
+                    type: d.type || '80C',
+                    type_label: d.type_label || extra.type_label || (d.type === '80C' ? '80C Investments' : d.type) || 'Investment Declaration',
+                    amount: Number(d.amount || 0),
                     breakdown: d.breakdown || extra.breakdown || [],
-                    proofs: d.proofs || [],
-                    created_by: d.created_by || extra.created_by,
-                    created_at: d.created_at_label || extra.created_at || d.created_at,
+                    proofs: d.proofs || extra.proofs || [],
+                    created_by: d.created_by || extra.created_by || 'HR Manager',
+                    created_at: d.created_at_label || extra.created_at || d.submitted_date || d.created_at,
+                    last_modified_by: d.last_modified_by || 'HR Manager',
+                    last_modified_at: extra.last_modified_at || (d.last_updated_at ? new Date(d.last_updated_at).toLocaleString('en-IN') : ''),
                     source: extra.source,
-                    hra_details: extra.hra_details
+                    hra_details: extra.hra_details,
+                    declaration_data: extra
                 };
             });
             setDeclarations(mappedData);
@@ -1842,13 +2746,14 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
         fetchTdsRecords();
     }, []);
 
-    // Employees known on this screen, for the import template and ID checks
+    // Employees known on this screen, for Declare Investments & Excel import
     const importEmployees = useMemo(() => {
-        const map = new Map<string, { id: string; name: string }>();
-        MOCK_EMPLOYEES_DECL.forEach(e => map.set(e.id, { id: e.id, name: e.name }));
-        declarations.forEach(d => { if (d.employee_id && !map.has(d.employee_id)) map.set(d.employee_id, { id: d.employee_id, name: d.employee_name }); });
+        const map = new Map<string, { id: string; name: string; department?: string; designation?: string }>();
+        dbEmployees.forEach(e => map.set(e.id, { id: e.id, name: e.name, department: e.department, designation: e.designation }));
+        MOCK_EMPLOYEES_DECL.forEach(e => { if (!map.has(e.id)) map.set(e.id, e); });
+        declarations.forEach(d => { if (d.employee_id && !map.has(d.employee_id)) map.set(d.employee_id, { id: d.employee_id, name: d.employee_name || d.employee_id }); });
         return Array.from(map.values());
-    }, [declarations]);
+    }, [dbEmployees, declarations]);
 
     const importSections = useMemo(() => HR_DECL_SECTIONS.map(s => ({ code: s.code, name: s.name, options: getSectionOpts(s.code) })), []);
 
@@ -1918,16 +2823,19 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
             // 2. Lookup Filters
             for (const filter of completedFilters) {
                 let docValue = '';
-                if (filter.field === 'Employee') {
+                if (filter.field === 'Employee' || filter.field === 'Employee Name') {
                     docValue = doc.employee_name || '';
-                } else if (filter.field === 'Declaration Type') {
-                    docValue = (doc.status === 'Approved' || doc.status === 'Partially Approved')
-                        ? 'Confirmed Investment'
-                        : 'Proposed Investment';
+                } else if (filter.field === 'Type' || filter.field === 'Declaration Type') {
+                    docValue = (doc.proofs && doc.proofs.length > 0) || doc.status === 'Approved' || doc.status === 'Partially Approved'
+                        ? 'Proof of Investment'
+                        : 'Investment Declaration';
                 } else if (filter.field === 'Status') {
-                    // Overall computed status
                     const empSections = declarations.filter((d: TaxDeclaration) => d.employee_id === doc.employee_id);
                     docValue = computeParentStatus(empSections);
+                } else if (filter.field === 'Created at') {
+                    docValue = doc.created_at || doc.submitted_date || '';
+                } else if (filter.field === 'Hidden Profile') {
+                    docValue = 'No';
                 } else if (filter.field === 'Section') {
                     docValue = doc.type || '';
                 }
@@ -1947,6 +2855,23 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
         });
     }, [declarations, searchTerm, completedFilters]);
 
+    const sortedDeclarations = useMemo(() => {
+        const list = [...filteredDeclarations];
+        if (sortBy === 'none') return list;
+        list.sort((a, b) => {
+            let cmp = 0;
+            if (sortBy === 'name') cmp = (a.employee_name || '').localeCompare(b.employee_name || '');
+            else if (sortBy === 'amount') cmp = (a.amount || 0) - (b.amount || 0);
+            else if (sortBy === 'status') cmp = (a.status || '').localeCompare(b.status || '');
+            return sortDir === 'asc' ? cmp : -cmp;
+        });
+        return list;
+    }, [filteredDeclarations, sortBy, sortDir]);
+
+    const totalDeclPages = Math.max(1, Math.ceil(sortedDeclarations.length / recordsPerPage));
+    const safeDeclPage = Math.min(currentPage, totalDeclPages);
+    const paginatedDeclarations = sortedDeclarations.slice((safeDeclPage - 1) * recordsPerPage, safeDeclPage * recordsPerPage);
+
     const handleOpenView = (id: string) => {
         setSelectedDocId(id);
         setModalMode('VIEW');
@@ -1964,41 +2889,63 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
         setSelectedDocId(null);
     };
 
-    const getStatusStyle = (status: string) => {
+    const getStagingStatusPill = (status: string) => {
         switch (status) {
-            case 'Approved': return 'bg-emerald-50 text-emerald-700 border-emerald-100';
-            case 'Rejected': return 'bg-rose-50 text-rose-700 border-rose-100';
-            case 'Pending': return 'bg-orange-50 text-orange-700 border-orange-100';
-            case 'In Review': return 'bg-amber-50 text-amber-700 border-amber-100';
-            case 'Partially Approved': return 'bg-sky-50 text-sky-700 border-sky-100';
-            default: return 'bg-slate-100 text-slate-600 border-slate-200';
+            case 'Approved': return 'bg-[#ECFDF3] text-[#067647] border-[#ABEFC6]';
+            case 'Rejected': return 'bg-[#FEF3F2] text-[#B42318] border-[#FECDCA]';
+            case 'Partially Approved': return 'bg-[#EEF4FF] text-[#3538CD] border-[#C7D7FE]';
+            case 'Pending':
+            case 'In Review':
+            default:
+                return 'bg-[#FFFAEB] text-[#B54708] border-[#FEDF89]';
         }
     };
 
-    const getTypeStyle = (type: string) => {
-        switch (type) {
-            case '80C': return 'bg-purple-50 text-purple-700 border-purple-100';
-            case 'HRA': return 'bg-orange-50 text-orange-700 border-orange-100';
-            case '80D': return 'bg-sky-50 text-sky-700 border-sky-100';
-            case '80CCD': return 'bg-indigo-50 text-indigo-700 border-indigo-100';
-            case '80G': return 'bg-amber-50 text-amber-700 border-amber-100';
-            default: return 'bg-slate-50 text-slate-700 border-slate-100';
-        }
+    const getDeclInitials = (name: string) => {
+        const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+        if (parts.length === 0) return 'U';
+        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+        return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
     };
 
-    const stats = [
-        { title: 'Total Declarations', value: '1,842', color: 'bg-white text-slate-800' },
-        { title: 'Pending Approvals', value: '214', color: 'bg-orange-50 text-orange-700' },
-        { title: userRole === 'HR_MANAGER' ? 'Approved' : 'Approved YTD', value: '1,628', color: 'bg-emerald-50 text-emerald-700' },
-        { title: 'Rejected', value: '56', color: 'bg-rose-50 text-rose-700' },
-    ];
+    const getDeclAvatarBg = (name: string) => {
+        const palette = ['#6172F3', '#EE46BC', '#F79009', '#12B76A', '#444CE7', '#0BA5EC', '#F04438'];
+        let hash = 0;
+        for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+        return palette[hash % palette.length];
+    };
+
+    const declCounts = useMemo(() => {
+        const total = declarations.length;
+        let pending = 0;
+        let approved = 0;
+        let rejected = 0;
+        declarations.forEach(d => {
+            const empSections = declarations.filter(x => x.employee_id === d.employee_id);
+            const st = computeParentStatus(empSections);
+            if (st === 'Pending' || st === 'In Review') pending += 1;
+            else if (st === 'Approved' || st === 'Partially Approved') approved += 1;
+            else if (st === 'Rejected') rejected += 1;
+        });
+        return { total, pending, approved, rejected };
+    }, [declarations]);
+
+    const toggleQuickStatusChip = (statusVal: string) => {
+        setCompletedFilters(prev => {
+            const exists = prev.some(f => f.field === 'Status' && f.values.includes(statusVal));
+            if (exists) return prev.filter(f => f.field !== 'Status');
+            return [...prev.filter(f => f.field !== 'Status'), { id: 'status-quick', field: 'Status', operator: 'Is', values: [statusVal] }];
+        });
+        setCurrentPage(1);
+    };
 
     const handleUpdateStatus = async (id: string, status: string, approvedAmount?: number, remarks?: string, breakdown?: any[]) => {
         const updateFields: any = {
             status,
             approved_amount: approvedAmount,
             remarks,
-            last_modified_by: 'HR Manager'
+            last_modified_by: 'HR Manager',
+            last_updated_at: new Date().toISOString()
         };
         if (breakdown !== undefined) {
             updateFields.breakdown = breakdown;
@@ -2023,6 +2970,7 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
             setModalMode('VIEW');
         } else {
             console.error('Error updating status:', error);
+            alert('Failed to update status in Supabase: ' + error.message);
         }
     };
 
@@ -2032,7 +2980,8 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
             .update({
                 amount: updatedDoc.amount,
                 breakdown: updatedDoc.breakdown,
-                last_modified_by: 'HR Manager'
+                last_modified_by: 'HR Manager',
+                last_updated_at: new Date().toISOString()
             })
             .eq('id', updatedDoc.id);
 
@@ -2040,42 +2989,152 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
             setDeclarations(prev => prev.map(doc => doc.id === updatedDoc.id ? updatedDoc : doc));
         } else {
             console.error('Error saving edit:', error);
+            alert('Failed to save changes to Supabase: ' + error.message);
         }
     };
 
-    const hrDeclEmp = MOCK_EMPLOYEES_DECL.find(e => e.id === hrDeclEmpId);
+    const hrDeclEmp = importEmployees.find(e => e.id === hrDeclEmpId) || MOCK_EMPLOYEES_DECL.find(e => e.id === hrDeclEmpId);
 
     return (
-        <div className="flex flex-col h-full bg-slate-50 overflow-hidden animate-in fade-in duration-300">
-            {/* Import: choose what to import (same style as Employee List's "Import data") */}
+        <div className="flex flex-col h-full bg-[#F2F4F7] overflow-hidden animate-in fade-in duration-200">
+            {/* Import Options Modal */}
             {showImportOptions && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden flex flex-col">
-                        <div className="flex items-center justify-between p-6 border-b border-slate-100 bg-white">
-                            <h2 className="text-xl font-bold text-slate-800 tracking-tight">Import data</h2>
-                            <button onClick={() => setShowImportOptions(false)} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors" title="Close">
-                                <X size={20} />
+                <div
+                    className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150"
+                    onClick={() => setShowImportOptions(false)}
+                >
+                    <div
+                        className="bg-white rounded-xl shadow-2xl border border-[#EAECF0] w-fit min-w-[min(520px,95vw)] max-w-[95vw] overflow-hidden flex flex-col"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between px-6 py-4 bg-white">
+                            <h2 className="text-[18px] font-semibold text-[#101828]">Import data</h2>
+                            <button
+                                type="button"
+                                onClick={() => setShowImportOptions(false)}
+                                className="p-1.5 hover:bg-[#F9FAFB] rounded-lg text-[#667085] hover:text-[#101828] transition-colors cursor-pointer"
+                                title="Close"
+                            >
+                                <X size={18} />
                             </button>
                         </div>
-                        <div className="p-6">
-                            <div className="flex items-center gap-3 p-4 mb-6 bg-[#EEF2FF] border border-[#C7D2FE] rounded-lg text-[#4338CA]">
-                                <Info size={20} className="shrink-0" />
-                                <p className="text-[15px] font-medium">Choose the appropriate option to proceed.</p>
+                        <div className="px-6 pb-6 space-y-5">
+                            <div className="flex items-center gap-2.5 px-4 py-3 bg-white border border-[#C7D7FE] rounded-lg text-[#344054]">
+                                <Info size={16} className="text-[#444CE7] shrink-0" />
+                                <p className="text-[13.5px]">Choose the appropriate option to proceed.</p>
                             </div>
-                            <div className="flex gap-4">
+                            <div className="flex flex-wrap sm:flex-nowrap gap-3">
                                 <button
+                                    type="button"
                                     onClick={() => { setImportType('DECL'); setShowImportOptions(false); }}
-                                    className="flex-1 py-3 px-4 bg-[#4F46E5] hover:bg-[#4338CA] text-white font-bold rounded-lg text-[15px] transition-colors shadow-sm"
+                                    className="flex-1 px-4 py-2.5 bg-[#444CE7] hover:bg-[#3538CD] text-white font-medium rounded-lg text-[13px] transition-colors whitespace-nowrap cursor-pointer"
                                 >
                                     Import Declarations
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={() => { setImportType('TDS'); setShowImportOptions(false); }}
-                                    className="flex-1 py-3 px-4 bg-[#4F46E5] hover:bg-[#4338CA] text-white font-bold rounded-lg text-[15px] transition-colors shadow-sm"
+                                    className="flex-1 px-4 py-2.5 bg-[#444CE7] hover:bg-[#3538CD] text-white font-medium rounded-lg text-[13px] transition-colors whitespace-nowrap cursor-pointer"
                                 >
                                     Import TDS Deducted
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Declare Investments Modal Dialog (matches Staging dialog pattern) */}
+            {hrDeclView === 'SELECT' && (
+                <div
+                    className="fixed inset-0 z-[105] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150"
+                    onClick={() => { setHrDeclView(null); setHrDeclEmpId(''); }}
+                >
+                    <div
+                        className="bg-white rounded-xl border border-[#EAECF0] shadow-2xl w-full max-w-[540px] overflow-hidden flex flex-col"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="px-6 py-4 border-b border-[#EAECF0] flex items-center justify-between bg-white">
+                            <div>
+                                <h2 className="text-[18px] font-semibold text-[#101828]">Declare Investments</h2>
+                                <p className="text-[12.5px] text-[#667085] mt-0.5">Select an employee to submit or update declarations for FY 2026-27</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => { setHrDeclView(null); setHrDeclEmpId(''); }}
+                                className="p-1.5 hover:bg-[#F9FAFB] rounded-lg text-[#667085] hover:text-[#101828] transition-colors cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div className="p-6 space-y-5">
+                            <div>
+                                <label className="block text-[12.5px] font-medium text-[#344054] mb-1.5">
+                                    Select Employee <span className="text-[#F04438]">*</span>
+                                </label>
+                                <div className="relative">
+                                    <select
+                                        value={hrDeclEmpId}
+                                        onChange={e => setHrDeclEmpId(e.target.value)}
+                                        className="w-full px-3 py-2.5 border border-[#D0D5DD] rounded-lg text-[13.5px] text-[#101828] bg-white appearance-none focus:outline-none focus:border-[#444CE7]"
+                                    >
+                                        <option value="">Select Employee</option>
+                                        {importEmployees.map(emp => (
+                                            <option key={emp.id} value={emp.id}>{emp.name} ({emp.id})</option>
+                                        ))}
+                                    </select>
+                                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" size={16} />
+                                </div>
+                                {hrDeclEmpId && (
+                                    <p className="mt-1.5 text-[12px] text-[#667085]">
+                                        {MOCK_EMPLOYEES_DECL.find(e => e.id === hrDeclEmpId)?.department || 'Payroll Employee'}
+                                        {MOCK_EMPLOYEES_DECL.find(e => e.id === hrDeclEmpId)?.designation ? ` · ${MOCK_EMPLOYEES_DECL.find(e => e.id === hrDeclEmpId)?.designation}` : ''}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div>
+                                <label className="block text-[12.5px] font-medium text-[#344054] mb-2">Declaration Option</label>
+                                <div className="space-y-2.5">
+                                    {([
+                                        { val: 'use_last', label: 'Use last approved request', desc: 'Pre-fill the form with the employee\'s last approved declarations' },
+                                        { val: 'new', label: 'Make a new request', desc: 'Start with a blank form for fresh declarations' },
+                                    ] as { val: 'use_last' | 'new'; label: string; desc: string }[]).map(opt => (
+                                        <label
+                                            key={opt.val}
+                                            onClick={() => setHrDeclOption(opt.val)}
+                                            className={`flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-all ${hrDeclOption === opt.val ? 'border-[#444CE7] bg-[#F5F8FF]' : 'border-[#EAECF0] hover:border-[#D0D5DD] bg-white'}`}
+                                        >
+                                            <div className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${hrDeclOption === opt.val ? 'border-[#444CE7]' : 'border-[#D0D5DD]'}`}>
+                                                {hrDeclOption === opt.val && <div className="w-2 h-2 rounded-full bg-[#444CE7]" />}
+                                            </div>
+                                            <div>
+                                                <div className="text-[13px] font-semibold text-[#101828]">{opt.label}</div>
+                                                <div className="text-[12px] text-[#667085] mt-0.5">{opt.desc}</div>
+                                            </div>
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="px-6 py-3.5 border-t border-[#EAECF0] bg-[#F9FAFB] flex justify-end gap-2.5">
+                            <button
+                                type="button"
+                                onClick={() => { setHrDeclView(null); setHrDeclEmpId(''); }}
+                                className="px-4 py-2 border border-[#D0D5DD] bg-white text-[#344054] rounded-lg text-[13px] font-medium hover:bg-[#F9FAFB] cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={!hrDeclEmpId}
+                                onClick={() => setHrDeclView('FORM')}
+                                className="px-5 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white font-medium text-[13px] rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                                Continue
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -2095,544 +3154,758 @@ const TaxDeclarationsManagement: React.FC<TaxDeclarationsManagementProps> = ({ u
                 />
             ) : hrDeclView === 'FORM' && hrDeclEmpId ? (
                 <HRDeclarationForm
-                    employeeName={hrDeclEmp?.name || ''}
+                    employeeName={importEmployees.find(e => e.id === hrDeclEmpId)?.name || hrDeclEmp?.name || ''}
                     employeeId={hrDeclEmpId}
                     mode={hrDeclOption}
+                    regime={declarations.find(d => d.employee_id === hrDeclEmpId)?.regime || dbEmployees.find(e => e.id === hrDeclEmpId)?.regime || 'Old Regime'}
+                    initialFormData={editDeclDocId ? (declarations.find(d => d.id === editDeclDocId) as any)?.declaration_data?.formData : undefined}
                     onBack={() => { setHrDeclView(null); setHrDeclEmpId(''); setEditDeclDocId(null); }}
+                    onSubmitDeclaration={async (newTotal, summarySections, formData, allProofNames) => {
+                        const empObj = importEmployees.find(e => e.id === hrDeclEmpId);
+                        const existingDoc = editDeclDocId ? declarations.find(d => d.id === editDeclDocId) : undefined;
+                        const nowIso = new Date().toISOString();
+                        const todayDate = nowIso.slice(0, 10);
+                        const modLabel = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                        const proofObjects = allProofNames.map(fn => ({
+                            file_name: fn,
+                            file_type: fn.toLowerCase().endsWith('.pdf') ? 'pdf' : 'image',
+                            size: 'Uploaded'
+                        }));
+                        const payloadId = editDeclDocId || `TD-${hrDeclEmpId}-${Date.now()}`;
+                        const resolvedRegime = existingDoc?.regime || dbEmployees.find(e => e.id === hrDeclEmpId)?.regime || 'Old Regime';
+                        const resolvedName = empObj?.name || existingDoc?.employee_name || hrDeclEmpId;
+
+                        const dbPayload = {
+                            id: payloadId,
+                            employee_id: hrDeclEmpId,
+                            employee_name: resolvedName,
+                            type: existingDoc?.type || '80C',
+                            amount: newTotal,
+                            approved_amount: existingDoc?.approved_amount ?? 0,
+                            submitted_date: existingDoc?.submitted_date || todayDate,
+                            status: 'Pending',
+                            regime: resolvedRegime,
+                            financial_year: existingDoc?.financial_year || '2026-2027',
+                            last_modified_by: 'HR Manager',
+                            last_updated_at: nowIso,
+                            breakdown: summarySections,
+                            declaration_data: {
+                                ...((existingDoc as any)?.declaration_data || {}),
+                                type_label: allProofNames.length > 0 ? 'Proof of Investment' : 'Investment Declaration',
+                                proofs: proofObjects,
+                                created_by: existingDoc?.created_by || 'HR Manager',
+                                created_at: existingDoc?.created_at || modLabel,
+                                last_modified_at: modLabel,
+                                formData
+                            }
+                        };
+
+                        const { error } = await supabase
+                            .from('tax_declarations')
+                            .upsert(dbPayload, { onConflict: 'id' });
+
+                        if (error) throw error;
+
+                        const uiDoc: TaxDeclaration = {
+                            ...(existingDoc || ({} as any)),
+                            ...dbPayload,
+                            type_label: dbPayload.declaration_data.type_label,
+                            proofs: proofObjects as any,
+                            created_by: dbPayload.declaration_data.created_by,
+                            created_at: dbPayload.declaration_data.created_at,
+                            last_modified_at: modLabel,
+                        };
+
+                        setDeclarations(prev => {
+                            const exists = prev.some(d => d.id === payloadId);
+                            if (exists) return prev.map(d => d.id === payloadId ? uiDoc : d);
+                            return [uiDoc, ...prev];
+                        });
+                    }}
                 />
-            ) : hrDeclView === 'SELECT' ? (
-                /* Select Employee + Option Screen */
-                <div className="flex flex-col h-full bg-slate-50 overflow-hidden animate-in fade-in duration-300">
-                    <div className="bg-white border-b border-slate-200 px-8 py-5 shrink-0">
-                        <div className="flex items-center gap-4">
-                            <button onClick={() => { setHrDeclView(null); setHrDeclEmpId(''); }} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors">
-                                <ArrowLeft size={20} />
-                            </button>
-                            <div>
-                                <h2 className="text-xl font-black text-slate-800 tracking-tight flex items-center gap-2">
-                                    <Users className="text-sky-600" size={22} /> Add Declarations for Employee
-                                </h2>
-                                <p className="text-xs text-slate-500 font-medium">Select an employee and choose how to add their investment declarations</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div className="flex-1 overflow-y-auto flex items-start justify-center pt-12 px-8">
-                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm w-full max-w-xl p-8 space-y-6">
-                            {/* Employee Select */}
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Select Employee <span className="text-rose-500">*</span></label>
-                                <div className="relative">
-                                    <select
-                                        value={hrDeclEmpId}
-                                        onChange={e => setHrDeclEmpId(e.target.value)}
-                                        className="w-full pl-4 pr-10 py-3 border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 bg-white appearance-none focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
-                                    >
-                                        <option value="">— Select Employee —</option>
-                                        {MOCK_EMPLOYEES_DECL.map(emp => (
-                                            <option key={emp.id} value={emp.id}>{emp.name} ({emp.id})</option>
-                                        ))}
-                                    </select>
-                                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
-                                </div>
-                                {hrDeclEmpId && (
-                                    <p className="mt-1.5 text-xs text-slate-500">{MOCK_EMPLOYEES_DECL.find(e => e.id === hrDeclEmpId)?.department} — {MOCK_EMPLOYEES_DECL.find(e => e.id === hrDeclEmpId)?.designation}</p>
-                                )}
-                            </div>
-
-                            {/* Investment Option */}
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Declaration Option</label>
-                                <div className="space-y-3">
-                                    {([
-                                        { val: 'use_last', label: 'Use last approved request', desc: 'Pre-fill the form with the employee\'s last approved declarations' },
-                                        { val: 'new', label: 'Make a new request', desc: 'Start with a blank form for fresh declarations' },
-                                    ] as { val: 'use_last' | 'new'; label: string; desc: string }[]).map(opt => (
-                                        <label
-                                            key={opt.val}
-                                            onClick={() => setHrDeclOption(opt.val)}
-                                            className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${hrDeclOption === opt.val ? 'border-sky-500 bg-sky-50' : 'border-slate-200 hover:border-slate-300 bg-white'}`}
-                                        >
-                                            <div className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${hrDeclOption === opt.val ? 'border-sky-600' : 'border-slate-300'}`}>
-                                                {hrDeclOption === opt.val && <div className="w-2.5 h-2.5 rounded-full bg-sky-600" />}
-                                            </div>
-                                            <div>
-                                                <div className={`text-sm font-bold ${hrDeclOption === opt.val ? 'text-sky-800' : 'text-slate-700'}`}>{opt.label}</div>
-                                                <div className="text-xs text-slate-500 mt-0.5">{opt.desc}</div>
-                                            </div>
-                                        </label>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {/* Continue Button */}
-                            <button
-                                disabled={!hrDeclEmpId}
-                                onClick={() => setHrDeclView('FORM')}
-                                className="w-full py-3 bg-sky-600 text-white font-black text-xs uppercase tracking-widest rounded-xl hover:bg-sky-700 shadow-lg shadow-sky-100 transition-all transform active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
-                            >
-                                Continue
-                            </button>
-                        </div>
-                    </div>
-                </div>
             ) : modalMode === 'VIEW' && selectedDoc ? (
                 <ViewDeclarationDetail
                     doc={selectedDoc}
                     onClose={handleClose}
-                    onEdit={handleOpenEdit}
+                    onEdit={() => {
+                        setEditDeclDocId(selectedDoc.id);
+                        setHrDeclEmpId(selectedDoc.employee_id || '');
+                        setHrDeclOption('new');
+                        setModalMode(null);
+                        setHrDeclView('FORM');
+                    }}
                     onApprove={handleOpenApprove}
                     allDeclarations={declarations}
                     onSwitchDoc={(id) => setSelectedDocId(id)}
                     tdsRecords={tdsRecords.filter(t => t.employee_id === selectedDoc.employee_id)}
                 />
             ) : (
-                <>
-                    {/* Header & Title */}
-                    <div className="bg-white border-b border-slate-200 px-8 py-5 shrink-0">
-                        <div className="flex justify-between items-center mb-6">
-                            <div className="flex items-center gap-3">
-                                <div className="p-2 bg-gradient-to-tr from-sky-400 via-purple-500 to-yellow-500 rounded-lg text-white shadow-sm">
-                                    <ShieldCheck size={24} />
-                                </div>
-                                <div>
-                                    <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Tax Declarations</h1>
-                                    <p className="text-sm text-slate-500">Manage and verify employee investment declarations</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                {canImport && (
-                                    <button
-                                        onClick={() => setShowImportOptions(true)}
-                                        title="Import investment declarations or TDS already deducted from an Excel file"
-                                        className="flex items-center gap-2 px-5 py-2.5 bg-white border border-[#444CE7] text-[#444CE7] font-black text-xs uppercase tracking-widest rounded-lg hover:bg-indigo-50 transition-all transform active:scale-95"
-                                    >
-                                        <Upload size={18} /> Import
-                                    </button>
-                                )}
-                                <button onClick={() => { setHrDeclView('SELECT'); setHrDeclEmpId(''); setHrDeclOption('use_last'); }} className="flex items-center gap-2 px-6 py-2.5 bg-[#444CE7] text-white font-black text-xs uppercase tracking-widest rounded-lg hover:bg-[#3538CD] shadow-lg shadow-indigo-100 transition-all transform active:scale-95">
-                                    <Plus size={18} /> Add Declarations for Employee
-                                </button>
-                                {/* Generate Form 16 is hidden for now; set SHOW_GENERATE_FORM16 to true to bring it back */}
-                                {SHOW_GENERATE_FORM16 && (
-                                    <button onClick={() => setIsForm16ModalOpen(true)} className="flex items-center gap-2 px-6 py-2.5 bg-[#444CE7] text-white font-black text-xs uppercase tracking-widest rounded-lg hover:bg-[#3538CD] shadow-lg shadow-indigo-100 transition-all transform active:scale-95">
-                                        <FileText size={18} /> Generate Form 16
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Summary Cards */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
-                            {stats.map((stat, i) => (
-                                <div key={i} className={`p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between ${stat.color}`}>
-                                    <span className="text-[11px] font-bold uppercase tracking-wider opacity-60 mb-1">{stat.title}</span>
-                                    <span className="text-2xl font-black">{stat.value}</span>
-                                </div>
-                            ))}
-                            {/* Pending Investment Proofs KPI */}
-                            <div className="p-4 rounded-2xl border border-amber-100 shadow-sm flex flex-col justify-between bg-amber-50 text-amber-700">
-                                <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[11px] font-bold uppercase tracking-wider opacity-70">Pending Inv. Proofs</span>
-                                    <button onClick={() => setShowPendingProofsRSP(true)} className="p-1 hover:bg-amber-100 rounded-lg transition-colors" title="View Details">
-                                        <Eye size={14} />
-                                    </button>
-                                </div>
-                                <div>
-                                    <span className="text-2xl font-black">4</span>
-                                    <span className="text-[10px] font-bold opacity-60 ml-2">FY 2025-26</span>
-                                </div>
-                            </div>
-                            {/* Proposed Tax Liability KPI */}
-                            <div className="p-4 rounded-2xl border border-violet-100 shadow-sm flex flex-col justify-between bg-violet-50 text-violet-700">
-                                <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[11px] font-bold uppercase tracking-wider opacity-70">Proposed Tax Liab.</span>
-                                    <button onClick={() => setShowTaxLiabilityRSP(true)} className="p-1 hover:bg-violet-100 rounded-lg transition-colors" title="View Details">
-                                        <Eye size={14} />
-                                    </button>
-                                </div>
-                                <div>
-                                    <span className="text-2xl font-black">₹5.35L</span>
-                                    <span className="text-[10px] font-bold opacity-60 ml-2">FY 2025-26</span>
-                                </div>
-                            </div>
-                        </div>
+                <div className={`flex flex-col h-full bg-[#F2F4F7] overflow-hidden ${isFullscreen ? 'fixed inset-0 z-[95]' : ''}`}>
+                    {/* Staging Breadcrumb Bar */}
+                    <div className="bg-white border-b border-[#EAECF0] px-6 py-2 flex items-center gap-2 text-xs shrink-0">
+                        <Home size={14} className="text-[#667085]" />
+                        <ChevronRight size={13} className="text-[#D0D5DD]" />
+                        <span className="font-semibold text-[#3538CD]">Tax Declarations</span>
                     </div>
 
-                    <div className="flex-1 flex overflow-hidden relative">
+                    <div className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-5">
+                        {/* Top 4 Staging KPI Cards */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <button
+                                type="button"
+                                onClick={clearAllFilters}
+                                className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs px-6 py-5 text-left hover:border-[#C7D7FE] transition-colors cursor-pointer"
+                            >
+                                <p className="text-sm font-medium text-[#475467]">Total Declarations</p>
+                                <p className="text-3xl font-semibold text-[#101828] mt-2 tabular-nums">{declCounts.total}</p>
+                            </button>
 
-                        {/* Main List Table */}
-                        <div className="flex-1 flex flex-col bg-white">
-                            {/* Filters Bar */}
-                            <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col md:flex-row gap-4 justify-between items-center relative">
-                                <div className="flex items-center gap-2 w-full flex-1">
-                                    <div className="relative flex-1" ref={dropdownRef}>
-                                        {/* Input-like container */}
-                                        <div 
-                                            onClick={() => {
-                                                setDropdownOpen(true);
-                                                inputRef.current?.focus();
-                                            }}
-                                            className="w-full flex flex-wrap items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-sm min-h-[40px] focus-within:ring-2 focus-within:ring-purple-500/20 focus-within:border-purple-500 transition-all cursor-text pr-10"
+                            <button
+                                type="button"
+                                onClick={() => toggleQuickStatusChip('Pending')}
+                                className={`rounded-xl border shadow-2xs px-6 py-5 text-left transition-colors cursor-pointer ${
+                                    completedFilters.some(f => f.field === 'Status' && f.values.includes('Pending'))
+                                        ? 'border-[#8098F9] bg-[#EEF4FF]/70'
+                                        : 'bg-white border-[#EAECF0] hover:border-[#C7D7FE]'
+                                }`}
+                            >
+                                <p className="text-sm font-medium text-[#475467]">Pending Approvals</p>
+                                <p className="text-3xl font-semibold text-[#101828] mt-2 tabular-nums">{declCounts.pending}</p>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => toggleQuickStatusChip('Approved')}
+                                className={`rounded-xl border shadow-2xs px-6 py-5 text-left transition-colors cursor-pointer ${
+                                    completedFilters.some(f => f.field === 'Status' && f.values.includes('Approved'))
+                                        ? 'border-[#8098F9] bg-[#EEF4FF]/70'
+                                        : 'bg-white border-[#EAECF0] hover:border-[#C7D7FE]'
+                                }`}
+                            >
+                                <p className="text-sm font-medium text-[#475467]">Approved YTD</p>
+                                <p className="text-3xl font-semibold text-[#101828] mt-2 tabular-nums">{declCounts.approved}</p>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => toggleQuickStatusChip('Rejected')}
+                                className={`rounded-xl border shadow-2xs px-6 py-5 text-left transition-colors cursor-pointer ${
+                                    completedFilters.some(f => f.field === 'Status' && f.values.includes('Rejected'))
+                                        ? 'border-[#8098F9] bg-[#EEF4FF]/70'
+                                        : 'bg-white border-[#EAECF0] hover:border-[#C7D7FE]'
+                                }`}
+                            >
+                                <p className="text-sm font-medium text-[#475467]">Rejected</p>
+                                <p className="text-3xl font-semibold text-[#101828] mt-2 tabular-nums">{declCounts.rejected}</p>
+                            </button>
+                        </div>
+
+                        {/* Main Table Card */}
+                        <div className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs flex flex-col">
+                            {/* Toolbar */}
+                            <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex items-center gap-2.5">
+                                    <h2 className="text-[16px] font-semibold text-[#101828]">Tax Declarations</h2>
+                                    <span className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#3538CD] text-[12px] font-medium">
+                                        {sortedDeclarations.length === 0
+                                            ? '0 Declarations'
+                                            : `${(safeDeclPage - 1) * recordsPerPage + 1} - ${Math.min(safeDeclPage * recordsPerPage, sortedDeclarations.length)} of ${sortedDeclarations.length} Declarations`}
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                    {canImport && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowImportOptions(true)}
+                                            className="px-3.5 py-2 bg-white border border-[#D0D5DD] hover:bg-[#F9FAFB] text-[#344054] rounded-lg text-[13px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                                         >
-                                            {/* Search icon (only if not building a filter, or we can always show it) */}
-                                            {completedFilters.length === 0 && !currentField && (
-                                                <Search className="h-4 w-4 text-slate-400 shrink-0" />
-                                            )}
+                                            <Upload size={14} /> Import
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => { setHrDeclView('SELECT'); setHrDeclEmpId(''); setHrDeclOption('use_last'); }}
+                                        className="px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium transition-colors cursor-pointer shadow-2xs"
+                                    >
+                                        Declare Investments
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsFullscreen(f => !f)}
+                                        className="w-9 h-9 bg-white border border-[#D0D5DD] hover:bg-[#F9FAFB] text-[#475467] rounded-lg flex items-center justify-center transition-colors cursor-pointer"
+                                        title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+                                    >
+                                        {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                                    </button>
 
-                                            {/* 1. Completed Filters Chips */}
-                                            {completedFilters.map(filter => {
-                                                const fObj = FIELDS.find(f => f.name === filter.field);
-                                                const FIcon = fObj?.icon;
-                                                return (
-                                                    <div 
-                                                        key={filter.id} 
-                                                        className="flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-0.5 text-xs font-semibold text-slate-700"
-                                                    >
-                                                        {FIcon && <FIcon size={12} className="text-slate-500" />}
-                                                        <span>{filter.field}</span>
-                                                        <span className="text-slate-400 font-bold lowercase text-[10px]">{filter.operator}</span>
-                                                        <span className="bg-slate-200/60 px-1 rounded text-slate-800 max-w-[120px] truncate">
-                                                            {filter.values.join(', ')}
-                                                        </span>
-                                                        <button 
-                                                            onClick={(e) => { e.stopPropagation(); removeFilter(filter.id); }} 
-                                                            className="ml-1 text-slate-400 hover:text-slate-600 transition-colors"
+                                    {/* Staging View Options Menu */}
+                                    <div className="relative" ref={viewOptionsRef}>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setViewOptionsOpen(o => !o); setViewOptionsSub('main'); }}
+                                            className="w-9 h-9 bg-white border border-[#D0D5DD] hover:bg-[#F9FAFB] text-[#475467] rounded-lg flex items-center justify-center transition-colors cursor-pointer"
+                                            title="View Options"
+                                        >
+                                            {viewOptionsOpen ? <X size={15} /> : <MoreVertical size={15} />}
+                                        </button>
+
+                                        {viewOptionsOpen && (
+                                            <div className="absolute right-0 top-full mt-1.5 w-64 bg-white rounded-xl border border-[#EAECF0] shadow-xl z-40 py-2 text-[13px]">
+                                                <div className="px-4 py-1.5 text-[11.5px] font-medium text-[#667085] border-b border-[#F2F4F7]">
+                                                    {viewOptionsSub === 'main' ? 'View Options' : (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setViewOptionsSub('main')}
+                                                            className="flex items-center gap-1.5 text-[#344054] font-semibold cursor-pointer"
                                                         >
-                                                            <X size={12} />
+                                                            <ChevronLeft size={14} /> Back
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                {viewOptionsSub === 'main' && (
+                                                    <div className="py-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setViewOptionsSub('columns')}
+                                                            className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-[#F9FAFB] text-[#344054] cursor-pointer"
+                                                        >
+                                                            <span className="flex items-center gap-2.5">
+                                                                <Columns size={15} className="text-[#667085]" /> Table Columns
+                                                            </span>
+                                                            <span className="text-[12px] text-[#667085] flex items-center gap-1">
+                                                                {declColumns.filter(c => c.visible).length} shown <ChevronRight size={14} />
+                                                            </span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setViewOptionsSub('sort')}
+                                                            className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-[#F9FAFB] text-[#344054] cursor-pointer"
+                                                        >
+                                                            <span className="flex items-center gap-2.5">
+                                                                <ArrowUpDown size={15} className="text-[#667085]" /> Sort
+                                                            </span>
+                                                            <span className="text-[12px] text-[#667085] flex items-center gap-1">
+                                                                {sortBy === 'none' ? 'None' : sortBy} <ChevronRight size={14} />
+                                                            </span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setViewOptionsSub('perPage')}
+                                                            className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-[#F9FAFB] text-[#344054] cursor-pointer"
+                                                        >
+                                                            <span className="flex items-center gap-2.5">
+                                                                <FileText size={15} className="text-[#667085]" /> Records Per Page
+                                                            </span>
+                                                            <span className="text-[12px] text-[#667085] flex items-center gap-1">
+                                                                {recordsPerPage} <ChevronRight size={14} />
+                                                            </span>
                                                         </button>
                                                     </div>
-                                                );
-                                            })}
-
-                                            {/* 2. In-Progress Filter Pills */}
-                                            {currentField && (
-                                                <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-lg px-2 py-0.5 text-xs font-bold text-slate-700">
-                                                    {(() => {
-                                                        const fObj = FIELDS.find(f => f.name === currentField);
-                                                        const FIcon = fObj?.icon;
-                                                        return FIcon ? <FIcon size={12} className="text-slate-500" /> : null;
-                                                    })()}
-                                                    <span>{currentField}</span>
-                                                </div>
-                                            )}
-
-                                            {currentOperator && (
-                                                <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-lg px-1.5 py-0.5 text-xs font-bold text-slate-600">
-                                                    <span>{currentOperator}</span>
-                                                </div>
-                                            )}
-
-                                            {/* 3. Text Input / Placeholder */}
-                                            <input
-                                                ref={inputRef}
-                                                type="text"
-                                                value={currentField && currentOperator ? valSearchQuery : searchTerm}
-                                                onChange={(e) => {
-                                                    if (currentField && currentOperator) {
-                                                        setValSearchQuery(e.target.value);
-                                                    } else {
-                                                        setSearchTerm(e.target.value);
-                                                        setDropdownOpen(false); // don't open field dropdown when typing normal search
-                                                    }
-                                                }}
-                                                placeholder={
-                                                    completedFilters.length === 0 && !currentField
-                                                        ? "Filter Results..."
-                                                        : currentField && currentOperator
-                                                        ? "Select..."
-                                                        : ""
-                                                }
-                                                className="flex-1 min-w-[60px] bg-transparent border-none outline-none text-slate-800 text-sm py-0.5 placeholder-slate-400 focus:ring-0 p-0"
-                                            />
-
-                                            {/* 4. Clear/Reset Button on the right of input container */}
-                                            {(completedFilters.length > 0 || currentField || searchTerm) && (
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        clearAllFilters();
-                                                    }}
-                                                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-all"
-                                                >
-                                                    <X size={14} />
-                                                </button>
-                                            )}
-                                        </div>
-
-                                        {/* Dropdown Menu */}
-                                        {dropdownOpen && (
-                                            <div className="absolute top-full left-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-200 z-50 py-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
-                                                {!currentField && (
-                                                    <div className="py-1">
-                                                        <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Select Field</div>
-                                                        {FIELDS.map(f => (
-                                                            <button
-                                                                key={f.name}
-                                                                onClick={() => selectField(f.name)}
-                                                                className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
-                                                            >
-                                                                <f.icon size={14} className="text-slate-400" />
-                                                                <span>{f.name}</span>
-                                                            </button>
-                                                        ))}
-                                                    </div>
                                                 )}
-                                                {currentField && !currentOperator && (
-                                                    <div className="py-1">
-                                                        <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Select Condition</div>
-                                                        {(currentField === 'Employee' 
-                                                            ? ['Is', 'Contains'] 
-                                                            : currentField === 'Declaration Type' 
-                                                            ? ['Is'] 
-                                                            : ['Is', 'Is not']
-                                                        ).map(op => (
-                                                            <button
-                                                                key={op}
-                                                                onClick={() => selectOperator(op)}
-                                                                className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
-                                                            >
-                                                                <div className="w-4 h-4 flex items-center justify-center font-mono text-xs font-bold text-slate-400">
-                                                                    {op === 'Is' ? '=' : op === 'Contains' ? '⊃' : '!='}
-                                                                </div>
-                                                                <span>{op}</span>
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                                {currentField && currentOperator && (
-                                                    <div className="flex flex-col max-h-[300px]">
-                                                        <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 pb-1.5">
-                                                            Select values for {currentField}
-                                                        </div>
-                                                        {currentOperator === 'Contains' ? (
-                                                            <div className="p-3">
+
+                                                {viewOptionsSub === 'columns' && (
+                                                    <div className="p-2 max-h-64 overflow-y-auto space-y-1">
+                                                        {declColumns.map(col => (
+                                                            <label key={col.id} className="flex items-center gap-2.5 px-2.5 py-1.5 rounded hover:bg-[#F9FAFB] cursor-pointer text-[#344054]">
                                                                 <input
-                                                                    type="text"
-                                                                    placeholder="Type employee name..."
-                                                                    value={tempContainsText}
-                                                                    onChange={(e) => setTempContainsText(e.target.value)}
-                                                                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-purple-500"
-                                                                    autoFocus
+                                                                    type="checkbox"
+                                                                    checked={col.visible}
+                                                                    disabled={col.id === 'employee' || col.id === 'actions'}
+                                                                    onChange={() => setDeclColumns(prev => prev.map(c => c.id === col.id ? { ...c, visible: !c.visible } : c))}
+                                                                    className="accent-[#444CE7] rounded cursor-pointer"
                                                                 />
-                                                            </div>
-                                                        ) : (
-                                                            <>
-                                                                {/* Search options input inside dropdown */}
-                                                                <div className="p-2 border-b border-slate-100">
-                                                                    <input
-                                                                        type="text"
-                                                                        placeholder="Search values..."
-                                                                        value={valSearchQuery}
-                                                                        onChange={(e) => setValSearchQuery(e.target.value)}
-                                                                        className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-purple-500"
-                                                                    />
-                                                                </div>
-                                                                <div className="overflow-y-auto flex-1 py-1 max-h-[160px]">
-                                                                    {(() => {
-                                                                        const opts = getOptionsForField(currentField);
-                                                                        const filteredOpts = opts.filter(opt => 
-                                                                            opt.toLowerCase().includes(valSearchQuery.toLowerCase())
-                                                                        );
-                                                                        if (filteredOpts.length === 0) {
-                                                                            return <div className="px-3 py-2 text-xs text-slate-400 italic">No values found</div>;
-                                                                        }
-                                                                        return filteredOpts.map(opt => {
-                                                                            const isChecked = tempValues.includes(opt);
-                                                                            return (
-                                                                                <label
-                                                                                    key={opt}
-                                                                                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
-                                                                                >
-                                                                                    <input
-                                                                                        type="checkbox"
-                                                                                        checked={isChecked}
-                                                                                        onChange={() => toggleTempValue(opt)}
-                                                                                        className="rounded text-purple-600 focus:ring-purple-500 cursor-pointer w-3.5 h-3.5"
-                                                                                    />
-                                                                                    <span>{opt}</span>
-                                                                                </label>
-                                                                            );
-                                                                        });
-                                                                    })()}
-                                                                </div>
-                                                            </>
-                                                        )}
-                                                        <div className="p-2 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+                                                                <span>{col.label}</span>
+                                                            </label>
+                                                        ))}
+                                                    </div>
+                                                )}
+
+                                                {viewOptionsSub === 'sort' && (
+                                                    <div className="p-1.5 space-y-0.5">
+                                                        {[
+                                                            { id: 'none', label: 'None' },
+                                                            { id: 'name', label: 'Employee Name' },
+                                                            { id: 'amount', label: 'Declared Amount' },
+                                                            { id: 'status', label: 'Status' }
+                                                        ].map(opt => (
                                                             <button
-                                                                onClick={cancelCurrentFilter}
-                                                                className="px-2.5 py-1 text-[10px] text-slate-500 font-bold hover:text-slate-700 transition-colors"
+                                                                key={opt.id}
+                                                                type="button"
+                                                                onClick={() => { setSortBy(opt.id as any); setViewOptionsOpen(false); }}
+                                                                className={`w-full text-left px-3 py-2 rounded hover:bg-[#F9FAFB] flex items-center justify-between cursor-pointer ${sortBy === opt.id ? 'text-[#3538CD] font-semibold bg-[#F5F8FF]' : 'text-[#344054]'}`}
                                                             >
-                                                                Cancel
+                                                                <span>{opt.label}</span>
+                                                                {sortBy === opt.id && <Check size={14} />}
                                                             </button>
+                                                        ))}
+                                                    </div>
+                                                )}
+
+                                                {viewOptionsSub === 'perPage' && (
+                                                    <div className="p-1.5 space-y-0.5">
+                                                        {[10, 20, 50].map(cnt => (
                                                             <button
-                                                                onClick={applyCurrentFilter}
-                                                                disabled={currentOperator === 'Contains' ? tempContainsText.trim() === '' : tempValues.length === 0}
-                                                                className="px-3 py-1 bg-purple-600 text-white text-[10px] font-bold rounded hover:bg-purple-700 transition-colors disabled:opacity-50"
+                                                                key={cnt}
+                                                                type="button"
+                                                                onClick={() => { setRecordsPerPage(cnt); setCurrentPage(1); setViewOptionsOpen(false); }}
+                                                                className={`w-full text-left px-3 py-2 rounded hover:bg-[#F9FAFB] flex items-center justify-between cursor-pointer ${recordsPerPage === cnt ? 'text-[#3538CD] font-semibold bg-[#F5F8FF]' : 'text-[#344054]'}`}
                                                             >
-                                                                Done
+                                                                <span>{cnt} per page</span>
+                                                                {recordsPerPage === cnt && <Check size={14} />}
                                                             </button>
-                                                        </div>
+                                                        ))}
                                                     </div>
                                                 )}
                                             </div>
                                         )}
                                     </div>
-                                    <button 
-                                        onClick={() => setDropdownOpen(!dropdownOpen)}
-                                        className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 shadow-sm shrink-0 h-[40px]"
-                                    >
-                                        <Filter size={16} /> Filter
-                                    </button>
                                 </div>
                             </div>
 
-                            {/* Table Body */}
-                            <div className="flex-1 overflow-auto bg-white">
-                                <table className="w-full text-left text-sm border-collapse">
-                                    <thead className="bg-slate-50/50 sticky top-0 z-10 text-[11px] font-bold uppercase text-slate-400 border-b border-slate-100">
+                            {/* Staging Lookup Filter Bar */}
+                            <div className="px-5 pb-4 flex items-center gap-2 relative">
+                                <button
+                                    type="button"
+                                    onClick={() => { setDropdownOpen(true); inputRef.current?.focus(); }}
+                                    className="h-9 px-2.5 border border-[#D0D5DD] rounded-lg bg-white hover:bg-[#F9FAFB] text-[#475467] flex items-center gap-1 text-xs shrink-0 cursor-pointer"
+                                    title="Look-up Filter"
+                                >
+                                    <Sigma size={14} />
+                                    <ChevronDown size={13} />
+                                </button>
+
+                                <div className="relative flex-1" ref={dropdownRef}>
+                                    <div
+                                        onClick={() => {
+                                            setDropdownOpen(true);
+                                            inputRef.current?.focus();
+                                        }}
+                                        className="w-full flex flex-wrap items-center gap-2 px-3 py-1 bg-white border border-[#D0D5DD] rounded-lg text-[13px] min-h-[38px] focus-within:border-[#444CE7] transition-all cursor-text pr-9"
+                                    >
+                                        {completedFilters.length === 0 && !currentField && (
+                                            <Search size={14} className="text-[#98A2B3] shrink-0" />
+                                        )}
+
+                                        {completedFilters.map(filter => (
+                                            <div
+                                                key={filter.id}
+                                                className="inline-flex items-center gap-1 bg-[#F9FAFB] border border-[#EAECF0] rounded-md px-2 py-0.5 text-[12px] text-[#344054]"
+                                            >
+                                                <span className="font-medium">{filter.field}</span>
+                                                <span className="px-1 text-[#667085] bg-white border border-[#EAECF0] rounded text-[11px]">{filter.operator}</span>
+                                                <span className="font-semibold text-[#101828] max-w-[140px] truncate">{filter.values.join(', ')}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); removeFilter(filter.id); }}
+                                                    className="ml-0.5 text-[#98A2B3] hover:text-[#101828] cursor-pointer"
+                                                >
+                                                    <X size={12} />
+                                                </button>
+                                            </div>
+                                        ))}
+
+                                        {completedFilters.length > 0 && !currentField && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => { e.stopPropagation(); setDropdownOpen(true); }}
+                                                className="w-5 h-5 rounded border border-[#D0D5DD] bg-[#F9FAFB] hover:bg-[#EEF4FF] text-[#475467] flex items-center justify-center text-xs cursor-pointer"
+                                                title="Add filter"
+                                            >
+                                                <Plus size={12} />
+                                            </button>
+                                        )}
+
+                                        {currentField && (
+                                            <div className="inline-flex items-center gap-1 bg-[#EEF4FF] border border-[#C7D7FE] rounded-md px-2 py-0.5 text-[12px] font-medium text-[#3538CD]">
+                                                <span>{currentField}</span>
+                                            </div>
+                                        )}
+
+                                        {currentOperator && (
+                                            <div className="inline-flex items-center bg-[#F9FAFB] border border-[#EAECF0] rounded-md px-2 py-0.5 text-[12px] font-medium text-[#344054]">
+                                                <span>{currentOperator}</span>
+                                            </div>
+                                        )}
+
+                                        <input
+                                            ref={inputRef}
+                                            type="text"
+                                            value={currentField && currentOperator ? valSearchQuery : searchTerm}
+                                            onChange={(e) => {
+                                                if (currentField && currentOperator) {
+                                                    setValSearchQuery(e.target.value);
+                                                } else {
+                                                    setSearchTerm(e.target.value);
+                                                    setCurrentPage(1);
+                                                    setDropdownOpen(false);
+                                                }
+                                            }}
+                                            placeholder={
+                                                completedFilters.length === 0 && !currentField
+                                                    ? 'Filter Results...'
+                                                    : currentField && currentOperator
+                                                    ? 'Select...'
+                                                    : ''
+                                            }
+                                            className="flex-1 min-w-[80px] bg-transparent border-none outline-none text-[#101828] text-[13px] py-0.5 placeholder-[#98A2B3]"
+                                        />
+
+                                        {(completedFilters.length > 0 || currentField || searchTerm) && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => { e.stopPropagation(); clearAllFilters(); }}
+                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#98A2B3] hover:text-[#101828] cursor-pointer"
+                                            >
+                                                <X size={14} />
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    {dropdownOpen && (
+                                        <div className="absolute top-full left-0 mt-1.5 w-72 bg-white rounded-xl shadow-xl border border-[#EAECF0] z-50 py-1.5">
+                                            {!currentField && (
+                                                <div className="py-1">
+                                                    <div className="px-3 py-1 text-[11px] font-medium text-[#667085] uppercase tracking-wider">Select Field</div>
+                                                    {FIELDS.map(f => (
+                                                        <button
+                                                            key={f.name}
+                                                            type="button"
+                                                            onClick={() => selectField(f.name)}
+                                                            className="w-full text-left px-3 py-2 text-[13px] text-[#344054] hover:bg-[#F9FAFB] flex items-center gap-2.5 cursor-pointer"
+                                                        >
+                                                            <f.icon size={14} className="text-[#667085]" />
+                                                            <span>{f.name}</span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                            {currentField && !currentOperator && (
+                                                <div className="py-1">
+                                                    <div className="px-3 py-1 text-[11px] font-medium text-[#667085] uppercase tracking-wider">Select Condition</div>
+                                                    {(currentField === 'Employee Name'
+                                                        ? ['Is', 'Contains']
+                                                        : ['Is', 'Is not']
+                                                    ).map(op => (
+                                                        <button
+                                                            key={op}
+                                                            type="button"
+                                                            onClick={() => selectOperator(op)}
+                                                            className="w-full text-left px-3 py-2 text-[13px] text-[#344054] hover:bg-[#F9FAFB] flex items-center gap-2.5 cursor-pointer"
+                                                        >
+                                                            <span className="w-4 text-center font-mono text-xs text-[#667085]">{op === 'Is' ? '=' : op === 'Contains' ? '⊃' : '!='}</span>
+                                                            <span>{op}</span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                            {currentField && currentOperator && (
+                                                <div className="flex flex-col max-h-[290px]">
+                                                    <div className="px-3 py-1.5 text-[11px] font-medium text-[#667085] uppercase tracking-wider border-b border-[#EAECF0]">
+                                                        {currentField}
+                                                    </div>
+                                                    {currentOperator === 'Contains' ? (
+                                                        <div className="p-3">
+                                                            <input
+                                                                type="text"
+                                                                placeholder="Type employee name..."
+                                                                value={tempContainsText}
+                                                                onChange={(e) => setTempContainsText(e.target.value)}
+                                                                className="w-full px-2.5 py-1.5 bg-[#F9FAFB] border border-[#D0D5DD] rounded-lg text-xs focus:outline-none focus:border-[#444CE7]"
+                                                                autoFocus
+                                                            />
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            <div className="p-2 border-b border-[#F2F4F7]">
+                                                                <input
+                                                                    type="text"
+                                                                    placeholder="Search values..."
+                                                                    value={valSearchQuery}
+                                                                    onChange={(e) => setValSearchQuery(e.target.value)}
+                                                                    className="w-full px-2.5 py-1.5 bg-[#F9FAFB] border border-[#D0D5DD] rounded-lg text-xs focus:outline-none focus:border-[#444CE7]"
+                                                                />
+                                                            </div>
+                                                            <div className="overflow-y-auto flex-1 py-1 max-h-[160px]">
+                                                                {getOptionsForField(currentField)
+                                                                    .filter(opt => opt.toLowerCase().includes(valSearchQuery.toLowerCase()))
+                                                                    .map(opt => (
+                                                                        <label key={opt} className="w-full flex items-center gap-2 px-3 py-1.5 text-[12.5px] text-[#344054] hover:bg-[#F9FAFB] cursor-pointer">
+                                                                            <input
+                                                                                type="checkbox"
+                                                                                checked={tempValues.includes(opt)}
+                                                                                onChange={() => toggleTempValue(opt)}
+                                                                                className="rounded accent-[#444CE7] w-3.5 h-3.5 cursor-pointer"
+                                                                            />
+                                                                            <span>{opt}</span>
+                                                                        </label>
+                                                                    ))}
+                                                            </div>
+                                                        </>
+                                                    )}
+                                                    <div className="p-2 bg-[#F9FAFB] border-t border-[#EAECF0] flex justify-end gap-2">
+                                                        <button type="button" onClick={cancelCurrentFilter} className="px-2.5 py-1 text-[11px] text-[#667085] font-medium hover:text-[#101828] cursor-pointer">
+                                                            Cancel
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={applyCurrentFilter}
+                                                            disabled={currentOperator === 'Contains' ? tempContainsText.trim() === '' : tempValues.length === 0}
+                                                            className="px-3 py-1 bg-[#444CE7] text-white text-[11px] font-medium rounded hover:bg-[#3538CD] disabled:opacity-50 cursor-pointer"
+                                                        >
+                                                            Done
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setDropdownOpen(o => !o)}
+                                    className="h-9 px-4 bg-[#EEF4FF] hover:bg-[#E0EAFF] border border-[#C7D7FE] rounded-lg text-[#3538CD] text-[13px] font-medium flex items-center gap-1.5 shrink-0 cursor-pointer"
+                                >
+                                    Filter
+                                </button>
+                            </div>
+
+                            {/* 9-Column Staging Table */}
+                            <div className="overflow-x-auto border-t border-[#EAECF0]">
+                                <table className="w-full text-left text-[13px] border-collapse">
+                                    <thead className="bg-[#F9FAFB] border-b border-[#EAECF0] text-[12px] font-medium text-[#475467]">
                                         <tr>
-                                            <th className="px-6 py-4">Employee Name & ID</th>
-                                            <th className="px-6 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-50/50">Declaration Type</th>
-                                            <th className="px-6 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-50/50">Declared Amount</th>
-                                            <th className="px-6 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-50/50">Approved Amount</th>
-                                            <th className="px-6 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-50/50">Status</th>
-                                            <th className="px-6 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-50/50">Created By</th>
-                                            <th className="px-6 py-4">Last Modified By</th>
-                                            <th className="px-6 py-4 text-right">ACTIONS</th>
+                                            {isDeclColVisible('no') && <th className="px-4 py-3 w-14">No.</th>}
+                                            {isDeclColVisible('employee') && (
+                                                <th className="px-4 py-3">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => { setSortBy('name'); setSortDir(d => d === 'asc' ? 'desc' : 'asc'); }}
+                                                        className="inline-flex items-center gap-1 hover:text-[#101828] cursor-pointer"
+                                                    >
+                                                        Employee Name &amp; ID <ArrowUpDown size={12} className="text-[#98A2B3]" />
+                                                    </button>
+                                                </th>
+                                            )}
+                                            {isDeclColVisible('type') && <th className="px-4 py-3">Type</th>}
+                                            {isDeclColVisible('fy') && <th className="px-4 py-3">Financial Year</th>}
+                                            {isDeclColVisible('amount') && (
+                                                <th className="px-4 py-3">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => { setSortBy('amount'); setSortDir(d => d === 'asc' ? 'desc' : 'asc'); }}
+                                                        className="inline-flex items-center gap-1 hover:text-[#101828] cursor-pointer"
+                                                    >
+                                                        Declared Amount <ArrowUpDown size={12} className="text-[#98A2B3]" />
+                                                    </button>
+                                                </th>
+                                            )}
+                                            {isDeclColVisible('status') && (
+                                                <th className="px-4 py-3">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => { setSortBy('status'); setSortDir(d => d === 'asc' ? 'desc' : 'asc'); }}
+                                                        className="inline-flex items-center gap-1 hover:text-[#101828] cursor-pointer"
+                                                    >
+                                                        Status <ArrowUpDown size={12} className="text-[#98A2B3]" />
+                                                    </button>
+                                                </th>
+                                            )}
+                                            {isDeclColVisible('createdBy') && <th className="px-4 py-3">Created By</th>}
+                                            {isDeclColVisible('modifiedBy') && <th className="px-4 py-3">Last Modified By</th>}
+                                            {isDeclColVisible('actions') && <th className="px-4 py-3 text-center">Actions</th>}
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100">
+                                    <tbody className="divide-y divide-[#EAECF0]">
                                         {isLoading ? (
                                             Array.from({ length: 5 }).map((_, i) => (
                                                 <tr key={i} className="animate-pulse">
-                                                    <td className="px-6 py-4">
-                                                        <div className="flex items-center gap-3">
-                                                            <div className="w-9 h-9 rounded-full bg-slate-100"></div>
-                                                            <div className="space-y-2">
-                                                                <div className="h-4 w-24 bg-slate-100 rounded"></div>
-                                                                <div className="h-3 w-16 bg-slate-50 rounded"></div>
-                                                            </div>
-                                                        </div>
+                                                    <td colSpan={9} className="px-5 py-4">
+                                                        <div className="h-5 bg-[#F2F4F7] rounded w-full" />
                                                     </td>
-                                                    <td className="px-6 py-4"><div className="h-6 w-16 bg-slate-100 rounded-lg"></div></td>
-                                                    <td className="px-6 py-4"><div className="h-4 w-20 bg-slate-100 rounded"></div></td>
-                                                    <td className="px-6 py-4"><div className="h-4 w-20 bg-slate-100 rounded"></div></td>
-                                                    <td className="px-6 py-4"><div className="h-5 w-20 bg-slate-100 rounded-full"></div></td>
-                                                    <td className="px-6 py-4"><div className="h-3 w-20 bg-slate-50 rounded italic"></div></td>
-                                                    <td className="px-6 py-4"><div className="h-3 w-24 bg-slate-50 rounded italic"></div></td>
-                                                    <td className="px-6 py-4"></td>
                                                 </tr>
                                             ))
-                                        ) : filteredDeclarations.length === 0 ? (
+                                        ) : paginatedDeclarations.length === 0 ? (
                                             <tr>
-                                                <td colSpan={8} className="px-6 py-12 text-center text-slate-400 font-medium">
+                                                <td colSpan={9} className="px-6 py-12 text-center text-[#667085]">
                                                     No declarations found.
                                                 </td>
                                             </tr>
                                         ) : (
-                                            filteredDeclarations.map((doc) => (
-                                                <tr
-                                                    key={doc?.id || Math.random()}
-                                                    onClick={() => handleOpenView(doc?.id || '')}
-                                                    className={`hover:bg-sky-50/30 cursor-pointer transition-colors group ${selectedDocId === doc?.id ? 'bg-sky-50/50' : ''}`}
-                                                >
-                                                    <td className="px-6 py-4">
-                                                        <div className="flex items-center gap-3">
-                                                            {doc?.avatar_url ? (
-                                                                <img src={doc.avatar_url} alt="" className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200" />
-                                                            ) : (
-                                                                <div className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 border border-slate-200">
-                                                                    <User size={14} />
-                                                                </div>
-                                                            )}
-                                                            <div>
-                                                                <div className="font-bold text-slate-800">{doc?.employee_name || 'N/A'}</div>
-                                                                <div className="text-xs text-slate-400 font-mono">{doc?.employee_id || 'N/A'}</div>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-6 py-4">
-                                                        <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getTypeStyle(doc?.type || '')}`}>
-                                                            {doc?.status === 'Approved' || doc?.status === 'Partially Approved' ? 'Confirmed Investment' : 'Proposed Investment'}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-6 py-4">
-                                                        <div className="font-black text-slate-700">₹{(doc?.amount || 0).toLocaleString('en-IN')}</div>
-                                                    </td>
-                                                    <td className="px-6 py-4">
-                                                        <div className="font-black text-emerald-700">
-                                                            ₹{((doc?.status === 'Approved' || doc?.status === 'Partially Approved' ? (doc?.approved_amount !== undefined && doc?.approved_amount !== null ? doc.approved_amount : doc?.amount) : doc?.amount) || 0).toLocaleString('en-IN')}
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-6 py-4">
-                                                        {(() => {
-                                                            const empSections = declarations.filter((d: TaxDeclaration) => d.employee_id === doc.employee_id);
-                                                            const overall = computeParentStatus(empSections);
-                                                            return (
-                                                                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border uppercase tracking-wider ${getStatusStyle(overall)}`}>
-                                                                    {overall}
-                                                                </span>
-                                                            );
-                                                        })()}
-                                                    </td>
-                                                    <td className="px-6 py-4">
-                                                        <div className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
-                                                            {doc?.created_by || 'Employee'}
-                                                            {doc?.source === 'Excel Import' && (
-                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-100" title="Added through Excel import">
-                                                                    <FileSpreadsheet size={10} /> Imported
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <div className="text-[10px] text-slate-400 mt-0.5">
-                                                            {doc?.created_at || '10 Dec 2025, 09:00 AM'}
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-6 py-4">
-                                                        <div className="text-[11px] font-bold text-slate-700">
-                                                            {doc?.last_modified_by || 'Not modified'}
-                                                        </div>
-                                                        {doc?.last_modified_at && (
-                                                            <div className="text-[10px] text-slate-400 mt-0.5">
-                                                                {doc.last_modified_at}
-                                                            </div>
+                                            paginatedDeclarations.map((doc, idx) => {
+                                                const empSections = declarations.filter((d: TaxDeclaration) => d.employee_id === doc.employee_id);
+                                                const overallStatus = computeParentStatus(empSections);
+                                                const isProof = (doc?.proofs && doc.proofs.length > 0) || doc?.status === 'Approved' || doc?.status === 'Partially Approved';
+                                                const canEditRow = overallStatus !== 'Rejected';
+                                                const rowNum = (safeDeclPage - 1) * recordsPerPage + idx + 1;
+
+                                                return (
+                                                    <tr
+                                                        key={doc?.id || rowNum}
+                                                        onClick={() => handleOpenView(doc?.id || '')}
+                                                        className={`hover:bg-[#F9FAFB] cursor-pointer transition-colors ${selectedDocId === doc?.id ? 'bg-[#F5F8FF]' : ''}`}
+                                                    >
+                                                        {isDeclColVisible('no') && (
+                                                            <td className="px-4 py-3.5 text-[#475467] tabular-nums">{rowNum}</td>
                                                         )}
-                                                    </td>
-                                                    <td className="px-6 py-4 text-right">
-                                                        <div className="flex items-center justify-end gap-0.5">
-                                                            <button onClick={(e) => { e.stopPropagation(); handleOpenView(doc?.id || ''); }} className="p-1.5 hover:bg-slate-100 hover:text-indigo-600 rounded-lg text-slate-400 transition-colors" title="View Details"><Eye size={15} /></button>
-                                                            {doc?.status === 'Pending' && (
-                                                                <button
-                                                                    onClick={(e) => { e.stopPropagation(); setEditDeclDocId(doc?.id || null); setHrDeclEmpId(doc?.employee_id || ''); setHrDeclOption('new'); setHrDeclView('FORM'); }}
-                                                                    className="p-1.5 hover:bg-slate-100 hover:text-sky-600 rounded-lg text-slate-400 transition-colors"
-                                                                    title="Edit Declaration"
-                                                                >
-                                                                    <Edit2 size={15} />
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            ))
+                                                        {isDeclColVisible('employee') && (
+                                                            <td className="px-4 py-3.5">
+                                                                <div className="flex items-center gap-3">
+                                                                    {doc?.avatar_url ? (
+                                                                        <img src={doc.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover border border-[#EAECF0] shrink-0" />
+                                                                    ) : (
+                                                                        <div
+                                                                            className="w-9 h-9 rounded-full text-white flex items-center justify-center font-semibold text-xs shrink-0"
+                                                                            style={{ backgroundColor: getDeclAvatarBg(doc?.employee_name || '') }}
+                                                                        >
+                                                                            {getDeclInitials(doc?.employee_name || '')}
+                                                                        </div>
+                                                                    )}
+                                                                    <div className="min-w-0">
+                                                                        <div className="font-medium text-[#101828] truncate max-w-[160px]">{doc?.employee_name || 'N/A'}</div>
+                                                                        <div className="text-[12px] text-[#667085] truncate">{doc?.employee_id || 'N/A'}</div>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                        )}
+                                                        {isDeclColVisible('type') && (
+                                                            <td className="px-4 py-3.5">
+                                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#F5F8FF] text-[#3538CD] border border-[#C7D7FE] whitespace-nowrap">
+                                                                    {isProof ? 'Proof of Investment' : 'Investment Declaration'}
+                                                                </span>
+                                                            </td>
+                                                        )}
+                                                        {isDeclColVisible('fy') && (
+                                                            <td className="px-4 py-3.5">
+                                                                <div className="text-[#101828] font-medium leading-snug">{doc?.financial_year || '2026-2027'}</div>
+                                                                <div className="text-[11.5px] italic text-[#667085]">({doc?.regime || 'Old Regime'})</div>
+                                                            </td>
+                                                        )}
+                                                        {isDeclColVisible('amount') && (
+                                                            <td className="px-4 py-3.5 font-medium text-[#101828] tabular-nums whitespace-nowrap">
+                                                                ₹ {(doc?.amount || 0).toLocaleString('en-IN')}
+                                                            </td>
+                                                        )}
+                                                        {isDeclColVisible('status') && (
+                                                            <td className="px-4 py-3.5">
+                                                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium border whitespace-nowrap ${getStagingStatusPill(overallStatus)}`}>
+                                                                    {overallStatus}
+                                                                </span>
+                                                            </td>
+                                                        )}
+                                                        {isDeclColVisible('createdBy') && (
+                                                            <td className="px-4 py-3.5">
+                                                                <div className="text-[#101828] text-[12.5px] font-medium flex items-center gap-1.5">
+                                                                    <span>{doc?.created_by || doc?.employee_name || 'Employee'}</span>
+                                                                    {doc?.source === 'Excel Import' && (
+                                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#EEF4FF] text-[#3538CD]">
+                                                                            Imported
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <div className="text-[11.5px] text-[#667085] mt-0.5">
+                                                                    {doc?.created_at || doc?.submitted_date || '10/Dec/2026, 09:00 AM'}
+                                                                </div>
+                                                            </td>
+                                                        )}
+                                                        {isDeclColVisible('modifiedBy') && (
+                                                            <td className="px-4 py-3.5">
+                                                                <div className="text-[#101828] text-[12.5px] font-medium">{doc?.last_modified_by || 'Super User'}</div>
+                                                                <div className="text-[11.5px] text-[#667085] mt-0.5">
+                                                                    {doc?.last_modified_at || doc?.submitted_date || '-'}
+                                                                </div>
+                                                            </td>
+                                                        )}
+                                                        {isDeclColVisible('actions') && (
+                                                            <td className="px-4 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
+                                                                <div className="inline-flex items-center justify-center gap-2">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleOpenView(doc?.id || '')}
+                                                                        title="View Declaration"
+                                                                        className="p-1 text-[#667085] hover:text-[#3538CD] transition-colors cursor-pointer"
+                                                                    >
+                                                                        <Eye size={16} />
+                                                                    </button>
+                                                                    {canEditRow && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setEditDeclDocId(doc?.id || null);
+                                                                                setHrDeclEmpId(doc?.employee_id || '');
+                                                                                setHrDeclOption('new');
+                                                                                setHrDeclView('FORM');
+                                                                            }}
+                                                                            title="Edit Declaration"
+                                                                            className="p-1 text-[#667085] hover:text-[#3538CD] transition-colors cursor-pointer"
+                                                                        >
+                                                                            <Edit2 size={15} />
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            </td>
+                                                        )}
+                                                    </tr>
+                                                );
+                                            })
                                         )}
                                     </tbody>
                                 </table>
                             </div>
 
-                            {/* Pagination */}
-                            <div className="px-6 py-4 border-t border-slate-200 bg-white flex justify-between items-center text-xs font-medium text-slate-500">
-                                <span>Showing {filteredDeclarations.length} of {declarations.length} declarations</span>
-                                <div className="flex gap-2">
-                                    <button className="px-3 py-1 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors">Previous</button>
-                                    <button className="px-3 py-1 bg-purple-600 text-white rounded-lg font-bold shadow-sm shadow-purple-100">1</button>
-                                    <button className="px-3 py-1 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">2</button>
-                                    <button className="px-3 py-1 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">3</button>
-                                    <button className="px-3 py-1 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">Next</button>
+                            {/* Staging Pagination Footer */}
+                            <div className="px-5 py-3.5 border-t border-[#EAECF0] bg-white flex flex-wrap items-center justify-between gap-3 rounded-b-xl">
+                                <div className="flex items-center gap-2 text-[12.5px] text-[#475467]">
+                                    <span>Records Per Page</span>
+                                    <select
+                                        value={recordsPerPage}
+                                        onChange={(e) => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }}
+                                        className="border border-[#D0D5DD] rounded-lg px-2 py-1 text-[12.5px] text-[#101828] bg-white focus:outline-none"
+                                    >
+                                        <option value={10}>10</option>
+                                        <option value={20}>20</option>
+                                        <option value={50}>50</option>
+                                    </select>
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                        disabled={safeDeclPage <= 1}
+                                        className="px-3 py-1.5 bg-white border border-[#D0D5DD] rounded-lg text-[12.5px] font-medium text-[#344054] hover:bg-[#F9FAFB] disabled:opacity-45 flex items-center gap-1 cursor-pointer"
+                                    >
+                                        <ArrowLeft size={13} /> Previous
+                                    </button>
+                                    {Array.from({ length: totalDeclPages }, (_, i) => i + 1).map(pg => (
+                                        <button
+                                            key={pg}
+                                            type="button"
+                                            onClick={() => setCurrentPage(pg)}
+                                            className={`w-8 h-8 rounded-lg text-[12.5px] font-medium transition-colors cursor-pointer ${
+                                                safeDeclPage === pg
+                                                    ? 'bg-[#3538CD] text-white'
+                                                    : 'bg-white border border-[#D0D5DD] text-[#344054] hover:bg-[#F9FAFB]'
+                                            }`}
+                                        >
+                                            {pg}
+                                        </button>
+                                    ))}
+                                    <button
+                                        type="button"
+                                        onClick={() => setCurrentPage(p => Math.min(totalDeclPages, p + 1))}
+                                        disabled={safeDeclPage >= totalDeclPages}
+                                        className="px-3 py-1.5 bg-white border border-[#D0D5DD] rounded-lg text-[12.5px] font-medium text-[#344054] hover:bg-[#F9FAFB] disabled:opacity-45 flex items-center gap-1 cursor-pointer"
+                                    >
+                                        Next <ArrowRight size={13} />
+                                    </button>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </>
+                </div>
             )}
 
             {selectedDoc && modalMode === 'EDIT' && (

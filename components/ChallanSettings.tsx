@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import { supabase } from '../services/supabaseClient';
-import { Save, Edit2, FileText, ChevronDown, ChevronUp, Check, AlertCircle, Info, Landmark, User, CreditCard, Shield, Activity, Briefcase, Building2, Home, ChevronRight, ChevronsUpDown, FilePlus } from 'lucide-react';
+import { Save, Edit2, FileText, ChevronDown, ChevronUp, Check, AlertCircle, Info, Landmark, User, CreditCard, Shield, Activity, Briefcase, Building2, Home, ChevronRight, ChevronsUpDown, FilePlus, ArrowDownCircle, RefreshCw } from 'lucide-react';
 
 const BUSINESS_UNITS = [
     "MindInventory",
@@ -21,6 +21,17 @@ const ChallanSettings: React.FC = () => {
     // TDS View state (Monthly / Quarterly)
     const [tdsPeriodType, setTdsPeriodType] = useState<'Monthly' | 'Quarterly'>('Monthly');
     const [selectedFY, setSelectedFY] = useState('2026-27');
+    const [sortKey, setSortKey] = useState<'period' | 'subscribers' | 'status' | 'lastAction' | null>(null);
+    const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+    const handleSort = (key: 'period' | 'subscribers' | 'status' | 'lastAction') => {
+        if (sortKey === key) {
+            setSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+        } else {
+            setSortKey(key);
+            setSortDir('asc');
+        }
+    };
 
     const getFYYears = (fy: string) => {
         const parts = fy.split('-');
@@ -80,53 +91,67 @@ const ChallanSettings: React.FC = () => {
     
     const dummyMonthsData = [
         {
-            month: `October ${startYear}`,
-            subscribers: 2,
+            month: `December ${startYear}`,
+            subscribers: 0,
             status: 'Pending',
             lastActionBy: 'Gurpreetsingh Dhillon',
-            lastActionDate: '02-Nov-2026, 02:17 PM'
+            lastActionDate: `11-Dec-${startYear}, 12:42 PM`
+        },
+        {
+            month: `November ${startYear}`,
+            subscribers: activeTab === 'ESI' ? 1 : activeTab === 'TDS' ? 4 : 16,
+            status: 'Pending',
+            lastActionBy: 'Gurpreetsingh Dhillon',
+            lastActionDate: `24-Dec-${startYear}, 05:29 PM`
+        },
+        {
+            month: `October ${startYear}`,
+            subscribers: activeTab === 'ESI' ? 1 : activeTab === 'TDS' ? 4 : 16,
+            status: 'Pending',
+            lastActionBy: 'Gurpreetsingh Dhillon',
+            lastActionDate: `24-Dec-${startYear}, 05:26 PM`
         },
         {
             month: `September ${startYear}`,
-            subscribers: 0,
+            subscribers: activeTab === 'ESI' ? 1 : activeTab === 'TDS' ? 4 : 15,
             status: 'Pending',
             lastActionBy: 'Gurpreetsingh Dhillon',
-            lastActionDate: '29-Oct-2026, 04:39 PM'
+            lastActionDate: `24-Dec-${startYear}, 05:12 PM`
         },
         {
             month: `August ${startYear}`,
-            subscribers: 0,
+            subscribers: activeTab === 'ESI' ? 1 : activeTab === 'TDS' ? 4 : 14,
             status: 'Pending',
             lastActionBy: 'Gurpreetsingh Dhillon',
-            lastActionDate: '29-Oct-2026, 01:49 PM'
+            lastActionDate: `24-Dec-${startYear}, 05:08 PM`
         },
         {
             month: `July ${startYear}`,
-            subscribers: 0,
+            subscribers: activeTab === 'ESI' ? 1 : activeTab === 'TDS' ? 4 : 14,
             status: 'Pending',
             lastActionBy: 'Gurpreetsingh Dhillon',
-            lastActionDate: '29-Oct-2026, 01:33 PM'
+            lastActionDate: `24-Dec-${startYear}, 05:00 PM`
         },
         {
             month: `June ${startYear}`,
-            subscribers: 0,
-            status: 'Pending',
+            subscribers: activeTab === 'ESI' ? 0 : activeTab === 'TDS' ? 7 : 14,
+            status: activeTab === 'TDS' ? 'Generated' : 'Pending',
             lastActionBy: 'Gurpreetsingh Dhillon',
-            lastActionDate: '29-Oct-2026, 01:22 PM'
+            lastActionDate: `23-Dec-${startYear}, 01:15 PM`
         },
         {
             month: `May ${startYear}`,
-            subscribers: 0,
-            status: 'Pending',
+            subscribers: activeTab === 'ESI' ? 0 : activeTab === 'TDS' ? 7 : 15,
+            status: activeTab === 'TDS' ? 'Generated' : 'Pending',
             lastActionBy: 'Gurpreetsingh Dhillon',
-            lastActionDate: '29-Oct-2026, 12:24 PM'
+            lastActionDate: `23-Dec-${startYear}, 01:18 PM`
         },
         {
             month: `April ${startYear}`,
-            subscribers: 0,
-            status: 'Pending',
+            subscribers: activeTab === 'ESI' ? 0 : activeTab === 'TDS' ? 8 : 18,
+            status: activeTab === 'Professional Tax' || activeTab === 'TDS' ? 'Generated' : 'Pending',
             lastActionBy: 'Gurpreetsingh Dhillon',
-            lastActionDate: '26-Oct-2026, 04:36 PM'
+            lastActionDate: `23-Dec-${startYear}, 01:02 PM`
         }
     ];
 
@@ -134,34 +159,34 @@ const ChallanSettings: React.FC = () => {
         {
             name: `April ${startYear} to June ${startYear}`,
             quarter: 'Q1',
-            subscribers: 2,
-            status: 'Pending',
+            subscribers: 8,
+            status: 'Generated',
             lastActionBy: 'Gurpreetsingh Dhillon',
-            lastActionDate: '02-Nov-2026, 02:17 PM'
+            lastActionDate: `29-Dec-${startYear}, 12:41 PM`
         },
         {
             name: `July ${startYear} to September ${startYear}`,
             quarter: 'Q2',
-            subscribers: 0,
+            subscribers: 4,
             status: 'Pending',
-            lastActionBy: 'Gurpreetsingh Dhillon',
-            lastActionDate: '29-Oct-2026, 04:39 PM'
+            lastActionBy: '-',
+            lastActionDate: ''
         },
         {
             name: `October ${startYear} to December ${startYear}`,
             quarter: 'Q3',
-            subscribers: 0,
+            subscribers: 4,
             status: 'Pending',
-            lastActionBy: 'Gurpreetsingh Dhillon',
-            lastActionDate: '29-Oct-2026, 01:49 PM'
+            lastActionBy: '-',
+            lastActionDate: ''
         },
         {
             name: `January ${endYear} to March ${endYear}`,
             quarter: 'Q4',
             subscribers: 0,
             status: 'Pending',
-            lastActionBy: 'Gurpreetsingh Dhillon',
-            lastActionDate: '26-Oct-2026, 04:36 PM'
+            lastActionBy: '-',
+            lastActionDate: ''
         }
     ];
     
@@ -477,7 +502,8 @@ const ChallanSettings: React.FC = () => {
         setIsRspOpen(true);
     };
 
-    const downloadExcel = () => {
+    const downloadExcel = (periodOverride?: unknown) => {
+        const isRowQuickDownload = typeof periodOverride === 'string' && periodOverride.length > 0;
         const headers = ['Employee Code', 'Employee Name', 'Designation', 'Father Name', 'Date of Joining', 'Date of Leaving', 'Professional Tax', 'Gross Amount'];
         const dummyData = [
             ['EMP001', 'John Doe 1', 'Software Engineer', 'Robert Doe', '01-Jan-2023', '', '200', '85000'],
@@ -489,11 +515,14 @@ const ChallanSettings: React.FC = () => {
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Professional Tax");
         XLSX.writeFile(wb, "Professional_Tax_Report.xlsx");
-        persistGeneratedChallan('Professional Tax', selectedMonthForRsp, { subscribers: 150 });
+        if (!isRowQuickDownload) {
+            persistGeneratedChallan('Professional Tax', selectedMonthForRsp, { subscribers: 150 });
+        }
         setShowGenerateDropdown(false);
     };
 
-    const downloadEsiExcel = () => {
+    const downloadEsiExcel = (periodOverride?: unknown) => {
+        const isRowQuickDownload = typeof periodOverride === 'string' && periodOverride.length > 0;
         const headers = [
             'IP Number (10 digits)', 
             'IP Name (Only alphabets and space)', 
@@ -513,11 +542,14 @@ const ChallanSettings: React.FC = () => {
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "ESI Return");
         XLSX.writeFile(wb, "ESI_Return_Report.xlsx");
-        persistGeneratedChallan('ESI', selectedMonthForRsp, { subscribers: 120 });
-        setIsRspOpen(false);
+        if (!isRowQuickDownload) {
+            persistGeneratedChallan('ESI', selectedMonthForRsp, { subscribers: 120 });
+            setIsRspOpen(false);
+        }
     };
 
-    const downloadPfExcel = () => {
+    const downloadPfExcel = (periodOverride?: unknown) => {
+        const isRowQuickDownload = typeof periodOverride === 'string' && periodOverride.length > 0;
         const headers = [
             'Employee Code', 'UAN', 'Name', 'Gross Wages', 'EPF Wages', 'EPS Wages', 'EDLI Wages',
             'EE Share Remitted', 'EPS Contribution Remitted', 'ER Share Remitted', 'NCP Days',
@@ -533,7 +565,9 @@ const ChallanSettings: React.FC = () => {
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Provident Fund");
         XLSX.writeFile(wb, "Provident_Fund_Report.xlsx");
-        persistGeneratedChallan('Provident Fund', selectedMonthForRsp, { subscribers: 135 });
+        if (!isRowQuickDownload) {
+            persistGeneratedChallan('Provident Fund', selectedMonthForRsp, { subscribers: 135 });
+        }
         setShowGenerateDropdown(false);
     };
 
@@ -929,31 +963,81 @@ const ChallanSettings: React.FC = () => {
         }
     };
 
+    const downloadRowChallan = (periodName: string) => {
+        if (activeTab === 'Professional Tax') {
+            downloadExcel(periodName);
+        } else if (activeTab === 'ESI') {
+            downloadEsiExcel(periodName);
+        } else if (activeTab === 'Provident Fund') {
+            downloadPfExcel(periodName);
+        } else {
+            const saved = generatedChallans[`TDS|${periodName}`];
+            const emps = saved?.selectedEmployees?.length ? saved.selectedEmployees : [1, 2, 3, 4];
+            const headers = [
+                'EMPCODE', 'EMPNAME', 'BRANCH', 'STATE', 'IS AADHAR AND PAN NUMBER LINKED',
+                'MONTH', 'YEAR', 'PAN', 'SALARY', 'IT', 'SURCHARGE', 'EDUCATION CESS CHARGE',
+                'PERQAMOUNT', 'PERQTDS', 'PERQECESS', 'EFFECTIVEDATE'
+            ];
+            const yearStr = periodName.match(/\b(20\d{2})\b/)?.[1] || startYear.toString();
+            const dummyData = emps.map(num => [
+                `EMP00${num}`, `John Doe ${num}`, 'Main Branch', 'Gujarat', 'Yes',
+                periodName, yearStr, `ABCDE1234${num}`, '85000',
+                (num * 1500).toString(), '0', (num * 60).toString(), '0', '0', '0', `01-Jun-${yearStr}`
+            ]);
+            const ws = XLSX.utils.aoa_to_sheet([headers, ...dummyData]);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "TDS Return");
+            XLSX.writeFile(wb, `TDS_Return_${periodName.replace(/\s+/g, '_')}.xlsx`);
+        }
+    };
+
+    const isQuarterlyTds = activeTab === 'TDS' && tdsPeriodType === 'Quarterly';
+    const rawRows = isQuarterlyTds
+        ? dummyQuartersData.map(raw => {
+            const saved = generatedChallans[`${activeTab}|${raw.name}`];
+            return { ...(saved ? { ...raw, ...saved } : raw), periodLabel: raw.name };
+        })
+        : dummyMonthsData.map(raw => {
+            const saved = generatedChallans[`${activeTab}|${raw.month}`];
+            return { ...(saved ? { ...raw, ...saved } : raw), periodLabel: raw.month, quarter: '' };
+        });
+
+    const displayedRows = sortKey
+        ? [...rawRows].sort((a, b) => {
+            let cmp = 0;
+            if (sortKey === 'period') cmp = a.periodLabel.localeCompare(b.periodLabel);
+            else if (sortKey === 'subscribers') cmp = a.subscribers - b.subscribers;
+            else if (sortKey === 'status') cmp = a.status.localeCompare(b.status);
+            else if (sortKey === 'lastAction') cmp = (a.lastActionBy || '').localeCompare(b.lastActionBy || '');
+            return sortDir === 'asc' ? cmp : -cmp;
+        })
+        : rawRows;
+
     return (
-        <div className="p-4 lg:p-6 w-full space-y-4 bg-slate-50 min-h-screen pb-20">
-            {/* Breadcrumb Header */}
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-2">
-                <Home size={14} className="text-slate-400" />
-                <ChevronRight size={12} className="text-slate-300" />
-                <span className="hover:text-slate-700 cursor-pointer">Challan</span>
-                <ChevronRight size={12} className="text-slate-300" />
-                <span className="text-indigo-600 font-semibold">{activeTab}</span>
+        <div className="p-4 lg:p-6 w-full space-y-4 bg-[#F7F8FA] min-h-screen pb-20">
+            {/* Staging Breadcrumb Header */}
+            <div className="flex items-center gap-2 text-[13px] mb-1">
+                <Home size={15} className="text-[#667085]" />
+                <ChevronRight size={14} className="text-[#98A2B3]" />
+                <span className="text-[#475467] font-medium">Challan</span>
+                <ChevronRight size={14} className="text-[#98A2B3]" />
+                <span className="text-[#444CE7] font-medium">{activeTab}</span>
             </div>
 
-            {/* Main Container Card */}
-            <div className="w-full bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
-                {/* Tabs & Business Unit Header Bar */}
-                <div className="w-full bg-white border-b border-slate-200/80 px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-                    {/* Left: Navigation Tabs */}
-                    <div className="flex items-center gap-1 overflow-x-auto">
+            {/* Staging Main Container Card */}
+            <div className="w-full bg-white rounded-xl border border-[#EAECF0] shadow-2xs overflow-hidden">
+                {/* Tabs & Filters Header Bar */}
+                <div className="w-full bg-white border-b border-[#EAECF0] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+                    {/* Left: 4 Navigation Tabs */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto">
                         {TABS.map((tab) => (
                             <button
                                 key={tab}
                                 onClick={() => setActiveTab(tab)}
-                                className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors ${
+                                className={`px-3.5 py-1.5 text-[13px] font-medium rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
                                     activeTab === tab
-                                        ? 'bg-indigo-50 text-indigo-600'
-                                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                                        ? 'bg-[#EEF4FF] text-[#444CE7] border border-[#C7D7FE]/60'
+                                        : 'text-[#475467] hover:text-[#101828] hover:bg-[#F9FAFB] border border-transparent'
                                 }`}
                             >
                                 {tab}
@@ -961,17 +1045,32 @@ const ChallanSettings: React.FC = () => {
                         ))}
                     </div>
 
-                    {/* Right: Monthly/Quarterly (for TDS) + Business Unit Selector */}
-                    <div className="flex items-center gap-3 shrink-0">
+                    {/* Right: Financial Year + Monthly/Quarterly (TDS only) + Business Unit Selector */}
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <div className="relative">
+                            <select
+                                value={selectedFY}
+                                onChange={(e) => setSelectedFY(e.target.value)}
+                                className="pl-3.5 pr-8 py-1.5 bg-white border border-[#D0D5DD] rounded-lg text-[#101828] font-medium text-[13px] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7] transition-all appearance-none cursor-pointer min-w-[140px]"
+                            >
+                                <option value="2026-27">FY 2026-2027</option>
+                                <option value="2025-26">FY 2025-2026</option>
+                                <option value="2024-25">FY 2024-2025</option>
+                            </select>
+                            <div className="absolute inset-y-0 right-2.5 flex items-center pointer-events-none text-[#667085]">
+                                <ChevronDown size={14} />
+                            </div>
+                        </div>
+
                         {activeTab === 'TDS' && (
-                            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/70">
+                            <div className="flex items-center bg-white p-0.5 rounded-full border border-[#D0D5DD]">
                                 <button
                                     type="button"
                                     onClick={() => setTdsPeriodType('Monthly')}
-                                    className={`px-3 py-1 text-xs font-semibold rounded-md whitespace-nowrap transition-all ${
+                                    className={`px-3.5 py-1 text-[12.5px] font-medium rounded-full whitespace-nowrap transition-all cursor-pointer ${
                                         tdsPeriodType === 'Monthly'
-                                            ? 'bg-white text-indigo-600 shadow-xs'
-                                            : 'text-slate-500 hover:text-slate-800'
+                                            ? 'bg-[#444CE7] text-white shadow-2xs'
+                                            : 'text-[#344054] hover:text-[#101828]'
                                     }`}
                                 >
                                     Monthly
@@ -979,10 +1078,10 @@ const ChallanSettings: React.FC = () => {
                                 <button
                                     type="button"
                                     onClick={() => setTdsPeriodType('Quarterly')}
-                                    className={`px-3 py-1 text-xs font-semibold rounded-md whitespace-nowrap transition-all ${
+                                    className={`px-3.5 py-1 text-[12.5px] font-medium rounded-full whitespace-nowrap transition-all cursor-pointer ${
                                         tdsPeriodType === 'Quarterly'
-                                            ? 'bg-white text-indigo-600 shadow-xs'
-                                            : 'text-slate-500 hover:text-slate-800'
+                                            ? 'bg-[#444CE7] text-white shadow-2xs'
+                                            : 'text-[#344054] hover:text-[#101828]'
                                     }`}
                                 >
                                     Quarterly
@@ -995,135 +1094,130 @@ const ChallanSettings: React.FC = () => {
                                 value={selectedTarget}
                                 onChange={(e) => setSelectedTarget(e.target.value)}
                                 disabled={isSaving || isEditing}
-                                className="pl-3 pr-8 py-1.5 bg-white border border-slate-200 rounded-lg text-slate-700 font-medium text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all appearance-none cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed shadow-xs min-w-[190px]"
+                                className="pl-3.5 pr-8 py-1.5 bg-white border border-[#D0D5DD] rounded-lg text-[#101828] font-medium text-[13px] focus:outline-none focus:ring-2 focus:ring-[#444CE7]/15 focus:border-[#444CE7] transition-all appearance-none cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed min-w-[200px]"
                             >
                                 {BUSINESS_UNITS.map(bu => (
                                     <option key={bu} value={`bu:${bu}`}>{bu}</option>
                                 ))}
                             </select>
-                            <div className="absolute inset-y-0 right-2.5 flex items-center pointer-events-none text-slate-400">
+                            <div className="absolute inset-y-0 right-2.5 flex items-center pointer-events-none text-[#667085]">
                                 <ChevronDown size={14} />
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* Table */}
-                <div className="w-full overflow-x-auto min-h-[400px]">
-                    <table className="w-full text-left text-xs text-slate-600">
-                        <thead className="bg-white text-slate-500 font-semibold border-b border-slate-100 text-xs tracking-tight">
+                {/* Staging Table */}
+                <div className="w-full overflow-x-auto min-h-[420px]">
+                    <table className="w-full text-left text-[13px] text-[#344054]">
+                        <thead className="bg-white text-[#475467] font-medium border-b border-[#EAECF0] text-[12px]">
                             <tr>
                                 <th className="px-6 py-3.5 w-16">No.</th>
                                 <th className="px-6 py-3.5">
-                                    <span className="inline-flex items-center gap-1 cursor-pointer select-none hover:text-slate-700">
-                                        {activeTab === 'TDS' && tdsPeriodType === 'Quarterly' ? 'Quarter' : 'Month'}
-                                        <ChevronsUpDown size={12} className="text-slate-400" />
-                                    </span>
+                                    <button type="button" onClick={() => handleSort('period')} className="inline-flex items-center gap-1 cursor-pointer select-none hover:text-[#101828]">
+                                        <span>{isQuarterlyTds ? 'Months' : 'Month'}</span>
+                                        <ChevronsUpDown size={13} className="text-[#98A2B3]" />
+                                    </button>
                                 </th>
                                 <th className="px-6 py-3.5">
-                                    <span className="inline-flex items-center gap-1 cursor-pointer select-none hover:text-slate-700">
-                                        Subscriber
-                                        <ChevronsUpDown size={12} className="text-slate-400" />
-                                    </span>
+                                    <button type="button" onClick={() => handleSort('subscribers')} className="inline-flex items-center gap-1 cursor-pointer select-none hover:text-[#101828]">
+                                        <span>Subscriber</span>
+                                        <ChevronsUpDown size={13} className="text-[#98A2B3]" />
+                                    </button>
                                 </th>
                                 <th className="px-6 py-3.5">
-                                    <span className="inline-flex items-center gap-1 cursor-pointer select-none hover:text-slate-700">
-                                        Status
-                                        <ChevronsUpDown size={12} className="text-slate-400" />
-                                    </span>
+                                    <button type="button" onClick={() => handleSort('status')} className="inline-flex items-center gap-1 cursor-pointer select-none hover:text-[#101828]">
+                                        <span>Status</span>
+                                        <ChevronsUpDown size={13} className="text-[#98A2B3]" />
+                                    </button>
                                 </th>
                                 <th className="px-6 py-3.5">
-                                    <span className="inline-flex items-center gap-1 cursor-pointer select-none hover:text-slate-700">
-                                        Last Action By
-                                        <ChevronsUpDown size={12} className="text-slate-400" />
-                                    </span>
+                                    <button type="button" onClick={() => handleSort('lastAction')} className="inline-flex items-center gap-1 cursor-pointer select-none hover:text-[#101828]">
+                                        <span>Last Action By</span>
+                                        <ChevronsUpDown size={13} className="text-[#98A2B3]" />
+                                    </button>
                                 </th>
                                 <th className="px-6 py-3.5 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 bg-white">
-                            {activeTab === 'TDS' && tdsPeriodType === 'Quarterly' ? (
-                                dummyQuartersData.map((rawItem, index) => {
-                                    const saved = generatedChallans[`${activeTab}|${rawItem.name}`];
-                                    const item = saved ? { ...rawItem, ...saved } : rawItem;
-                                    return (
-                                    <tr key={item.name} className="hover:bg-slate-50/60 transition-colors">
-                                        <td className="px-6 py-4 text-slate-600 font-normal">{index + 1}</td>
+                        <tbody className="divide-y divide-[#EAECF0] bg-white">
+                            {displayedRows.map((item, index) => {
+                                const isGenerated = item.status === 'Generated';
+                                const isDisabledPending = !isGenerated && item.subscribers === 0;
+                                return (
+                                    <tr key={item.periodLabel} className="hover:bg-[#F9FAFB] transition-colors">
+                                        <td className="px-6 py-4 text-[#475467] font-normal">{index + 1}</td>
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-2">
-                                                <span className="font-normal text-slate-800 text-sm">{item.name}</span>
-                                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100/80">
-                                                    {item.quarter}
-                                                </span>
+                                                <span className="font-normal text-[#101828] text-[13px]">{item.periodLabel}</span>
+                                                {item.quarter && (
+                                                    <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#444CE7] border border-[#C7D7FE]">
+                                                        {item.quarter}
+                                                    </span>
+                                                )}
                                             </div>
                                         </td>
-                                        <td className="px-6 py-4 text-slate-700 font-normal text-sm">{item.subscribers}</td>
+                                        <td className="px-6 py-4 text-[#101828] font-normal text-[13px]">{item.subscribers}</td>
                                         <td className="px-6 py-4">
-                                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-                                                item.status === 'Generated'
-                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
-                                                    : 'bg-amber-50 text-amber-700 border-amber-200/80'
+                                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium border ${
+                                                isGenerated
+                                                    ? 'bg-[#ECFDF3] text-[#067647] border-[#ABEFC6]'
+                                                    : 'bg-[#FFFAEB] text-[#B54708] border-[#FEDF89]'
                                             }`}>
                                                 {item.status}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4">
-                                            <div className="flex flex-col">
-                                                <span className="text-slate-700 font-normal text-sm">{item.lastActionBy}</span>
-                                                <span className="text-xs text-slate-400 mt-0.5">{item.lastActionDate}</span>
-                                            </div>
+                                            {!item.lastActionBy || item.lastActionBy === '-' ? (
+                                                <span className="text-[#667085] text-[13px]">-</span>
+                                            ) : (
+                                                <div className="flex flex-col">
+                                                    <span className="text-[#101828] font-normal text-[13px]">{item.lastActionBy}</span>
+                                                    {item.lastActionDate && (
+                                                        <span className="text-[11.5px] text-[#667085] mt-0.5">{item.lastActionDate}</span>
+                                                    )}
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="px-6 py-4 text-right">
-                                            <button
-                                                type="button"
-                                                onClick={() => openRspForPeriod(item.name)}
-                                                className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer inline-flex items-center justify-center"
-                                                title="Generate Challan"
-                                            >
-                                                <FilePlus size={18} />
-                                            </button>
+                                            {isGenerated ? (
+                                                <div className="inline-flex items-center justify-end gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => downloadRowChallan(item.periodLabel)}
+                                                        className="p-1.5 text-[#344054] hover:text-[#444CE7] hover:bg-[#EEF4FF] rounded-lg transition-colors cursor-pointer inline-flex items-center justify-center"
+                                                        title="Download Challan"
+                                                    >
+                                                        <ArrowDownCircle size={18} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openRspForPeriod(item.periodLabel)}
+                                                        className="p-1.5 text-[#344054] hover:text-[#444CE7] hover:bg-[#EEF4FF] rounded-lg transition-colors cursor-pointer inline-flex items-center justify-center"
+                                                        title="Regenerate Challan"
+                                                    >
+                                                        <RefreshCw size={17} />
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    disabled={isDisabledPending}
+                                                    onClick={() => openRspForPeriod(item.periodLabel)}
+                                                    className={`p-1.5 rounded-lg transition-colors inline-flex items-center justify-center ${
+                                                        isDisabledPending
+                                                            ? 'text-[#D0D5DD] cursor-not-allowed'
+                                                            : 'text-[#344054] hover:text-[#444CE7] hover:bg-[#EEF4FF] cursor-pointer'
+                                                    }`}
+                                                    title={isDisabledPending ? 'No subscribers for this period' : 'Generate Challan'}
+                                                >
+                                                    <FilePlus size={18} />
+                                                </button>
+                                            )}
                                         </td>
                                     </tr>
-                                    );
-                                })
-                            ) : (
-                                dummyMonthsData.map((rawItem, index) => {
-                                    const saved = generatedChallans[`${activeTab}|${rawItem.month}`];
-                                    const item = saved ? { ...rawItem, ...saved } : rawItem;
-                                    return (
-                                    <tr key={item.month} className="hover:bg-slate-50/60 transition-colors">
-                                        <td className="px-6 py-4 text-slate-600 font-normal">{index + 1}</td>
-                                        <td className="px-6 py-4 font-normal text-slate-800 text-sm">{item.month}</td>
-                                        <td className="px-6 py-4 text-slate-700 font-normal text-sm">{item.subscribers}</td>
-                                        <td className="px-6 py-4">
-                                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-                                                item.status === 'Generated'
-                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
-                                                    : 'bg-amber-50 text-amber-700 border-amber-200/80'
-                                            }`}>
-                                                {item.status}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <div className="flex flex-col">
-                                                <span className="text-slate-700 font-normal text-sm">{item.lastActionBy}</span>
-                                                <span className="text-xs text-slate-400 mt-0.5">{item.lastActionDate}</span>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4 text-right">
-                                            <button
-                                                type="button"
-                                                onClick={() => openRspForPeriod(item.month)}
-                                                className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer inline-flex items-center justify-center"
-                                                title="Generate Challan"
-                                            >
-                                                <FilePlus size={18} />
-                                            </button>
-                                        </td>
-                                    </tr>
-                                    );
-                                })
-                            )}
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>

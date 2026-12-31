@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
    Building2,
    Calendar,
@@ -39,10 +39,17 @@ import PayrollPaygroup from './PayrollPaygroup';
 
 interface GlobalSettingsProps {
    userRole?: string;
+   initialModule?: string;
 }
 
-const GlobalSettings: React.FC<GlobalSettingsProps> = ({ userRole }) => {
-   const [activeModule, setActiveModule] = useState('organization');
+const GlobalSettings: React.FC<GlobalSettingsProps> = ({ userRole, initialModule }) => {
+   const [activeModule, setActiveModule] = useState(initialModule || 'organization');
+
+   useEffect(() => {
+      if (initialModule) {
+         setActiveModule(initialModule);
+      }
+   }, [initialModule]);
 
    const menuItems = [
       // ...(userRole === 'HR_MANAGER' ? [{ id: 'paygroup', label: 'Payroll Paygroup', icon: Landmark }] : []),

@@ -37,12 +37,21 @@ import {
     FileText,
     ChevronRight,
     UserPlus,
-    ChevronUp
+    ChevronUp,
+    Home,
+    ArrowUpDown,
+    Sigma,
+    Award,
+    Hash,
+    EyeOff,
+    CreditCard,
+    Banknote
 } from 'lucide-react';
 import { Employee } from '../types';
 import { MOCK_EMPLOYEES } from '../constants';
 import { supabase } from '../services/supabaseClient';
 import { formatAuditUser } from './auditUtils';
+import SalaryBreakupDrawer from './SalaryBreakupDrawer';
 
 interface SalaryHistoryRow {
     id: string;
@@ -1083,29 +1092,86 @@ interface EmployeeListProps {
 const EmployeeList: React.FC<EmployeeListProps> = ({ onEdit, onView, userRole }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [showViewOptions, setShowViewOptions] = useState(false);
+    const [viewOptionsSubmenu, setViewOptionsSubmenu] = useState<null | 'columns' | 'sort' | 'perPage'>(null);
     const [isExportModalOpen, setIsExportModalOpen] = useState(false);
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [fetchError, setFetchError] = useState<string | null>(null);
 
-    // FIELDS configuration for Lookup Filter
-    const FIELDS = [
-        { name: 'Status', icon: CheckSquare },
-        { name: 'Department', icon: Building },
-        { name: 'Designation', icon: Briefcase },
-        { name: 'Business Unit', icon: MapPin },
-        { name: 'CTC Status', icon: Calculator },
-        { name: 'Salary Structure', icon: CheckCircle },
-        { name: 'Employee', icon: Users },
-        { name: 'PF Applicable?', icon: CheckSquare },
-        { name: 'ESI Applicable?', icon: CheckSquare },
-        { name: 'LWF Applicable?', icon: CheckSquare },
-        { name: 'NPS Applicable?', icon: CheckSquare },
-        { name: 'Gratuity Applicable?', icon: CheckSquare }
+    // Toolbar selectors & pagination/sort states
+    const [selectedBusinessUnits, setSelectedBusinessUnits] = useState<string[]>([]);
+    const [isBuOpen, setIsBuOpen] = useState(false);
+    const [buSearchQuery, setBuSearchQuery] = useState('');
+    const [selectedSalaryStructures, setSelectedSalaryStructures] = useState<string[]>([]);
+    const [isStructOpen, setIsStructOpen] = useState(false);
+    const [activeStructBuTab, setActiveStructBuTab] = useState<string>('');
+    const [salaryStructuresList, setSalaryStructuresList] = useState<any[]>([]);
+    const [filterBarMode, setFilterBarMode] = useState<'lookup' | 'quick'>('lookup');
+    const [isFilterModeOpen, setIsFilterModeOpen] = useState(false);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [recordsPerPage, setRecordsPerPage] = useState(10);
+    const [sortField, setSortField] = useState<string | null>(null);
+    const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+    const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
+
+    const buDropdownRef = useRef<HTMLDivElement>(null);
+    const structDropdownRef = useRef<HTMLDivElement>(null);
+    const viewOptionsRef = useRef<HTMLDivElement>(null);
+    const filterModeRef = useRef<HTMLDivElement>(null);
+
+    const ALL_TABLE_COLUMNS = [
+        { key: 'no', label: 'No.' },
+        { key: 'employee', label: 'Employee' },
+        { key: 'joiningDate', label: 'Joining Date' },
+        { key: 'department', label: 'Department' },
+        { key: 'designation', label: 'Designation' },
+        { key: 'businessUnit', label: 'Business Unit' },
+        { key: 'status', label: 'Status' },
+        { key: 'salaryStructure', label: 'Salary Structure' },
+        { key: 'pf', label: 'PF Applicable?' },
+        { key: 'esi', label: 'ESI Applicable?' },
+        { key: 'nps', label: 'NPS Applicable?' },
+        { key: 'gratuity', label: 'Gratuity Applicable?' },
+        { key: 'actions', label: 'Actions' },
     ];
 
-    // Lookup Filter States for HR Manager
-    const [completedFilters, setCompletedFilters] = useState<any[]>([]);
+    const isColVisible = (key: string) => !hiddenColumns.includes(key);
+    const toggleColVisible = (key: string) => {
+        setHiddenColumns(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+    };
+
+    // Exact 23 Staging Lookup Filter Fields
+    const FIELDS = [
+        { name: 'Employee Status', icon: CheckCircle },
+        { name: 'Account Status', icon: CheckCircle },
+        { name: 'Employee', icon: Users },
+        { name: 'Hidden Profile', icon: EyeOff },
+        { name: 'Department', icon: Building },
+        { name: 'Designation', icon: Award },
+        { name: 'Salary Structure Status', icon: FileText },
+        { name: 'PF', icon: CheckSquare },
+        { name: 'ESI', icon: CheckSquare },
+        { name: 'LWF', icon: CheckSquare },
+        { name: 'NPS', icon: CheckSquare },
+        { name: 'Gratuity', icon: CheckSquare },
+        { name: 'Appraisal Month', icon: Calendar },
+        { name: 'Tax Regime', icon: Banknote },
+        { name: 'Salary Pay Mode', icon: CreditCard },
+        { name: 'IFSC Code', icon: Hash },
+        { name: 'Account Number', icon: Hash },
+        { name: 'PAN Number', icon: Hash },
+        { name: 'Aadhaar Number', icon: Hash },
+        { name: 'PF Number', icon: Hash },
+        { name: 'UAN Number', icon: Hash },
+        { name: 'ESI Number', icon: Hash },
+        { name: 'PRAN Number', icon: Hash },
+    ];
+
+    // Lookup Filter States (matching Staging defaults: Employee Status Is not Relieved, Account Status Is Active)
+    const [completedFilters, setCompletedFilters] = useState<any[]>([
+        { id: 'default-emp-status', field: 'Employee Status', operator: 'Is not', values: ['Relieved'] },
+        { id: 'default-acc-status', field: 'Account Status', operator: 'Is', values: ['Active'] },
+    ]);
     const [currentField, setCurrentField] = useState<string | null>(null);
     const [currentOperator, setCurrentOperator] = useState<string | null>(null);
     const [tempValues, setTempValues] = useState<string[]>([]);
@@ -1116,44 +1182,55 @@ const EmployeeList: React.FC<EmployeeListProps> = ({ onEdit, onView, userRole })
     const dropdownRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
-    // Click outside hook
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
                 setDropdownOpen(false);
+            }
+            if (buDropdownRef.current && !buDropdownRef.current.contains(event.target as Node)) {
+                setIsBuOpen(false);
+            }
+            if (structDropdownRef.current && !structDropdownRef.current.contains(event.target as Node)) {
+                setIsStructOpen(false);
+            }
+            if (viewOptionsRef.current && !viewOptionsRef.current.contains(event.target as Node)) {
+                setShowViewOptions(false);
+                setViewOptionsSubmenu(null);
+            }
+            if (filterModeRef.current && !filterModeRef.current.contains(event.target as Node)) {
+                setIsFilterModeOpen(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
+    const isTextFilterField = (field: string) =>
+        ['IFSC Code', 'Account Number', 'PAN Number', 'Aadhaar Number', 'PF Number', 'UAN Number', 'ESI Number', 'PRAN Number'].includes(field);
+
     const getOptionsForField = (field: string) => {
-        if (field === 'Status') {
-            return ['Active', 'Relieved'];
+        if (field === 'Employee Status') return ['Confirmed', 'Probation', 'Intern', 'Relieved'];
+        if (field === 'Account Status') return ['Active', 'Inactive'];
+        if (field === 'Hidden Profile') return ['Yes', 'No'];
+        if (field === 'Salary Structure Status') return ['Assigned', 'Unassigned'];
+        if (['PF', 'ESI', 'LWF', 'NPS', 'Gratuity'].includes(field)) return ['Yes', 'No'];
+        if (field === 'Appraisal Month') {
+            return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
         }
-        if (field === 'CTC Status') {
-            return ['Assigned', 'Pending'];
-        }
-        if ([
-            'PF Applicable?',
-            'ESI Applicable?',
-            'LWF Applicable?',
-            'NPS Applicable?',
-            'Gratuity Applicable?'
-        ].includes(field)) {
-            return ['Yes', 'No'];
-        }
-        
-        // Extract unique values from employee list
+        if (field === 'Tax Regime') return ['New Regime', 'Old Regime'];
+        if (field === 'Salary Pay Mode') return ['Online Transfer', 'Bank Transfer', 'Cheque', 'Cash'];
+
         const uniqueValues = new Set<string>();
-        (employees || []).forEach(emp => {
+        (employees || []).forEach((emp: any) => {
             if (field === 'Department' && emp.department) uniqueValues.add(emp.department);
             if (field === 'Designation' && emp.designation) uniqueValues.add(emp.designation);
-            if (field === 'Business Unit' && emp.business_unit) uniqueValues.add(emp.business_unit);
-            if (field === 'Salary Structure') uniqueValues.add(emp.salary_structure_name || 'Standard');
             if (field === 'Employee') uniqueValues.add(`${emp.first_name || ''} ${emp.last_name || ''}`.trim());
+            if (field === 'IFSC Code' && emp.bank_ifsc) uniqueValues.add(emp.bank_ifsc);
+            if (field === 'Account Number' && emp.bank_account_no) uniqueValues.add(emp.bank_account_no);
+            if (field === 'PAN Number' && emp.pan_no) uniqueValues.add(emp.pan_no);
+            if (field === 'Aadhaar Number' && emp.aadhaar_no) uniqueValues.add(emp.aadhaar_no);
+            if (field === 'UAN Number' && emp.uan_no) uniqueValues.add(emp.uan_no);
         });
-        
         return Array.from(uniqueValues).filter(Boolean).sort();
     };
 
@@ -1161,41 +1238,35 @@ const EmployeeList: React.FC<EmployeeListProps> = ({ onEdit, onView, userRole })
         setCurrentField(field);
         setCurrentOperator(null);
         setTempValues([]);
+        setTempContainsText('');
         setValSearchQuery('');
     };
 
     const selectOperator = (operator: string) => {
         setCurrentOperator(operator);
         setTempValues([]);
+        setTempContainsText('');
         setValSearchQuery('');
+        setTimeout(() => inputRef.current?.focus(), 0);
     };
 
     const toggleTempValue = (val: string) => {
-        setTempValues(prev => 
-            prev.includes(val) ? prev.filter(v => v !== val) : [...prev, val]
-        );
+        setTempValues(prev => prev.includes(val) ? prev.filter(v => v !== val) : [...prev, val]);
     };
 
-    const applyCurrentFilter = () => {
-        if (currentField && currentOperator) {
-            const vals = currentOperator === 'Contains' ? [tempContainsText] : tempValues;
-            if (vals.length > 0 && (currentOperator !== 'Contains' || vals[0].trim() !== '')) {
-                setCompletedFilters(prev => [
-                    ...prev,
-                    {
-                        id: Math.random().toString(),
-                        field: currentField,
-                        operator: currentOperator,
-                        values: vals
-                    }
-                ]);
-                setCurrentField(null);
-                setCurrentOperator(null);
-                setTempValues([]);
-                setTempContainsText('');
-                setValSearchQuery('');
-                setDropdownOpen(false);
-            }
+    const applyCurrentFilter = (overrideVals?: string[]) => {
+        if (!currentField || !currentOperator) return;
+        const vals = overrideVals ?? (currentOperator === 'Contains' || isTextFilterField(currentField) && tempValues.length === 0 ? [tempContainsText || valSearchQuery] : tempValues);
+        const cleaned = vals.filter(v => v && v.trim() !== '');
+        if (cleaned.length > 0) {
+            setCompletedFilters(prev => [...prev, { id: Math.random().toString(), field: currentField, operator: currentOperator, values: cleaned }]);
+            setCurrentField(null);
+            setCurrentOperator(null);
+            setTempValues([]);
+            setTempContainsText('');
+            setValSearchQuery('');
+            setDropdownOpen(false);
+            setCurrentPage(1);
         }
     };
 
@@ -1210,53 +1281,54 @@ const EmployeeList: React.FC<EmployeeListProps> = ({ onEdit, onView, userRole })
 
     const removeFilter = (id: string) => {
         setCompletedFilters(prev => prev.filter(f => f.id !== id));
+        setCurrentPage(1);
     };
 
     const clearAllFilters = () => {
         setCompletedFilters([]);
+        setSelectedBusinessUnits([]);
+        setSelectedSalaryStructures([]);
         cancelCurrentFilter();
         setSearchTerm('');
+        setCurrentPage(1);
+    };
+
+    const toggleQuickFilter = (field: string, value: string, operator = 'Is') => {
+        setCompletedFilters(prev => {
+            const exists = prev.some(f => f.field === field && f.operator === operator && f.values.includes(value));
+            if (exists) {
+                return prev.filter(f => !(f.field === field && f.operator === operator && f.values.includes(value)));
+            }
+            return [...prev.filter(f => f.field !== field), { id: `quick-${field}-${value}`, field, operator, values: [value] }];
+        });
+        setCurrentPage(1);
     };
 
     const fetchEmployees = async () => {
         setIsLoading(true);
         setFetchError(null);
         try {
-            // Attempt to fetch with join and parallel fetch of operational configs
-            const [empRes, configRes] = await Promise.all([
-                supabase
-                    .from('employees')
-                    .select('*, salary_structures(name)')
-                    .order('name', { ascending: true }),
-                supabase
-                    .from('operational_config')
-                    .select('config_key, config_value')
-                    .like('config_key', 'emp_statutory:%')
+            const [empRes, configRes, structListRes] = await Promise.all([
+                supabase.from('employees').select('*, salary_structures(name)').order('name', { ascending: true }),
+                supabase.from('operational_config').select('config_key, config_value').like('config_key', 'emp_statutory:%'),
+                supabase.from('salary_structures').select('id, name, target_id, target_type, status')
             ]);
+
+            if (!structListRes.error && structListRes.data) {
+                setSalaryStructuresList(structListRes.data);
+            }
 
             let data = empRes.data;
             let error = empRes.error;
 
-            // If the join fails (e.g., relationship missing in cache), fallback to separate fetches
             if (error && error.message.includes('relationship')) {
-                console.warn('Relationship missing in schema cache, falling back to manual join');
-                
                 const [empResFallback, structRes] = await Promise.all([
                     supabase.from('employees').select('*').order('name', { ascending: true }),
                     supabase.from('salary_structures').select('id, name')
                 ]);
-
                 if (empResFallback.error) throw empResFallback.error;
-                
-                const structuresMap = (structRes.data || []).reduce((acc: any, s) => {
-                    acc[s.id] = s.name;
-                    return acc;
-                }, {});
-
-                data = (empResFallback.data || []).map(emp => ({
-                    ...emp,
-                    salary_structures: { name: structuresMap[emp.salary_structure_id] || 'Not Assigned' }
-                }));
+                const structuresMap = (structRes.data || []).reduce((acc: any, s) => { acc[s.id] = s.name; return acc; }, {});
+                data = (empResFallback.data || []).map(emp => ({ ...emp, salary_structures: { name: structuresMap[emp.salary_structure_id] || 'Not Assigned' } }));
                 error = null;
             }
 
@@ -1268,23 +1340,18 @@ const EmployeeList: React.FC<EmployeeListProps> = ({ onEdit, onView, userRole })
                 const configMap: Record<string, any> = {};
                 (configRes.data || []).forEach(row => {
                     const parts = row.config_key.split(':');
-                    if (parts.length > 1) {
-                        configMap[parts[1]] = row.config_value;
-                    }
+                    if (parts.length > 1) configMap[parts[1]] = row.config_value;
                 });
 
-                const mappedData: Employee[] = (data || []).map(item => {
+                const mappedData: any[] = (data || []).map(item => {
                     let statutory = configMap[item.id] || null;
                     if (!statutory && item.statutory_deductions) {
                         try {
                             statutory = typeof item.statutory_deductions === 'string'
                                 ? JSON.parse(item.statutory_deductions)
                                 : item.statutory_deductions;
-                        } catch (e) {
-                            console.error('Error parsing statutory deductions:', e);
-                        }
+                        } catch (e) { console.error('Error parsing statutory deductions:', e); }
                     }
-
                     return {
                         id: item.id,
                         first_name: item.name || 'N/A',
@@ -1303,7 +1370,14 @@ const EmployeeList: React.FC<EmployeeListProps> = ({ onEdit, onView, userRole })
                         created_by: item.created_by || 'HR Manager',
                         last_modified_by: item.last_updated_by || item.created_by || 'HR Manager',
                         salary_structure_name: item.salary_structures?.name || 'Not Assigned',
-                        statutory_deductions: statutory || undefined
+                        statutory_deductions: statutory || undefined,
+                        tax_regime: item.tax_regime || 'New Regime',
+                        salary_pay_mode: item.salary_pay_mode || 'Online Transfer',
+                        bank_ifsc: item.bank_ifsc || '',
+                        bank_account_no: item.bank_account_no || '',
+                        pan_no: item.pan_no || '',
+                        aadhaar_no: item.aadhaar_no || '',
+                        uan_no: item.uan_no || '',
                     };
                 });
                 setEmployees(mappedData.length > 0 ? mappedData : MOCK_EMPLOYEES);
@@ -1317,55 +1391,101 @@ const EmployeeList: React.FC<EmployeeListProps> = ({ onEdit, onView, userRole })
         }
     };
 
-    useEffect(() => {
-        fetchEmployees();
-    }, []);
+    useEffect(() => { fetchEmployees(); }, []);
 
     const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
     const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
     const [isImportModalOpen, setIsImportModalOpen] = useState(false);
     const [isImportOptionsModalOpen, setIsImportOptionsModalOpen] = useState(false);
     const [importOption, setImportOption] = useState<string>('');
+    const [historyDrawerEmployee, setHistoryDrawerEmployee] = useState<Employee | null>(null);
+
+    const availableBusinessUnits = useMemo(() => {
+        const set = new Set<string>(['MindInventory', '300 Minds', 'CollabCRM']);
+        (employees || []).forEach(e => { if (e.business_unit) set.add(e.business_unit); });
+        return Array.from(set).sort();
+    }, [employees]);
+
+    useEffect(() => {
+        if (!activeStructBuTab && availableBusinessUnits.length > 0) {
+            setActiveStructBuTab(availableBusinessUnits[0]);
+        }
+    }, [availableBusinessUnits, activeStructBuTab]);
+
+    const structuresForActiveBuTab = useMemo(() => {
+        const set = new Set<string>();
+        salaryStructuresList.forEach(s => {
+            if (s.name && (!s.target_id || s.target_id === activeStructBuTab)) {
+                set.add(s.name);
+            }
+        });
+        (employees || []).forEach(e => {
+            if ((e.business_unit || '') === activeStructBuTab && e.salary_structure_name && e.salary_structure_name !== 'Not Assigned') {
+                set.add(e.salary_structure_name);
+            }
+        });
+        return Array.from(set).sort();
+    }, [salaryStructuresList, employees, activeStructBuTab]);
 
     const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
         setSearchTerm(e.target.value);
+        setCurrentPage(1);
     };
 
     const filteredEmployees = useMemo(() => {
-        return (employees || []).filter(emp => {
-            // First, apply text search (searchTerm)
+        return (employees || []).filter((emp: any) => {
+            if (selectedBusinessUnits.length > 0 && !selectedBusinessUnits.includes(emp.business_unit || '')) {
+                return false;
+            }
+            if (selectedSalaryStructures.length > 0 && !selectedSalaryStructures.includes(emp.salary_structure_name || 'Not Assigned')) {
+                return false;
+            }
+
             const matchesSearch = searchTerm ? (
                 (emp?.first_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
                 (emp?.employee_id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (emp?.department || '').toLowerCase().includes(searchTerm.toLowerCase())
+                (emp?.department || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (emp?.designation || '').toLowerCase().includes(searchTerm.toLowerCase())
             ) : true;
-
             if (!matchesSearch) return false;
 
-            // Only apply completedFilters if userRole is HR_MANAGER
-            if (userRole === 'HR_MANAGER') {
+            if (completedFilters.length > 0) {
                 for (const filter of completedFilters) {
                     let empValue = '';
-                    if (filter.field === 'Status') empValue = emp.status || '';
+                    const rawStatus = emp.status || 'Active';
+                    if (filter.field === 'Employee Status') empValue = rawStatus === 'Active' ? 'Confirmed' : rawStatus;
+                    else if (filter.field === 'Account Status') empValue = rawStatus === 'Relieved' || rawStatus === 'Inactive' ? 'Inactive' : 'Active';
+                    else if (filter.field === 'Status') empValue = rawStatus;
+                    else if (filter.field === 'Hidden Profile') empValue = emp.hidden_profile ? 'Yes' : 'No';
                     else if (filter.field === 'Department') empValue = emp.department || '';
                     else if (filter.field === 'Designation') empValue = emp.designation || '';
                     else if (filter.field === 'Business Unit') empValue = emp.business_unit || '';
-                    else if (filter.field === 'Salary Structure') empValue = emp.salary_structure_name || 'Standard';
-                    else if (filter.field === 'CTC Status') empValue = emp.salary_structure_name ? 'Assigned' : 'Pending';
+                    else if (filter.field === 'Salary Structure') empValue = emp.salary_structure_name || 'Not Assigned';
+                    else if (filter.field === 'Salary Structure Status' || filter.field === 'CTC Status') {
+                        const assigned = emp.salary_structure_name && emp.salary_structure_name !== 'Not Assigned';
+                        empValue = assigned ? 'Assigned' : 'Unassigned';
+                    }
                     else if (filter.field === 'Employee') empValue = `${emp.first_name || ''} ${emp.last_name || ''}`.trim();
-                    else if (filter.field === 'PF Applicable?') empValue = emp.statutory_deductions?.providentFund ? 'Yes' : 'No';
-                    else if (filter.field === 'ESI Applicable?') empValue = emp.statutory_deductions?.esi ? 'Yes' : 'No';
-                    else if (filter.field === 'LWF Applicable?') empValue = emp.statutory_deductions?.lwf ? 'Yes' : 'No';
-                    else if (filter.field === 'NPS Applicable?') empValue = emp.statutory_deductions?.nps ? 'Yes' : 'No';
-                    else if (filter.field === 'Gratuity Applicable?') empValue = emp.statutory_deductions?.gratuity ? 'Yes' : 'No';
+                    else if (filter.field === 'PF' || filter.field === 'PF Applicable?') empValue = emp.statutory_deductions?.providentFund ? 'Yes' : 'No';
+                    else if (filter.field === 'ESI' || filter.field === 'ESI Applicable?') empValue = emp.statutory_deductions?.esi ? 'Yes' : 'No';
+                    else if (filter.field === 'LWF' || filter.field === 'LWF Applicable?') empValue = emp.statutory_deductions?.lwf ? 'Yes' : 'No';
+                    else if (filter.field === 'NPS' || filter.field === 'NPS Applicable?') empValue = emp.statutory_deductions?.nps ? 'Yes' : 'No';
+                    else if (filter.field === 'Gratuity' || filter.field === 'Gratuity Applicable?') empValue = emp.statutory_deductions?.gratuity ? 'Yes' : 'No';
+                    else if (filter.field === 'Tax Regime') empValue = emp.tax_regime || 'New Regime';
+                    else if (filter.field === 'Salary Pay Mode') empValue = emp.salary_pay_mode || 'Online Transfer';
+                    else if (filter.field === 'IFSC Code') empValue = emp.bank_ifsc || '';
+                    else if (filter.field === 'Account Number') empValue = emp.bank_account_no || '';
+                    else if (filter.field === 'PAN Number') empValue = emp.pan_no || '';
+                    else if (filter.field === 'Aadhaar Number') empValue = emp.aadhaar_no || '';
+                    else if (filter.field === 'UAN Number') empValue = emp.uan_no || '';
 
                     const isMatch = filter.operator === 'Contains'
-                        ? empValue.toLowerCase().includes(filter.values[0].toLowerCase())
-                        : filter.values.some(val => val.toLowerCase() === empValue.toLowerCase());
+                        ? empValue.toLowerCase().includes((filter.values[0] || '').toLowerCase())
+                        : filter.values.some((val: string) => val.toLowerCase() === empValue.toLowerCase());
 
                     if (filter.operator === 'Is' || filter.operator === 'Contains') {
                         if (!isMatch) return false;
-                    } else { // 'Is not'
+                    } else {
                         if (isMatch) return false;
                     }
                 }
@@ -1373,96 +1493,587 @@ const EmployeeList: React.FC<EmployeeListProps> = ({ onEdit, onView, userRole })
 
             return true;
         });
-    }, [employees, searchTerm, completedFilters, userRole]);
+    }, [employees, searchTerm, completedFilters, selectedBusinessUnits, selectedSalaryStructures]);
 
-    const unassignedCtcCount = (employees || []).filter(emp => 
-        !emp.salary_structure_name || emp.salary_structure_name === 'Not Assigned'
-    ).length;
+    const sortedEmployees = useMemo(() => {
+        if (!sortField) return filteredEmployees;
+        return [...filteredEmployees].sort((a, b) => {
+            const getVal = (e: Employee) => {
+                if (sortField === 'employee') return `${e.first_name || ''} ${e.last_name || ''}`.toLowerCase();
+                if (sortField === 'joiningDate') return e.date_of_joining || '';
+                if (sortField === 'department') return (e.department || '').toLowerCase();
+                if (sortField === 'designation') return (e.designation || '').toLowerCase();
+                if (sortField === 'businessUnit') return (e.business_unit || '').toLowerCase();
+                if (sortField === 'status') return (e.status || '').toLowerCase();
+                return '';
+            };
+            const av = getVal(a);
+            const bv = getVal(b);
+            if (av < bv) return sortDirection === 'asc' ? -1 : 1;
+            if (av > bv) return sortDirection === 'asc' ? 1 : -1;
+            return 0;
+        });
+    }, [filteredEmployees, sortField, sortDirection]);
 
-    const toggleSelection = (id: string) => {
-        if (selectedEmployeeIds.includes(id)) {
-            setSelectedEmployeeIds(prev => prev.filter(i => i !== id));
+    const totalPages = Math.max(1, Math.ceil(sortedEmployees.length / recordsPerPage));
+    const safePage = Math.min(currentPage, totalPages);
+    const paginatedEmployees = sortedEmployees.slice((safePage - 1) * recordsPerPage, safePage * recordsPerPage);
+
+    const handleSortClick = (field: string) => {
+        if (sortField === field) {
+            setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
         } else {
-            setSelectedEmployeeIds(prev => [...prev, id]);
+            setSortField(field);
+            setSortDirection('asc');
         }
     };
 
-    const toggleSelectAll = () => {
-        if (selectedEmployeeIds.length === filteredEmployees.length) {
-            setSelectedEmployeeIds([]);
-        } else {
-            setSelectedEmployeeIds(filteredEmployees.map(e => e.id));
-        }
+    const payrollActiveCount = (employees || []).filter(e => e.status !== 'Relieved').length;
+    const unassignedCtcCount = (employees || []).filter(emp => !emp.salary_structure_name || emp.salary_structure_name === 'Not Assigned').length;
+    const pfCount = (employees || []).filter(e => e.statutory_deductions?.providentFund).length;
+    const esiCount = (employees || []).filter(e => e.statutory_deductions?.esi).length;
+    const lwfCount = (employees || []).filter(e => e.statutory_deductions?.lwf).length;
+    const npsCount = (employees || []).filter(e => e.statutory_deductions?.nps).length;
+    const gratuityCount = (employees || []).filter(e => e.statutory_deductions?.gratuity).length;
+
+    const AVATAR_COLORS = ['#9E77ED', '#F04438', '#F79009', '#2E90FA', '#17B26A', '#6172F3'];
+    const getAvatarColor = (name: string) => {
+        let sum = 0;
+        for (let i = 0; i < name.length; i++) sum += name.charCodeAt(i);
+        return AVATAR_COLORS[sum % AVATAR_COLORS.length];
     };
+    const getInitials = (name: string) => {
+        const parts = (name || 'NA').trim().split(/\s+/);
+        if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+        return name.slice(0, 2).toUpperCase();
+    };
+    const formatJoinDate = (raw?: string) => {
+        if (!raw || raw === 'N/A') return '-';
+        const d = new Date(raw);
+        if (isNaN(d.getTime())) return raw;
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mmm = d.toLocaleString('en-US', { month: 'short' });
+        const yyyy = d.getFullYear();
+        return `${dd}/${mmm}/${yyyy}`;
+    };
+
+    const renderApplicableBadge = (emp: Employee, key: 'providentFund' | 'esi' | 'nps' | 'gratuity') => {
+        if (!emp.statutory_deductions) {
+            return <span className="text-[#667085]">-</span>;
+        }
+        const enabled = !!emp.statutory_deductions[key];
+        return enabled ? (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#EEF4FF] text-[#3538CD] border border-[#C7D7FE]">
+                Yes
+            </span>
+        ) : (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#FEF3F2] text-[#B42318] border border-[#FECDCA]">
+                No
+            </span>
+        );
+    };
+
+    const renderStatusBadge = (status?: string) => {
+        const val = status || 'Active';
+        const lower = val.toLowerCase();
+        if (lower === 'intern') {
+            return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-pink-50 text-pink-700 border border-pink-200">{val}</span>;
+        }
+        if (lower === 'probation') {
+            return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#EEF4FF] text-[#3538CD] border border-[#C7D7FE]">{val}</span>;
+        }
+        if (lower === 'relieved' || lower === 'inactive') {
+            return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-[#475467] border border-[#D0D5DD]">{val}</span>;
+        }
+        return (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#ECFDF3] text-[#067647] border border-[#ABEFC6]">
+                {val === 'Active' ? 'Confirmed' : val}
+            </span>
+        );
+    };
+
+    const availableLookupFields = FIELDS.filter(f => !completedFilters.some(cf => cf.field === f.name));
 
     return (
-        <div className="p-4 lg:px-4 lg:py-6 w-full space-y-6 animate-in fade-in duration-300">
-
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                        Employees Compensation
-                    </h1>
-                    <p className="text-slate-500 mt-1">Manage employee profiles, salary structures and data.</p>
-                </div>
-                <div className="flex gap-2">
-                    {/* Assign Salary Structure button temporarily removed for HR Manager */}
-                </div>
+        <div className="w-full min-w-0 bg-[#F2F4F7] min-h-full overflow-x-hidden animate-in fade-in duration-300">
+            {/* Staging Breadcrumb Bar */}
+            <div className="bg-white border-b border-[#EAECF0] px-4 lg:px-6 py-2 flex items-center gap-2 text-xs">
+                <Home size={14} className="text-[#667085]" />
+                <ChevronRight size={13} className="text-[#D0D5DD]" />
+                <span className="font-semibold text-[#3538CD]">Employees Compensation</span>
             </div>
 
-            {/* KPI Cards */}
-            <div className="flex gap-4">
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4 group hover:border-amber-200 transition-all cursor-default" style={{ width: '70%', maxWidth: '280px' }}>
-                    <div className="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600 group-hover:scale-110 transition-transform shrink-0">
-                        <AlertTriangle size={24} />
-                    </div>
-                    <div>
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">CTC Unassigned</p>
-                        <h3 className="text-2xl font-black text-slate-800 leading-tight">{unassignedCtcCount}</h3>
+            <div className="p-4 lg:p-6 space-y-5">
+                {/* Top 3 Summary Cards (Staging Layout) */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <button
+                        type="button"
+                        onClick={clearAllFilters}
+                        className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs px-6 py-5 text-left hover:border-[#C7D7FE] transition-colors cursor-pointer"
+                    >
+                        <p className="text-sm font-medium text-[#475467]">Employees on Payroll</p>
+                        <p className="text-3xl 2xl:text-4xl font-semibold text-[#101828] mt-2 tabular-nums">{payrollActiveCount}</p>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => toggleQuickFilter('Salary Structure Status', 'Unassigned')}
+                        className={`bg-white rounded-xl border shadow-2xs px-6 py-5 text-left transition-colors cursor-pointer ${
+                            completedFilters.some(f => f.field === 'Salary Structure Status' && f.values.includes('Unassigned'))
+                                ? 'border-[#C7D7FE] bg-[#F5F8FF]'
+                                : 'border-[#EAECF0] hover:border-[#C7D7FE] hover:bg-[#F5F8FF]/60'
+                        }`}
+                    >
+                        <p className="text-sm font-medium text-[#475467]">Salary Structure Unassigned</p>
+                        <p className="text-3xl 2xl:text-4xl font-semibold text-[#101828] mt-2 tabular-nums">{unassignedCtcCount}</p>
+                    </button>
+
+                    <div className="bg-white rounded-xl border border-[#EAECF0] shadow-2xs px-6 py-5">
+                        <p className="text-sm font-medium text-[#475467] mb-2">Statutory Applicability</p>
+                        <div className="grid grid-cols-4 gap-2">
+                            {[
+                                { label: 'PF', count: pfCount, field: 'PF' },
+                                { label: 'ESI', count: esiCount, field: 'ESI' },
+                                { label: 'NPS', count: npsCount, field: 'NPS' },
+                                { label: 'Gratuity', count: gratuityCount, field: 'Gratuity' },
+                            ].map(stat => {
+                                const active = completedFilters.some(f => f.field === stat.field && f.values.includes('Yes'));
+                                return (
+                                    <button
+                                        key={stat.label}
+                                        type="button"
+                                        onClick={() => toggleQuickFilter(stat.field, 'Yes')}
+                                        className={`p-1.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                                            active ? 'border-[#C7D7FE] bg-[#EEF4FF]' : 'border-transparent hover:border-[#C7D7FE] hover:bg-[#F5F8FF]'
+                                        }`}
+                                    >
+                                        <span className="text-xs text-[#667085] block truncate">{stat.label}</span>
+                                        <span className="text-base font-semibold text-[#101828] mt-0.5 block tabular-nums">{stat.count}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            {/* Main Content */}
-            <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col min-h-[500px]">
+                {/* Main Employees Card Container */}
+                <div className="bg-white border border-[#EAECF0] rounded-lg shadow-2xs flex flex-col">
+                    {/* Table Card Toolbar */}
+                    <div className="px-5 py-3.5 border-b border-[#EAECF0] flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 flex-wrap">
+                            <h2 className="text-base font-semibold text-[#101828]">Employees Compensation</h2>
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#EEF4FF] text-[#3538CD] border border-[#C7D7FE]">
+                                {sortedEmployees.length === 0 ? '0' : (safePage - 1) * recordsPerPage + 1} - {Math.min(safePage * recordsPerPage, sortedEmployees.length)} of {sortedEmployees.length} Employees
+                            </span>
+                        </div>
 
-                {/* Toolbar */}
-                {userRole === 'HR_MANAGER' ? (
-                    <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col md:flex-row gap-4 justify-between items-center relative">
-                        <div className="flex items-center gap-2 w-full flex-1">
-                            <div className="relative flex-1" ref={dropdownRef}>
-                                {/* Input-like container */}
-                                <div 
-                                    onClick={() => {
-                                        setDropdownOpen(true);
-                                        inputRef.current?.focus();
-                                    }}
-                                    className="w-full flex flex-wrap items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-sm min-h-[40px] focus-within:ring-2 focus-within:ring-purple-500/20 focus-within:border-purple-500 transition-all cursor-text pr-10"
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            {/* 1. Exact Staging Select Business Unit (p-multiselect style with top search input + rounded checkboxes) */}
+                            <div className="relative" ref={buDropdownRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => { setIsBuOpen(prev => !prev); setIsStructOpen(false); }}
+                                    className={`w-[215px] min-h-9 px-2.5 py-1 bg-white border rounded-md text-xs 2xl:text-sm flex items-center justify-between gap-1.5 transition-colors cursor-pointer ${
+                                        isBuOpen ? 'border-[#A4BCFD] ring-2 ring-[#EEF4FF]' : 'border-[#D1D5DB] hover:border-[#98A2B3]'
+                                    }`}
                                 >
-                                    {/* Search icon (only if not building a filter, or we can always show it) */}
-                                    {completedFilters.length === 0 && !currentField && (
-                                        <Search className="h-4 w-4 text-slate-400 shrink-0" />
-                                    )}
+                                    <div className="flex items-center gap-1 flex-wrap flex-1 min-w-0">
+                                        {selectedBusinessUnits.length === 0 ? (
+                                            <span className="text-[#847F80]">Select Business Unit</span>
+                                        ) : (
+                                            selectedBusinessUnits.slice(0, 1).map(bu => (
+                                                <span key={bu} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#F2F4F7] border border-[#E4E7EC] text-[#333333] text-xs max-w-[130px] truncate">
+                                                    <span className="truncate">{bu}</span>
+                                                    <span
+                                                        role="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setSelectedBusinessUnits(prev => prev.filter(x => x !== bu));
+                                                            setCurrentPage(1);
+                                                        }}
+                                                        className="text-[#667085] hover:text-[#101828]"
+                                                    >
+                                                        <X size={11} />
+                                                    </span>
+                                                </span>
+                                            ))
+                                        )}
+                                        {selectedBusinessUnits.length > 1 && (
+                                            <span className="text-xs text-[#475467] font-medium">+{selectedBusinessUnits.length - 1}</span>
+                                        )}
+                                    </div>
+                                    <ChevronDown size={15} className="text-[#667085] shrink-0" />
+                                </button>
 
-                                    {/* 1. Completed Filters Chips */}
+                                {isBuOpen && (
+                                    <div className="absolute right-0 top-full mt-1 w-[220px] bg-white rounded-md border border-[#D1D5DB] shadow-lg z-40 overflow-hidden">
+                                        {/* Header search bar matching Staging .p-multiselect-header */}
+                                        <div className="h-[58px] bg-[#F9FAFB] px-3 flex items-center border-b border-[#EAECF0]">
+                                            <div className="relative w-full">
+                                                <input
+                                                    type="text"
+                                                    value={buSearchQuery}
+                                                    onChange={e => setBuSearchQuery(e.target.value)}
+                                                    placeholder="Search..."
+                                                    className="w-full h-9 pl-2.5 pr-8 bg-white border border-[#A4BCFD] rounded-md text-xs text-[#101828] focus:outline-none"
+                                                />
+                                                <Search size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" />
+                                            </div>
+                                        </div>
+                                        <div className="max-h-[245px] overflow-y-auto py-1">
+                                            {availableBusinessUnits
+                                                .filter(bu => bu.toLowerCase().includes(buSearchQuery.toLowerCase()))
+                                                .map(bu => {
+                                                    const checked = selectedBusinessUnits.includes(bu);
+                                                    return (
+                                                        <label
+                                                            key={bu}
+                                                            className={`flex items-center gap-2.5 px-3 py-2 cursor-pointer text-xs 2xl:text-sm text-black transition-colors ${
+                                                                checked ? 'bg-[#EEF4FF]' : 'hover:bg-[#F9FAFB]'
+                                                            }`}
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={checked}
+                                                                onChange={() => {
+                                                                    setSelectedBusinessUnits(prev => prev.includes(bu) ? prev.filter(x => x !== bu) : [...prev, bu]);
+                                                                    setCurrentPage(1);
+                                                                }}
+                                                                className="w-4 h-4 rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7] cursor-pointer"
+                                                            />
+                                                            <span className="truncate">{bu}</span>
+                                                        </label>
+                                                    );
+                                                })}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* 2. Exact Staging Select Salary Structure (Grouped horizontal BU tabs + checkboxes below) */}
+                            <div className="relative" ref={structDropdownRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => { setIsStructOpen(prev => !prev); setIsBuOpen(false); }}
+                                    className={`w-[215px] min-h-9 px-2 py-1 bg-white border rounded-md text-xs 2xl:text-sm flex items-center justify-between gap-1.5 transition-all cursor-pointer ${
+                                        isStructOpen ? 'border-[#A4BCFD] ring-4 ring-purple-100/80' : 'border-[#D1D5DB] hover:border-[#98A2B3]'
+                                    }`}
+                                >
+                                    <div className="flex items-center gap-1 flex-wrap flex-1 min-w-0">
+                                        {selectedSalaryStructures.length === 0 ? (
+                                            <span className="text-[#847F80] pl-1">Select Salary Structure</span>
+                                        ) : (
+                                            selectedSalaryStructures.slice(0, 1).map(st => (
+                                                <span key={st} className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-[#E4E7EC] text-[#4B5563] text-xs max-w-[125px] truncate">
+                                                    <span className="truncate">{st}</span>
+                                                    <span
+                                                        role="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setSelectedSalaryStructures(prev => prev.filter(x => x !== st));
+                                                            setCurrentPage(1);
+                                                        }}
+                                                        className="text-[#667085] hover:text-[#101828]"
+                                                    >
+                                                        <X size={11} />
+                                                    </span>
+                                                </span>
+                                            ))
+                                        )}
+                                        {selectedSalaryStructures.length > 1 && (
+                                            <span className="text-xs text-[#475467] font-medium">+{selectedSalaryStructures.length - 1}</span>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                        {selectedSalaryStructures.length > 0 && (
+                                            <span
+                                                role="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setSelectedSalaryStructures([]);
+                                                    setCurrentPage(1);
+                                                }}
+                                                className="text-[#667085] hover:text-[#101828]"
+                                            >
+                                                <X size={13} />
+                                            </span>
+                                        )}
+                                        <ChevronDown size={15} className={`transition-transform duration-200 ${isStructOpen ? 'rotate-180 text-[#444CE7]' : 'text-[#667085]'}`} />
+                                    </div>
+                                </button>
+
+                                {isStructOpen && (
+                                    <div className="absolute right-0 top-full mt-1 w-[240px] bg-white rounded border border-[#EAECF0] shadow-lg z-40 max-h-[300px] flex flex-col overflow-hidden">
+                                        {/* Top Horizontal BU Tabs */}
+                                        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-[#EAECF0] p-2 shrink-0">
+                                            {availableBusinessUnits.map(bu => {
+                                                const isTabActive = activeStructBuTab === bu;
+                                                return (
+                                                    <button
+                                                        key={bu}
+                                                        type="button"
+                                                        onClick={() => setActiveStructBuTab(bu)}
+                                                        className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                                                            isTabActive
+                                                                ? 'bg-[#444CE7] text-white'
+                                                                : 'border border-[#EAECF0] text-[#344054] hover:bg-slate-50'
+                                                        }`}
+                                                    >
+                                                        {bu}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+
+                                        {/* Salary Structures Checklist for Active BU */}
+                                        <div className="overflow-y-auto p-1.5 space-y-0.5">
+                                            {structuresForActiveBuTab.length === 0 ? (
+                                                <p className="px-2 py-3 text-xs text-[#667085] text-center">No salary structures</p>
+                                            ) : (
+                                                structuresForActiveBuTab.map(st => {
+                                                    const checked = selectedSalaryStructures.includes(st);
+                                                    return (
+                                                        <label
+                                                            key={st}
+                                                            className="flex items-center gap-2.5 px-2.5 py-2 rounded hover:bg-[#F9FAFB] cursor-pointer text-xs text-[#344054]"
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={checked}
+                                                                onChange={() => {
+                                                                    setSelectedSalaryStructures(prev => prev.includes(st) ? prev.filter(x => x !== st) : [...prev, st]);
+                                                                    setCurrentPage(1);
+                                                                }}
+                                                                className="w-4 h-4 rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7] cursor-pointer"
+                                                            />
+                                                            <span className="leading-snug">{st}</span>
+                                                        </label>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Primary Import Button (#444CE7) */}
+                            <button
+                                type="button"
+                                onClick={() => setIsImportOptionsModalOpen(true)}
+                                className="h-9 px-4 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+                            >
+                                <Upload size={15} /> Import
+                            </button>
+
+                            {/* View Options (⋮) */}
+                            <div className="relative" ref={viewOptionsRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => { setShowViewOptions(prev => !prev); setViewOptionsSubmenu(null); }}
+                                    className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                                        showViewOptions
+                                            ? 'border-[#C7D7FE] bg-[#EEF4FF] text-[#3538CD] ring-2 ring-indigo-100'
+                                            : 'border-[#D0D5DD] bg-white text-[#475467] hover:bg-slate-50'
+                                    }`}
+                                    aria-label="View Options"
+                                >
+                                    {showViewOptions ? <X size={17} /> : <MoreVertical size={17} />}
+                                </button>
+
+                                {showViewOptions && (
+                                    <div className="absolute right-0 top-full mt-2 w-72 bg-white rounded-lg shadow-lg border border-[#EAECF0] z-50 overflow-hidden animate-in fade-in slide-in-from-top-1">
+                                        <div className="px-4 py-2.5 border-b border-[#EAECF0]">
+                                            <span className="text-xs font-medium text-[#667085]">View Options</span>
+                                        </div>
+
+                                        {viewOptionsSubmenu === null && (
+                                            <div className="py-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setViewOptionsSubmenu('columns')}
+                                                    className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 text-xs text-[#101828]"
+                                                >
+                                                    <span className="flex items-center gap-2.5 font-medium"><Columns size={15} className="text-[#475467]" /> Table Columns</span>
+                                                    <span className="flex items-center gap-1 text-[#667085]">{ALL_TABLE_COLUMNS.length - hiddenColumns.length} shown <ChevronRight size={14} /></span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setViewOptionsSubmenu('sort')}
+                                                    className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 text-xs text-[#101828]"
+                                                >
+                                                    <span className="flex items-center gap-2.5 font-medium"><ListFilter size={15} className="text-[#475467]" /> Sort</span>
+                                                    <span className="flex items-center gap-1 text-[#667085]">{sortField || 'None'} <ChevronRight size={14} /></span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setViewOptionsSubmenu('perPage')}
+                                                    className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 text-xs text-[#101828]"
+                                                >
+                                                    <span className="flex items-center gap-2.5 font-medium"><FileText size={15} className="text-[#475467]" /> Records Per Page</span>
+                                                    <span className="flex items-center gap-1 text-[#667085]">{recordsPerPage} <ChevronRight size={14} /></span>
+                                                </button>
+                                                <div className="border-t border-[#EAECF0] mt-1 pt-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => { setShowViewOptions(false); setIsExportModalOpen(true); }}
+                                                        className="w-full px-4 py-2.5 flex items-center gap-2.5 hover:bg-slate-50 text-xs font-medium text-[#101828]"
+                                                    >
+                                                        <Download size={15} className="text-[#475467]" /> Export Data
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {viewOptionsSubmenu === 'columns' && (
+                                            <div className="p-2 max-h-72 overflow-y-auto space-y-1">
+                                                <button type="button" onClick={() => setViewOptionsSubmenu(null)} className="w-full text-left px-2 py-1 text-xs font-semibold text-[#3538CD] flex items-center gap-1">
+                                                    <ChevronLeft size={14} /> Back
+                                                </button>
+                                                {ALL_TABLE_COLUMNS.map(c => (
+                                                    <label key={c.key} className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-slate-50 text-xs text-[#344054] cursor-pointer">
+                                                        <input type="checkbox" checked={isColVisible(c.key)} onChange={() => toggleColVisible(c.key)} className="rounded text-[#444CE7]" />
+                                                        <span>{c.label}</span>
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {viewOptionsSubmenu === 'sort' && (
+                                            <div className="p-2 space-y-1">
+                                                <button type="button" onClick={() => setViewOptionsSubmenu(null)} className="w-full text-left px-2 py-1 text-xs font-semibold text-[#3538CD] flex items-center gap-1">
+                                                    <ChevronLeft size={14} /> Back
+                                                </button>
+                                                {[
+                                                    { key: 'employee', label: 'Employee' },
+                                                    { key: 'joiningDate', label: 'Joining Date' },
+                                                    { key: 'department', label: 'Department' },
+                                                    { key: 'designation', label: 'Designation' },
+                                                    { key: 'businessUnit', label: 'Business Unit' },
+                                                    { key: 'status', label: 'Status' },
+                                                ].map(opt => (
+                                                    <button
+                                                        key={opt.key}
+                                                        type="button"
+                                                        onClick={() => { handleSortClick(opt.key); setShowViewOptions(false); setViewOptionsSubmenu(null); }}
+                                                        className={`w-full text-left px-2.5 py-1.5 rounded text-xs flex items-center justify-between hover:bg-slate-50 ${sortField === opt.key ? 'font-semibold text-[#3538CD] bg-[#EEF4FF]' : 'text-[#344054]'}`}
+                                                    >
+                                                        <span>{opt.label}</span>
+                                                        {sortField === opt.key && <span>{sortDirection.toUpperCase()}</span>}
+                                                    </button>
+                                                ))}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setSortField(null); setShowViewOptions(false); setViewOptionsSubmenu(null); }}
+                                                    className="w-full text-left px-2.5 py-1.5 rounded text-xs text-[#667085] hover:bg-slate-50"
+                                                >
+                                                    Reset Sort
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        {viewOptionsSubmenu === 'perPage' && (
+                                            <div className="p-2 space-y-1">
+                                                <button type="button" onClick={() => setViewOptionsSubmenu(null)} className="w-full text-left px-2 py-1 text-xs font-semibold text-[#3538CD] flex items-center gap-1">
+                                                    <ChevronLeft size={14} /> Back
+                                                </button>
+                                                {[10, 25, 50, 100].map(n => (
+                                                    <button
+                                                        key={n}
+                                                        type="button"
+                                                        onClick={() => { setRecordsPerPage(n); setCurrentPage(1); setShowViewOptions(false); setViewOptionsSubmenu(null); }}
+                                                        className={`w-full text-left px-2.5 py-1.5 rounded text-xs hover:bg-slate-50 ${recordsPerPage === n ? 'font-semibold text-[#3538CD] bg-[#EEF4FF]' : 'text-[#344054]'}`}
+                                                    >
+                                                        {n} per page
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Exact Staging Lookup Filter Bar */}
+                    <div className="p-2 border-b border-[#EAECF0] bg-white flex items-center gap-2">
+                        {/* Left: Σ v Mode Switcher (Look-up Filter vs Quick Search) */}
+                        <div className="relative shrink-0" ref={filterModeRef}>
+                            <button
+                                type="button"
+                                onClick={() => setIsFilterModeOpen(prev => !prev)}
+                                title={filterBarMode === 'lookup' ? 'Look-up Filter' : 'Quick Search'}
+                                className="w-[46px] h-[42px] rounded-lg border border-[#D0D5DD] bg-white flex items-center justify-center gap-0.5 text-[#3538CD] hover:bg-slate-50 cursor-pointer"
+                            >
+                                {filterBarMode === 'lookup' ? <Sigma size={16} /> : <Search size={15} />}
+                                <ChevronDown size={13} className="text-[#667085]" />
+                            </button>
+
+                            {isFilterModeOpen && (
+                                <div className="absolute left-0 top-full mt-1 w-44 bg-white rounded-md shadow-lg border border-[#EAECF0] z-50 py-1 overflow-hidden">
+                                    <button
+                                        type="button"
+                                        onClick={() => { setFilterBarMode('lookup'); setIsFilterModeOpen(false); }}
+                                        className={`w-full px-3 py-2 text-left text-xs flex items-center gap-2 cursor-pointer ${
+                                            filterBarMode === 'lookup'
+                                                ? 'bg-[#444CE7] text-white font-medium'
+                                                : 'text-[#344054] hover:bg-slate-50'
+                                        }`}
+                                    >
+                                        <Sigma size={14} /> Look-up Filter
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => { setFilterBarMode('quick'); setIsFilterModeOpen(false); }}
+                                        className={`w-full px-3 py-2 text-left text-xs flex items-center gap-2 cursor-pointer ${
+                                            filterBarMode === 'quick'
+                                                ? 'bg-[#444CE7] text-white font-medium'
+                                                : 'text-[#344054] hover:bg-slate-50'
+                                        }`}
+                                    >
+                                        <Search size={14} /> Quick Search
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Middle Input Box Containing Chips + '+' + Inline Select + Clear '×' */}
+                        <div
+                            className="flex-1 min-h-[42px] bg-white border border-[#EAECF0] rounded-lg px-2.5 py-1 flex items-center justify-between gap-2 relative"
+                            ref={dropdownRef}
+                        >
+                            {filterBarMode === 'quick' ? (
+                                <div className="flex items-center gap-2 flex-1 min-w-0">
+                                    <Search size={15} className="text-[#667085] shrink-0" />
+                                    <input
+                                        type="text"
+                                        value={searchTerm}
+                                        onChange={handleSearch}
+                                        placeholder="Quick search by employee name, ID, department, or designation..."
+                                        className="flex-1 bg-transparent border-none outline-none text-xs 2xl:text-sm text-[#101828] placeholder-[#667085]"
+                                        autoFocus
+                                    />
+                                </div>
+                            ) : (
+                                <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
                                     {completedFilters.map(filter => {
                                         const fObj = FIELDS.find(f => f.name === filter.field);
                                         const FIcon = fObj?.icon;
                                         return (
-                                            <div 
-                                                key={filter.id} 
-                                                className="flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-0.5 text-xs font-semibold text-slate-700"
-                                            >
-                                                {FIcon && <FIcon size={12} className="text-slate-500" />}
-                                                <span>{filter.field}</span>
-                                                <span className="text-slate-400 font-bold lowercase text-[10px]">{filter.operator}</span>
-                                                <span className="bg-slate-200/60 px-1 rounded text-slate-800 max-w-[120px] truncate">
+                                            <div key={filter.id} className="inline-flex items-center rounded-md border border-[#D0D5DD] bg-white text-xs overflow-hidden shadow-2xs">
+                                                <span className="inline-flex items-center gap-1.5 px-2 py-1 text-[#344054] font-medium border-r border-[#EAECF0]">
+                                                    {FIcon && <FIcon size={12} className="text-[#667085]" />}
+                                                    {filter.field}
+                                                </span>
+                                                <span className="px-2 py-1 text-[#667085] bg-[#F9FAFB] border-r border-[#EAECF0]">
+                                                    {filter.operator}
+                                                </span>
+                                                <span className="px-2 py-1 font-medium text-[#101828] max-w-[160px] truncate">
                                                     {filter.values.join(', ')}
                                                 </span>
-                                                <button 
-                                                    onClick={(e) => { e.stopPropagation(); removeFilter(filter.id); }} 
-                                                    className="ml-1 text-slate-400 hover:text-slate-600 transition-colors"
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeFilter(filter.id)}
+                                                    className="px-1.5 py-1 text-[#667085] hover:text-[#101828] hover:bg-slate-50 border-l border-[#EAECF0] cursor-pointer"
                                                 >
                                                     <X size={12} />
                                                 </button>
@@ -1470,405 +2081,444 @@ const EmployeeList: React.FC<EmployeeListProps> = ({ onEdit, onView, userRole })
                                         );
                                     })}
 
-                                    {/* 2. In-Progress Filter Pills */}
+                                    {/* Draft chip segments when picking Field -> Condition -> Value */}
                                     {currentField && (
-                                        <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-lg px-2 py-0.5 text-xs font-bold text-slate-700">
-                                            {(() => {
-                                                const fObj = FIELDS.find(f => f.name === currentField);
-                                                const FIcon = fObj?.icon;
-                                                return FIcon ? <FIcon size={12} className="text-slate-500" /> : null;
-                                            })()}
-                                            <span>{currentField}</span>
+                                        <div className="inline-flex items-center rounded-md border border-[#C7D7FE] bg-white text-xs overflow-hidden">
+                                            <span className="inline-flex items-center gap-1.5 px-2 py-1 text-[#3538CD] font-medium border-r border-[#EAECF0] bg-[#EEF4FF]">
+                                                {(() => {
+                                                    const FIcon = FIELDS.find(f => f.name === currentField)?.icon;
+                                                    return FIcon ? <FIcon size={12} /> : null;
+                                                })()}
+                                                {currentField}
+                                            </span>
+                                            {currentOperator && (
+                                                <span className="px-2 py-1 text-[#475467] bg-[#F9FAFB]">
+                                                    {currentOperator}
+                                                </span>
+                                            )}
                                         </div>
                                     )}
 
-                                    {currentOperator && (
-                                        <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-lg px-1.5 py-0.5 text-xs font-bold text-slate-600">
-                                            <span>{currentOperator}</span>
-                                        </div>
+                                    {/* Staging '+' Add Filter Button */}
+                                    {!currentField && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDropdownOpen(true);
+                                                setTimeout(() => inputRef.current?.focus(), 0);
+                                            }}
+                                            title="Add Filter"
+                                            className="w-7 h-7 rounded-lg border border-[#C7D7FE] bg-[#EEF4FF] text-[#3538CD] hover:bg-[#E0EAFF] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                        >
+                                            <Plus size={14} />
+                                        </button>
                                     )}
 
-                                    {/* 3. Text Input / Placeholder */}
                                     <input
                                         ref={inputRef}
                                         type="text"
                                         value={currentField && currentOperator ? valSearchQuery : searchTerm}
-                                        onChange={(e) => {
+                                        onChange={e => {
                                             if (currentField && currentOperator) {
                                                 setValSearchQuery(e.target.value);
+                                                if (currentOperator === 'Contains' || isTextFilterField(currentField)) {
+                                                    setTempContainsText(e.target.value);
+                                                }
                                             } else {
-                                                setSearchTerm(e.target.value);
-                                                setDropdownOpen(false); // don't open field dropdown when typing normal search
+                                                handleSearch(e);
                                             }
                                         }}
-                                        placeholder={
-                                            completedFilters.length === 0 && !currentField
-                                                ? "Filter Results..."
-                                                : currentField && currentOperator
-                                                ? "Select..."
-                                                : ""
-                                        }
-                                        className="flex-1 min-w-[60px] bg-transparent border-none outline-none text-slate-800 text-sm py-0.5 placeholder-slate-400 focus:ring-0 p-0"
+                                        onKeyDown={e => {
+                                            if (e.key === 'Enter' && currentField && currentOperator) {
+                                                e.preventDefault();
+                                                applyCurrentFilter();
+                                            } else if (e.key === 'Escape') {
+                                                cancelCurrentFilter();
+                                            }
+                                        }}
+                                        placeholder={currentField && currentOperator ? 'Select...' : ''}
+                                        className="flex-1 min-w-[90px] bg-transparent border-none outline-none text-xs text-[#101828] placeholder-[#847F80]"
                                     />
-
-                                    {/* 4. Clear/Reset Button on the right of input container */}
-                                    {(completedFilters.length > 0 || currentField || searchTerm) && (
-                                        <button
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                clearAllFilters();
-                                            }}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-all"
-                                        >
-                                            <X size={14} />
-                                        </button>
-                                    )}
                                 </div>
+                            )}
 
-                                {/* Dropdown Menu */}
-                                {dropdownOpen && (
-                                    <div className="absolute top-full left-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-200 z-50 py-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
-                                        {!currentField && (
-                                            <div className="py-1">
-                                                <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Select Field</div>
-                                                {FIELDS.map(f => (
-                                                    <button
-                                                        key={f.name}
-                                                        onClick={() => selectField(f.name)}
-                                                        className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
-                                                    >
-                                                        <f.icon size={14} className="text-slate-400" />
-                                                        <span>{f.name}</span>
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        )}
-                                        {currentField && !currentOperator && (
-                                            <div className="py-1">
-                                                <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Select Condition</div>
-                                                {(() => {
-                                                    let ops = ['Is', 'Is not'];
-                                                    if (currentField === 'Employee') {
-                                                        ops = ['Is', 'Contains'];
-                                                    } else if ([
-                                                        'PF Applicable?',
-                                                        'ESI Applicable?',
-                                                        'LWF Applicable?',
-                                                        'NPS Applicable?',
-                                                        'Gratuity Applicable?'
-                                                    ].includes(currentField)) {
-                                                        ops = ['Is'];
-                                                    }
-                                                    return ops;
-                                                })().map(op => (
-                                                    <button
-                                                        key={op}
-                                                        onClick={() => selectOperator(op)}
-                                                        className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
-                                                    >
-                                                        <div className="w-4 h-4 flex items-center justify-center font-mono text-xs font-bold text-slate-400">
-                                                            {op === 'Is' ? '=' : op === 'Contains' ? '⊃' : '!='}
-                                                        </div>
-                                                        <span>{op}</span>
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        )}
-                                        {currentField && currentOperator && (
-                                            <div className="flex flex-col max-h-[300px]">
-                                                <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 pb-1.5">
-                                                    Select values for {currentField}
-                                                </div>
-                                                {currentOperator === 'Contains' ? (
-                                                    <div className="p-3">
-                                                        <input
-                                                            type="text"
-                                                            placeholder="Type employee name..."
-                                                            value={tempContainsText}
-                                                            onChange={(e) => setTempContainsText(e.target.value)}
-                                                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-purple-500"
-                                                            autoFocus
-                                                        />
-                                                    </div>
-                                                ) : (
-                                                    <>
-                                                        {/* Search options input inside dropdown */}
-                                                        <div className="p-2 border-b border-slate-100">
-                                                            <input
-                                                                type="text"
-                                                                placeholder="Search values..."
-                                                                value={valSearchQuery}
-                                                                onChange={(e) => setValSearchQuery(e.target.value)}
-                                                                className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-purple-500"
-                                                            />
-                                                        </div>
-                                                        <div className="overflow-y-auto flex-1 py-1 max-h-[160px]">
-                                                            {(() => {
-                                                                const opts = getOptionsForField(currentField);
-                                                                const filteredOpts = opts.filter(opt => 
-                                                                    opt.toLowerCase().includes(valSearchQuery.toLowerCase())
-                                                                );
-                                                                if (filteredOpts.length === 0) {
-                                                                    return <div className="px-3 py-2 text-xs text-slate-400 italic">No values found</div>;
-                                                                }
-                                                                return filteredOpts.map(opt => {
-                                                                    const isChecked = tempValues.includes(opt);
-                                                                    return (
-                                                                        <label
-                                                                            key={opt}
-                                                                            className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
-                                                                        >
-                                                                            <input
-                                                                                type="checkbox"
-                                                                                checked={isChecked}
-                                                                                onChange={() => toggleTempValue(opt)}
-                                                                                className="rounded text-purple-600 focus:ring-purple-500 cursor-pointer w-3.5 h-3.5"
-                                                                            />
-                                                                            <span>{opt}</span>
-                                                                        </label>
-                                                                    );
-                                                                });
-                                                            })()}
-                                                        </div>
-                                                    </>
-                                                )}
-                                                <div className="p-2 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
-                                                    <button
-                                                        onClick={cancelCurrentFilter}
-                                                        className="px-2.5 py-1 text-[10px] text-slate-500 font-bold hover:text-slate-700 transition-colors"
-                                                    >
-                                                        Cancel
-                                                    </button>
-                                                    <button
-                                                        onClick={applyCurrentFilter}
-                                                        disabled={currentOperator === 'Contains' ? tempContainsText.trim() === '' : tempValues.length === 0}
-                                                        className="px-3 py-1 bg-purple-600 text-white text-[10px] font-bold rounded hover:bg-purple-700 transition-colors disabled:opacity-50"
-                                                    >
-                                                        Done
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                            <button 
-                                onClick={() => setDropdownOpen(!dropdownOpen)}
-                                className="px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 shadow-sm shrink-0 h-[40px]"
-                            >
-                                <Filter size={16} /> Filter
-                            </button>
-                            <button 
-                                onClick={() => setIsImportOptionsModalOpen(true)}
-                                className="px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white border border-transparent rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm shrink-0 h-[40px] transition-colors"
-                            >
-                                <Upload size={16} /> Import
-                            </button>
-                            <div className="relative">
-                                <button 
-                                    onClick={() => setShowViewOptions(!showViewOptions)}
-                                    className={`p-2 bg-white border ${showViewOptions ? 'border-[#444CE7] text-[#444CE7] bg-indigo-50' : 'border-slate-200 text-slate-500 hover:bg-slate-50'} rounded-lg transition-colors shadow-sm shrink-0 h-[40px] flex items-center justify-center`}
+                            {(completedFilters.length > 0 || currentField || searchTerm || selectedBusinessUnits.length > 0 || selectedSalaryStructures.length > 0) && (
+                                <button
+                                    type="button"
+                                    onClick={clearAllFilters}
+                                    title="Clear all filters"
+                                    className="p-1 text-[#667085] hover:text-[#101828] hover:bg-slate-100 rounded-md cursor-pointer shrink-0"
                                 >
-                                    {showViewOptions ? <X size={18} /> : <MoreVertical size={18} />}
+                                    <X size={15} />
                                 </button>
+                            )}
 
-                                {showViewOptions && (
-                                    <div className="absolute right-0 top-full mt-2 w-64 bg-white rounded-xl shadow-lg border border-slate-200 z-50 overflow-hidden animate-in fade-in slide-in-from-top-2">
-                                        <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/50">
-                                            <span className="text-xs font-semibold text-slate-500">View Options</span>
+                            {/* Popovers below the filter input */}
+                            {dropdownOpen && filterBarMode === 'lookup' && (
+                                <div className="absolute top-full left-2 mt-1.5 z-50 animate-in fade-in slide-in-from-top-1">
+                                    {/* Stage 1: 23-Field Picker */}
+                                    {!currentField && (
+                                        <div className="w-[260px] max-h-[300px] overflow-y-auto bg-white rounded-md py-1.5 shadow-lg ring-1 ring-gray-900/5">
+                                            {availableLookupFields.map(f => (
+                                                <button
+                                                    key={f.name}
+                                                    type="button"
+                                                    onClick={() => selectField(f.name)}
+                                                    className="w-full text-left px-3 py-2 text-xs 2xl:text-sm font-medium text-[#344054] hover:bg-[#F9FAFB] flex items-center gap-2.5 cursor-pointer"
+                                                >
+                                                    <f.icon size={15} className="text-[#667085] shrink-0" />
+                                                    <span className="truncate">{f.name}</span>
+                                                </button>
+                                            ))}
                                         </div>
-                                        
-                                        <div className="py-1">
-                                            <button className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors group">
-                                                <div className="flex items-center gap-3 text-slate-700 group-hover:text-[#444CE7]">
-                                                    <Columns size={16} className="text-slate-400 group-hover:text-[#444CE7]" />
-                                                    <span className="text-sm font-medium">Table Columns</span>
+                                    )}
+
+                                    {/* Stage 2: Condition Picker */}
+                                    {currentField && !currentOperator && (
+                                        <div className="w-44 bg-white rounded-md py-1 shadow-lg ring-1 ring-gray-900/5">
+                                            {(currentField === 'Employee'
+                                                ? ['Is', 'Contains']
+                                                : ['PF', 'ESI', 'LWF', 'NPS', 'Gratuity', 'Hidden Profile', 'Account Status', 'Salary Structure Status'].includes(currentField)
+                                                    ? ['Is']
+                                                    : isTextFilterField(currentField)
+                                                        ? ['Is', 'Contains']
+                                                        : ['Is', 'Is not']
+                                            ).map(op => (
+                                                <button
+                                                    key={op}
+                                                    type="button"
+                                                    onClick={() => selectOperator(op)}
+                                                    className="w-full text-left px-3 py-2 text-xs 2xl:text-sm font-medium text-[#344054] hover:bg-[#F9FAFB] cursor-pointer"
+                                                >
+                                                    {op}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {/* Stage 3: Checkbox Multi-Select / Text Value Picker */}
+                                    {currentField && currentOperator && (
+                                        <div className="w-[300px] max-h-[300px] bg-white rounded-md shadow-lg ring-1 ring-gray-900/5 flex flex-col overflow-hidden">
+                                            {currentOperator === 'Contains' || (isTextFilterField(currentField) && getOptionsForField(currentField).length === 0) ? (
+                                                <div className="p-3 space-y-2">
+                                                    <input
+                                                        type="text"
+                                                        placeholder={`Enter ${currentField}...`}
+                                                        value={tempContainsText}
+                                                        onChange={e => setTempContainsText(e.target.value)}
+                                                        onKeyDown={e => { if (e.key === 'Enter') applyCurrentFilter(); }}
+                                                        className="w-full px-2.5 py-1.5 border border-[#D0D5DD] rounded-md text-xs text-[#101828]"
+                                                        autoFocus
+                                                    />
                                                 </div>
-                                                <div className="flex items-center gap-1.5 text-slate-400">
-                                                    <span className="text-xs">11 shown</span>
-                                                    <ChevronRight size={14} />
-                                                </div>
-                                            </button>
-
-                                            <button className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors group">
-                                                <div className="flex items-center gap-3 text-slate-700 group-hover:text-[#444CE7]">
-                                                    <ListFilter size={16} className="text-slate-400 group-hover:text-[#444CE7]" />
-                                                    <span className="text-sm font-medium">Sort</span>
-                                                </div>
-                                                <div className="flex items-center gap-1.5 text-slate-400">
-                                                    <span className="text-xs">None</span>
-                                                    <ChevronRight size={14} />
-                                                </div>
-                                            </button>
-
-                                            <button 
-                                                onClick={() => {
-                                                    setShowViewOptions(false);
-                                                    setIsExportModalOpen(true);
-                                                }}
-                                                className="w-full px-4 py-2.5 flex items-center gap-3 hover:bg-slate-50 transition-colors group text-slate-700 group-hover:text-[#444CE7]">
-                                                <Download size={16} className="text-slate-400 group-hover:text-[#444CE7]" />
-                                                <span className="text-sm font-medium">Export Data</span>
-                                            </button>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col md:flex-row gap-4 justify-between items-center">
-                        <div className="flex items-center gap-2 w-full md:w-auto flex-1">
-                            <div className="relative flex-1 max-w-md">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                                <input
-                                    type="text"
-                                    value={searchTerm}
-                                    onChange={handleSearch}
-                                    placeholder="Search employees..."
-                                    className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
-                                />
-                            </div>
-                            <button className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 shadow-sm">
-                                <Filter size={16} /> Filter
-                            </button>
-                            <button 
-                                onClick={() => setIsImportOptionsModalOpen(true)}
-                                className="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white border border-transparent rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm transition-colors"
-                            >
-                                <Upload size={16} /> Import
-                            </button>
-                        </div>
-
-                        {selectedEmployeeIds.length > 0 && (
-                            <div className="text-sm text-slate-600 font-medium animate-in fade-in">
-                                {selectedEmployeeIds.length} employees selected
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                {/* Normal List View with Checkboxes */}
-                <div className="flex-1 overflow-auto">
-                    <table className="w-full text-left text-sm text-slate-600">
-                        <thead className="bg-slate-50 text-xs uppercase font-semibold text-slate-500 border-b border-slate-200 sticky top-0 z-10">
-                            <tr>
-                                <th className="px-4 py-4">Employee</th>
-                                <th className="px-4 py-4">Joining Date</th>
-                                <th className="px-4 py-4">Department</th>
-                                <th className="px-4 py-4">Designation</th>
-                                <th className="px-4 py-4">Business Unit</th>
-                                <th className="px-4 py-4">Status</th>
-                                <th className="px-4 py-4">Salary Structure</th>
-                                <th className="px-4 py-4 whitespace-nowrap">PF Applicable?</th>
-                                <th className="px-4 py-4 whitespace-nowrap">ESI Applicable?</th>
-                                <th className="px-4 py-4 whitespace-nowrap">LWF Applicable?</th>
-                                <th className="px-4 py-4 whitespace-nowrap">NPS Applicable?</th>
-                                <th className="px-4 py-4 whitespace-nowrap">Gratuity Applicable?</th>
-                                <th className="sticky right-0 bg-slate-50 border-l border-slate-200 px-4 py-4 text-right z-20 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {isLoading ? (
-                                <tr>
-                                    <td colSpan={13} className="px-6 py-12 text-center text-slate-400 bg-slate-50/30">
-                                        <div className="flex flex-col items-center gap-2">
-                                            <div className="w-8 h-8 border-2 border-purple-600 border-t-transparent rounded-full animate-spin" />
-                                            <span>Loading employees...</span>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ) : fetchError ? (
-                                <tr>
-                                    <td colSpan={13} className="px-6 py-12 text-center text-rose-500 bg-rose-50/30">
-                                        <div className="flex flex-col items-center gap-2">
-                                            <AlertTriangle size={24} />
-                                            <span className="font-bold">Error loading employees</span>
-                                            <p className="text-xs text-rose-400">{fetchError}</p>
-                                            <button onClick={() => fetchEmployees()} className="mt-2 px-4 py-1.5 bg-rose-100 text-rose-700 rounded-lg text-xs font-bold hover:bg-rose-200 transition-colors">Retry</button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ) : filteredEmployees.length === 0 ? (
-                                <tr>
-                                    <td colSpan={13} className="px-6 py-12 text-center text-slate-400 bg-slate-50/30">
-                                        <div className="flex flex-col items-center gap-2">
-                                            <Users size={24} className="text-slate-200" />
-                                            <span>No employees found matching filters.</span>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ) : (filteredEmployees || []).map((emp) => (
-                                <tr key={emp?.id || Math.random()} className={`hover:bg-slate-50 transition-colors group ${selectedEmployeeIds.includes(emp?.id || '') ? 'bg-purple-50/30' : ''}`}>
-                                    <td className="px-4 py-4">
-                                        <div className="flex items-center gap-3">
-                                            {emp?.avatar_url ? (
-                                                <img src={emp.avatar_url} alt="" className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 object-cover shrink-0" />
                                             ) : (
-                                                <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs shrink-0 border border-indigo-200">
-                                                    {(emp?.first_name?.[0] || '') + (emp?.last_name?.[0] || '') || <Users size={14} />}
+                                                <div className="overflow-y-auto flex-1 py-1 max-h-[245px]">
+                                                    {getOptionsForField(currentField)
+                                                        .filter(o => o.toLowerCase().includes(valSearchQuery.toLowerCase()))
+                                                        .map(opt => {
+                                                            const checked = tempValues.includes(opt);
+                                                            return (
+                                                                <label
+                                                                    key={opt}
+                                                                    className={`flex items-center gap-2.5 px-3 py-2 text-xs 2xl:text-sm text-[#101828] cursor-pointer ${
+                                                                        checked ? 'bg-[#EEF4FF]' : 'hover:bg-[#F9FAFB]'
+                                                                    }`}
+                                                                >
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={checked}
+                                                                        onChange={() => toggleTempValue(opt)}
+                                                                        className="w-4 h-4 rounded border-[#D0D5DD] text-[#444CE7] focus:ring-[#444CE7] cursor-pointer"
+                                                                    />
+                                                                    <span className="truncate">{opt}</span>
+                                                                </label>
+                                                            );
+                                                        })}
                                                 </div>
                                             )}
-                                            <div className="flex flex-col">
-                                                <div className="font-semibold text-slate-800 leading-snug">{emp?.first_name || 'N/A'} {emp?.last_name || ''}</div>
-                                                <div className="text-xs font-mono text-slate-400">{emp?.employee_id || 'N/A'}</div>
+                                            <div className="p-2 bg-[#F9FAFB] border-t border-[#EAECF0] flex justify-end gap-2 shrink-0">
+                                                <button type="button" onClick={cancelCurrentFilter} className="px-2.5 py-1 text-xs font-medium text-[#667085] hover:text-[#101828]">
+                                                    Cancel
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => applyCurrentFilter()}
+                                                    disabled={currentOperator === 'Contains' || (isTextFilterField(currentField) && getOptionsForField(currentField).length === 0) ? (tempContainsText || valSearchQuery).trim() === '' : tempValues.length === 0}
+                                                    className="px-3 py-1 bg-[#444CE7] hover:bg-[#3538CD] text-white text-xs font-semibold rounded-md disabled:opacity-50"
+                                                >
+                                                    Apply
+                                                </button>
                                             </div>
                                         </div>
-                                    </td>
-                                    <td className="px-4 py-4 text-slate-600">
-                                        <div className="flex items-center gap-1.5">
-                                            <Calendar size={14} className="text-slate-300" />
-                                            {emp?.date_of_joining || 'N/A'}
-                                        </div>
-                                    </td>
-                                    <td className="px-4 py-4 font-medium text-slate-700">{emp?.department || 'N/A'}</td>
-                                    <td className="px-4 py-4 text-slate-500 italic">{emp?.designation || 'N/A'}</td>
-                                    <td className="px-4 py-4">{emp?.business_unit || 'CollabCRM'}</td>
-                                    <td className="px-4 py-4">
-                                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${emp?.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                                            {emp?.status || 'Unknown'}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-4">
-                                        <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200 font-bold uppercase tracking-tight">
-                                            {emp?.salary_structure_name || 'Standard'}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-4">
-                                        <span className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold ${emp?.statutory_deductions?.providentFund ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                                            {emp?.statutory_deductions?.providentFund ? 'Yes' : 'No'}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-4">
-                                        <span className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold ${emp?.statutory_deductions?.esi ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                                            {emp?.statutory_deductions?.esi ? 'Yes' : 'No'}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-4">
-                                        <span className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold ${emp?.statutory_deductions?.lwf ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                                            {emp?.statutory_deductions?.lwf ? 'Yes' : 'No'}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-4">
-                                        <span className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold ${emp?.statutory_deductions?.nps ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                                            {emp?.statutory_deductions?.nps ? 'Yes' : 'No'}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-4">
-                                        <span className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-bold ${emp?.statutory_deductions?.gratuity ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                                            {emp?.statutory_deductions?.gratuity ? 'Yes' : 'No'}
-                                        </span>
-                                    </td>
-                                    <td className={`sticky right-0 border-l border-slate-200/80 px-4 py-4 text-right transition-colors z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)] ${selectedEmployeeIds.includes(emp?.id || '') ? 'bg-[#faf8fd] group-hover:bg-[#f5f0fb]' : 'bg-white group-hover:bg-slate-50'}`}>
-                                        <div className="flex items-center justify-end gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
-                                            <button onClick={() => onView(emp?.id || '')} className="p-1.5 text-slate-400 hover:text-sky-600 hover:bg-sky-50 rounded transition-colors" title="View Profile"><Eye size={16} /></button>
-                                            <button onClick={() => onEdit(emp?.id || '')} className="p-1.5 text-slate-400 hover:text-purple-600 hover:bg-purple-50 rounded transition-colors" title="Edit"><Edit2 size={16} /></button>
-                                        </div>
-                                    </td>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Right: Secondary Filter Action Button (#EEF4FF / #C7D7FE) */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (currentField && currentOperator) {
+                                    applyCurrentFilter();
+                                } else {
+                                    setFilterBarMode('lookup');
+                                    setDropdownOpen(prev => !prev);
+                                }
+                            }}
+                            className="h-[42px] px-4 rounded-lg bg-[#EEF4FF] border border-[#C7D7FE] hover:bg-[#E0EAFF] text-[#3538CD] text-xs 2xl:text-sm font-semibold cursor-pointer shrink-0 transition-colors"
+                        >
+                            Filter
+                        </button>
+                    </div>
+
+                    {/* Staging 13-Column Table */}
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs 2xl:text-sm text-[#475467]">
+                            <thead className="bg-[#F9FAFB] text-xs font-medium text-[#475467] border-b border-[#EAECF0]">
+                                <tr>
+                                    {isColVisible('no') && <th className="py-2.5 px-4 w-14">No.</th>}
+                                    {isColVisible('employee') && (
+                                        <th className="py-2.5 px-4 min-w-[220px]">
+                                            <button type="button" onClick={() => handleSortClick('employee')} className="inline-flex items-center gap-1.5 hover:text-[#101828] cursor-pointer">
+                                                Employee <ArrowUpDown size={12} className="text-[#D0D5DD]" />
+                                            </button>
+                                        </th>
+                                    )}
+                                    {isColVisible('joiningDate') && (
+                                        <th className="py-2.5 px-4 min-w-[120px]">
+                                            <button type="button" onClick={() => handleSortClick('joiningDate')} className="inline-flex items-center gap-1.5 hover:text-[#101828] cursor-pointer">
+                                                Joining Date <ArrowUpDown size={12} className="text-[#D0D5DD]" />
+                                            </button>
+                                        </th>
+                                    )}
+                                    {isColVisible('department') && (
+                                        <th className="py-2.5 px-4 min-w-[140px]">
+                                            <button type="button" onClick={() => handleSortClick('department')} className="inline-flex items-center gap-1.5 hover:text-[#101828] cursor-pointer">
+                                                Department <ArrowUpDown size={12} className="text-[#D0D5DD]" />
+                                            </button>
+                                        </th>
+                                    )}
+                                    {isColVisible('designation') && (
+                                        <th className="py-2.5 px-4 min-w-[160px]">
+                                            <button type="button" onClick={() => handleSortClick('designation')} className="inline-flex items-center gap-1.5 hover:text-[#101828] cursor-pointer">
+                                                Designation <ArrowUpDown size={12} className="text-[#D0D5DD]" />
+                                            </button>
+                                        </th>
+                                    )}
+                                    {isColVisible('businessUnit') && (
+                                        <th className="py-2.5 px-4 min-w-[130px]">
+                                            <button type="button" onClick={() => handleSortClick('businessUnit')} className="inline-flex items-center gap-1.5 hover:text-[#101828] cursor-pointer">
+                                                Business Unit <ArrowUpDown size={12} className="text-[#D0D5DD]" />
+                                            </button>
+                                        </th>
+                                    )}
+                                    {isColVisible('status') && (
+                                        <th className="py-2.5 px-4 min-w-[110px]">
+                                            <button type="button" onClick={() => handleSortClick('status')} className="inline-flex items-center gap-1.5 hover:text-[#101828] cursor-pointer">
+                                                Status <ArrowUpDown size={12} className="text-[#D0D5DD]" />
+                                            </button>
+                                        </th>
+                                    )}
+                                    {isColVisible('salaryStructure') && <th className="py-2.5 px-4 min-w-[180px]">Salary Structure</th>}
+                                    {isColVisible('pf') && <th className="py-2.5 px-4 min-w-[125px] whitespace-nowrap">PF Applicable?</th>}
+                                    {isColVisible('esi') && <th className="py-2.5 px-4 min-w-[125px] whitespace-nowrap">ESI Applicable?</th>}
+                                    {isColVisible('nps') && <th className="py-2.5 px-4 min-w-[125px] whitespace-nowrap">NPS Applicable?</th>}
+                                    {isColVisible('gratuity') && <th className="py-2.5 px-4 min-w-[135px] whitespace-nowrap">Gratuity Applicable?</th>}
+                                    {isColVisible('actions') && (
+                                        <th className="sticky right-0 bg-[#F9FAFB] border-l border-[#EAECF0] py-2.5 px-4 text-center w-[120px] z-20">
+                                            Actions
+                                        </th>
+                                    )}
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody className="divide-y divide-[#EAECF0] bg-white">
+                                {isLoading ? (
+                                    <tr>
+                                        <td colSpan={13} className="px-6 py-12 text-center text-[#667085]">
+                                            <div className="flex flex-col items-center gap-2">
+                                                <div className="w-7 h-7 border-2 border-[#444CE7] border-t-transparent rounded-full animate-spin" />
+                                                <span>Loading employees...</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ) : fetchError ? (
+                                    <tr>
+                                        <td colSpan={13} className="px-6 py-12 text-center text-rose-600">
+                                            <div className="flex flex-col items-center gap-2">
+                                                <AlertTriangle size={22} />
+                                                <span className="font-semibold">Error loading employees</span>
+                                                <p className="text-xs text-rose-400">{fetchError}</p>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ) : paginatedEmployees.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={13} className="px-6 py-12 text-center text-[#667085]">
+                                            No employees found matching filters.
+                                        </td>
+                                    </tr>
+                                ) : paginatedEmployees.map((emp, idx) => {
+                                    const fullName = `${emp?.first_name || 'N/A'} ${emp?.last_name || ''}`.trim();
+                                    const isUnassigned = !emp?.salary_structure_name || emp.salary_structure_name === 'Not Assigned';
+                                    const rowNumber = (safePage - 1) * recordsPerPage + idx + 1;
+                                    return (
+                                        <tr key={emp?.id || idx} className="h-[64px] hover:bg-[#F9FAFB] transition-colors group">
+                                            {isColVisible('no') && (
+                                                <td className="px-4 py-3 text-sm text-[#475467] tabular-nums">{rowNumber}</td>
+                                            )}
+                                            {isColVisible('employee') && (
+                                                <td className="px-4 py-3">
+                                                    <div className="flex items-center gap-3">
+                                                        {emp?.avatar_url ? (
+                                                            <img src={emp.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover shrink-0 border border-[#EAECF0]" />
+                                                        ) : (
+                                                            <div
+                                                                className="w-9 h-9 rounded-full text-white flex items-center justify-center font-semibold text-xs shrink-0"
+                                                                style={{ backgroundColor: getAvatarColor(fullName) }}
+                                                            >
+                                                                {getInitials(fullName)}
+                                                            </div>
+                                                        )}
+                                                        <div className="min-w-0">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => onView(emp?.id || '')}
+                                                                className="font-semibold text-[#101828] hover:text-[#3538CD] leading-snug text-left truncate block max-w-[160px] cursor-pointer"
+                                                            >
+                                                                {fullName}
+                                                            </button>
+                                                            <div className="text-xs text-[#667085] truncate">{emp?.employee_id || '-'}</div>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                            )}
+                                            {isColVisible('joiningDate') && (
+                                                <td className="px-4 py-3 text-[#475467] whitespace-nowrap">{formatJoinDate(emp?.date_of_joining)}</td>
+                                            )}
+                                            {isColVisible('department') && (
+                                                <td className="px-4 py-3 font-medium text-[#101828]">{emp?.department || '-'}</td>
+                                            )}
+                                            {isColVisible('designation') && (
+                                                <td className="px-4 py-3 text-[#475467]">{emp?.designation || '-'}</td>
+                                            )}
+                                            {isColVisible('businessUnit') && (
+                                                <td className="px-4 py-3 text-[#475467]">{emp?.business_unit || 'CollabCRM'}</td>
+                                            )}
+                                            {isColVisible('status') && (
+                                                <td className="px-4 py-3">{renderStatusBadge(emp?.status)}</td>
+                                            )}
+                                            {isColVisible('salaryStructure') && (
+                                                <td className="px-4 py-3">
+                                                    {isUnassigned ? (
+                                                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#FEF3F2] text-[#B42318] border border-[#FECDCA]">
+                                                            Unassigned
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-sm font-medium text-[#101828]">{emp.salary_structure_name}</span>
+                                                    )}
+                                                </td>
+                                            )}
+                                            {isColVisible('pf') && <td className="px-4 py-3">{renderApplicableBadge(emp, 'providentFund')}</td>}
+                                            {isColVisible('esi') && <td className="px-4 py-3">{renderApplicableBadge(emp, 'esi')}</td>}
+                                            {isColVisible('nps') && <td className="px-4 py-3">{renderApplicableBadge(emp, 'nps')}</td>}
+                                            {isColVisible('gratuity') && <td className="px-4 py-3">{renderApplicableBadge(emp, 'gratuity')}</td>}
+                                            {isColVisible('actions') && (
+                                                <td className="sticky right-0 bg-white group-hover:bg-[#F9FAFB] border-l border-[#EAECF0] px-4 py-3 text-center z-10">
+                                                    <div className="inline-flex items-center justify-center gap-2.5">
+                                                        <button
+                                                            type="button"
+                                                            disabled={isUnassigned}
+                                                            onClick={() => !isUnassigned && emp && setHistoryDrawerEmployee(emp)}
+                                                            title={isUnassigned ? 'No salary structure assigned' : 'Salary Breakup History'}
+                                                            className={`p-1 transition-colors ${
+                                                                isUnassigned
+                                                                    ? 'text-[#D0D5DD] cursor-not-allowed'
+                                                                    : 'text-[#667085] hover:text-[#3538CD] cursor-pointer'
+                                                            }`}
+                                                        >
+                                                            <Clock size={16} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onView(emp?.id || '')}
+                                                            title="View Profile"
+                                                            className="p-1 text-[#667085] hover:text-[#3538CD] transition-colors cursor-pointer"
+                                                        >
+                                                            <Eye size={16} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onEdit(emp?.id || '')}
+                                                            title="Edit Payroll Profile"
+                                                            className="p-1 text-[#667085] hover:text-[#3538CD] transition-colors cursor-pointer"
+                                                        >
+                                                            <Edit2 size={16} />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {/* Staging Pagination Footer */}
+                    <div className="px-5 py-3 border-t border-[#EAECF0] bg-white flex flex-wrap items-center justify-between gap-3 rounded-b-lg">
+                        <div className="flex items-center gap-2 text-xs text-[#475467]">
+                            <span>Records Per Page</span>
+                            <select
+                                value={recordsPerPage}
+                                onChange={e => { setRecordsPerPage(Number(e.target.value)); setCurrentPage(1); }}
+                                className="h-8 px-2 bg-white border border-[#D0D5DD] rounded-md text-xs font-medium text-[#101828] cursor-pointer focus:outline-none focus:border-[#444CE7]"
+                            >
+                                {[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}
+                            </select>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                            <button
+                                type="button"
+                                disabled={safePage <= 1}
+                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                className="px-2.5 py-1.5 rounded-md border border-[#D0D5DD] bg-white text-xs font-medium text-[#344054] hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
+                            >
+                                <ChevronLeft size={14} /> Previous
+                            </button>
+
+                            {Array.from({ length: totalPages }, (_, i) => i + 1)
+                                .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                                .map((p, idx, arr) => (
+                                    <React.Fragment key={p}>
+                                        {idx > 0 && arr[idx - 1] !== p - 1 && (
+                                            <span className="px-2 text-xs text-[#667085]">...</span>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setCurrentPage(p)}
+                                            className={`min-w-[32px] h-8 px-2 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                                                p === safePage
+                                                    ? 'bg-[#EEF4FF] text-[#3538CD] border border-[#C7D7FE] font-semibold'
+                                                    : 'text-[#475467] hover:bg-slate-50'
+                                            }`}
+                                        >
+                                            {p}
+                                        </button>
+                                    </React.Fragment>
+                                ))}
+
+                            <button
+                                type="button"
+                                disabled={safePage >= totalPages}
+                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                className="px-2.5 py-1.5 rounded-md border border-[#D0D5DD] bg-white text-xs font-medium text-[#344054] hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
+                            >
+                                Next <ChevronRight size={14} />
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -1901,6 +2551,12 @@ const EmployeeList: React.FC<EmployeeListProps> = ({ onEdit, onView, userRole })
                 onClose={() => setIsImportModalOpen(false)}
                 onImportSuccess={fetchEmployees}
                 importOption={importOption}
+            />
+
+            <SalaryBreakupDrawer
+                isOpen={!!historyDrawerEmployee}
+                onClose={() => setHistoryDrawerEmployee(null)}
+                employee={historyDrawerEmployee}
             />
         </div>
     );
@@ -2174,27 +2830,49 @@ const ImportOptionsModal: React.FC<ImportOptionsModalProps> = ({ isOpen, onClose
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden flex flex-col">
-                <div className="flex items-center justify-between p-6 border-b border-slate-100 bg-white">
-                    <h2 className="text-xl font-bold text-slate-800 tracking-tight">Import data</h2>
-                    <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors">
-                        <X size={20} />
+        <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150"
+            onClick={onClose}
+        >
+            <div
+                className="bg-white rounded-xl shadow-2xl border border-[#EAECF0] w-fit min-w-[min(740px,95vw)] max-w-[95vw] overflow-hidden flex flex-col"
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="flex items-center justify-between px-6 py-4 bg-white">
+                    <h2 className="text-[18px] font-semibold text-[#101828]">Import data</h2>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="p-1.5 hover:bg-[#F9FAFB] rounded-lg text-[#667085] hover:text-[#101828] transition-colors cursor-pointer"
+                    >
+                        <X size={18} />
                     </button>
                 </div>
-                <div className="p-6">
-                    <div className="flex items-center gap-3 p-4 mb-6 bg-[#EEF2FF] border border-[#C7D2FE] rounded-lg text-[#4338CA]">
-                        <Info size={20} className="shrink-0" />
-                        <p className="text-[15px] font-medium">Choose the appropriate option to proceed.</p>
+                <div className="px-6 pb-6 space-y-5">
+                    <div className="flex items-center gap-2.5 px-4 py-3 bg-white border border-[#C7D7FE] rounded-lg text-[#344054]">
+                        <Info size={16} className="text-[#444CE7] shrink-0" />
+                        <p className="text-[13.5px] font-normal">Choose the appropriate option to proceed.</p>
                     </div>
-                    <div className="flex gap-4">
-                        <button onClick={() => onSelectOption('new')} className="flex-1 py-3 px-4 bg-[#4F46E5] hover:bg-[#4338CA] text-white font-bold rounded-lg text-[15px] transition-colors shadow-sm">
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={() => onSelectOption('new')}
+                            className="px-4 py-2.5 bg-[#444CE7] hover:bg-[#3538CD] text-white font-medium rounded-lg text-[13px] transition-colors whitespace-nowrap cursor-pointer shadow-2xs"
+                        >
                             Update Statutory Details
                         </button>
-                        <button onClick={() => onSelectOption('update')} className="flex-1 py-3 px-4 bg-[#4F46E5] hover:bg-[#4338CA] text-white font-bold rounded-lg text-[15px] transition-colors shadow-sm">
-                            Import & Auto-calculate Salary Details
+                        <button
+                            type="button"
+                            onClick={() => onSelectOption('update')}
+                            className="px-4 py-2.5 bg-[#444CE7] hover:bg-[#3538CD] text-white font-medium rounded-lg text-[13px] transition-colors whitespace-nowrap cursor-pointer shadow-2xs"
+                        >
+                            Import &amp; Auto-calculate Salary Details
                         </button>
-                        <button onClick={() => onSelectOption('emergency')} className="flex-1 py-3 px-4 bg-[#4F46E5] hover:bg-[#4338CA] text-white font-bold rounded-lg text-[15px] transition-colors shadow-sm">
+                        <button
+                            type="button"
+                            onClick={() => onSelectOption('emergency')}
+                            className="px-4 py-2.5 bg-[#444CE7] hover:bg-[#3538CD] text-white font-medium rounded-lg text-[13px] transition-colors whitespace-nowrap cursor-pointer shadow-2xs"
+                        >
                             Manually Import Salary Details
                         </button>
                     </div>
@@ -2625,7 +3303,7 @@ const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOpen, onC
         }
 
         // Add date validation to column 27 & 28
-        worksheet.dataValidations.add('AA2:AA100', {
+        (worksheet as any).dataValidations.add('AA2:AA100', {
             type: 'date',
             operator: 'greaterThanOrEqual',
             formulae: [new Date(1900, 0, 1)],
@@ -2635,7 +3313,7 @@ const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOpen, onC
             prompt: 'Please enter or select a date (YYYY-MM)'
         });
 
-        worksheet.dataValidations.add('AB2:AB100', {
+        (worksheet as any).dataValidations.add('AB2:AB100', {
             type: 'date',
             operator: 'greaterThanOrEqual',
             formulae: [new Date(1900, 0, 1)],
@@ -2715,10 +3393,12 @@ const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOpen, onC
                 const workbook = XLSX.read(data, { type: 'array', cellDates: true });
                 const sheetName = workbook.SheetNames[0];
                 const sheet = workbook.Sheets[sheetName];
-                const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1 }) as any[][];
-                // Skip header row and filter out empty spacer rows
-                const dataRows = rawRows.slice(1).filter(r => r && r[1] && String(r[1]).trim() !== '');
-                setParsedData(dataRows);
+                const objRows = XLSX.utils.sheet_to_json(sheet, { defval: '' }) as Record<string, any>[];
+                const validRows = objRows.filter(r => {
+                    const code = getExcelValue(r, 'Employee Code', 'Employee ID', 'EID');
+                    return code !== undefined && code !== null && String(code).trim() !== '';
+                });
+                setParsedData(validRows);
             } catch (err) {
                 console.error("Error reading file:", err);
             }
@@ -2752,27 +3432,23 @@ const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOpen, onC
 
         setIsSaving(true);
         try {
-            // Fetch all structures to resolve structure ID
             const { data: structures, error: sError } = await supabase
                 .from('salary_structures')
                 .select('id, name');
-
             if (sError) throw sError;
 
-            // Map structure names to IDs
             const structuresMap = new Map<string, string>();
             structures?.forEach(s => {
-                structuresMap.set(s.name.toLowerCase().trim(), s.id);
+                if (s.name) structuresMap.set(s.name.toLowerCase().trim(), s.id);
             });
 
-            // Fetch existing employees to resolve ID update by EID
-            const { data: existingEmps } = await supabase.from('employees').select('*');
-            const eidToIdMap = new Map<string, string>();
+            const { data: existingEmps, error: empFetchErr } = await supabase.from('employees').select('*');
+            if (empFetchErr) throw empFetchErr;
+            const eidMap = new Map<string, any>();
             existingEmps?.forEach(e => {
-                eidToIdMap.set(e.eid, e.id);
+                if (e.eid) eidMap.set(String(e.eid).trim(), e);
             });
 
-            // Fetch existing configs
             const { data: existingConfigs } = await supabase.from('operational_config').select('config_key, config_value');
             const configMap = new Map<string, any>();
             existingConfigs?.forEach(c => {
@@ -2783,180 +3459,212 @@ const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOpen, onC
             const configsToUpsert: any[] = [];
             const failures: any[] = [];
 
-            parsedData.forEach((row: any[], index: number) => {
+            const parseYesNo = (v: any, fallback: boolean) => {
+                const s = String(v ?? '').trim().toLowerCase();
+                if (!s) return fallback;
+                return s === 'yes' || s === 'true' || s === '1';
+            };
+
+            parsedData.forEach((row: Record<string, any>) => {
                 const errors: string[] = [];
-
-                // Index-based columns matching our 53-columns layout
-                const rawEid = row[1];
-                const rawName = row[2];
-                const rawBu = row[3];
-                const rawStructureName = row[4];
-                const rawCtc = row[5];
-                const rawEffectiveFrom = row[26];
-                const rawArrearsPayout = row[27];
-                
-                const pfCheck = row[28]?.toString().trim().toLowerCase() === 'yes';
-                const esiCheck = row[29]?.toString().trim().toLowerCase() === 'yes';
-                const gratuityCheck = row[30]?.toString().trim().toLowerCase() === 'yes';
-                const npsCheck = row[31]?.toString().trim().toLowerCase() === 'yes';
-                
-                const npsAmount = cleanNumber(row[32]);
-                const npsPercentage = cleanNumber(row[33]);
-                
-                const vpfCheck = row[34]?.toString().trim().toLowerCase() === 'yes';
-                const vpfAmount = cleanNumber(row[35]);
-                const vpfPercentage = cleanNumber(row[36]);
-
-                const rawPan = row[37]?.toString().trim() || null;
-                const rawAadhaar = row[38]?.toString().trim() || null;
-                const rawPfNo = row[39]?.toString().trim() || null;
-                const rawUan = row[40]?.toString().trim() || null;
-                const rawEsiNo = row[41]?.toString().trim() || null;
-                const rawPranNo = row[42]?.toString().trim() || null;
-                const regime = mapRegime(row[43]?.toString());
-
-                // Additional parsed columns:
-                const totalGross = row[44] !== undefined && row[44] !== null ? Number(row[44]) : null;
-                const rawPayMode = row[47]?.toString().trim() || "";
-                const rawBankAcc = row[48]?.toString().trim() || "";
-                const rawBankIfsc = row[49]?.toString().trim() || "";
-                const rawBankName = row[50]?.toString().trim() || "";
-                const rawBankBranch = row[51]?.toString().trim() || "";
-                const rawAppraisalMonth = row[52]?.toString().trim() || "";
-
-                if (!rawEid) errors.push("Missing 'Employee Code'");
-                if (!rawName) errors.push("Missing 'Employee Name'");
-                if (!rawBu) errors.push("Missing 'Business Unit'");
-                if (!rawStructureName) errors.push("Missing 'Salary Structure'");
-                if (rawCtc === undefined || isNaN(Number(rawCtc))) errors.push("Invalid 'Annual CTC'");
-                if (!rawEffectiveFrom) errors.push("Missing 'Effective From'");
-                if (!rawPan) errors.push("Missing 'PAN Number'");
-                if (!rawAadhaar) errors.push("Missing 'Aadhaar Number'");
-                if (!row[43]) errors.push("Missing 'Tax Regime'");
-
-                if (totalGross === null || isNaN(totalGross)) errors.push("Missing 'Total Gross (Annual)'");
-                if (row[45] === undefined || row[45] === null || isNaN(Number(row[45]))) errors.push("Missing 'Total CTC (Annual)'");
-                if (row[46] === undefined || row[46] === null || isNaN(Number(row[46]))) errors.push("Missing 'Total Net Pay (Annual)'");
-                if (!rawPayMode) errors.push("Missing 'Salary Pay Mode'");
-                if (!rawBankAcc) errors.push("Missing 'Account Number'");
-                if (!rawBankIfsc) errors.push("Missing 'IFSC Code'");
-                if (!rawBankName) errors.push("Missing 'Bank Name'");
-                if (!rawBankBranch) errors.push("Missing 'Branch'");
-                if (!rawAppraisalMonth) errors.push("Missing 'Appraisal Month'");
-
-                if (npsCheck) {
-                    if (row[32] === undefined || row[32] === null || String(row[32]).trim() === '') errors.push("NPS Fixed Amount is required when NPS is applicable");
-                    if (row[33] === undefined || row[33] === null || String(row[33]).trim() === '') errors.push("NPS Percentage is required when NPS is applicable");
-                }
-                if (vpfCheck) {
-                    if (row[35] === undefined || row[35] === null || String(row[35]).trim() === '') errors.push("VPF Fixed Amount is required when VPF is applicable");
-                    if (row[36] === undefined || row[36] === null || String(row[36]).trim() === '') errors.push("VPF Percentage is required when VPF is applicable");
-                }
-
-                // Resolve Salary Structure ID
-                const matchedStructureId = rawStructureName ? structuresMap.get(rawStructureName.toLowerCase().trim()) : null;
-                if (rawStructureName && !matchedStructureId) {
-                    errors.push(`Salary Structure '${rawStructureName}' not found`);
-                }
-
-                // Format Dates
-                let effectiveDateStr = '';
-                if (rawEffectiveFrom) {
-                    const parsedDate = new Date(rawEffectiveFrom);
-                    if (!isNaN(parsedDate.getTime())) {
-                        effectiveDateStr = parsedDate.toISOString().substring(0, 10);
-                    } else {
-                        errors.push("Invalid 'Effective From' date format");
-                    }
-                }
-
-                let arrearsPayoutStr = '';
-                if (rawArrearsPayout) {
-                    const parsedArrears = new Date(rawArrearsPayout);
-                    if (!isNaN(parsedArrears.getTime())) {
-                        arrearsPayoutStr = parsedArrears.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
-                    } else {
-                        arrearsPayoutStr = String(rawArrearsPayout).trim();
-                    }
-                }
-
-                if (errors.length > 0) {
-                    failures.push({
-                        ...row,
-                        "Error Reason": errors.join("; ")
-                    });
+                const rawEid = String(getExcelValue(row, 'Employee Code', 'Employee ID', 'EID') || '').trim();
+                if (!rawEid) {
+                    failures.push({ ...row, "Error Reason": "Missing 'Employee Code'" });
                     return;
                 }
 
-                const ctcVal = Number(rawCtc) || 0;
-                const employeeId = eidToIdMap.get(rawEid.toString().trim()) || (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15));
-                const existingEmp = existingEmps?.find(e => e.eid === rawEid.toString().trim());
-                const existingConfig = configMap.get(`emp_statutory:${rawEid.toString().trim()}`);
+                const existingEmp = eidMap.get(rawEid);
+                const employeeId = existingEmp?.id || (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15));
+                const existingConfig = configMap.get(`emp_statutory:${employeeId}`) || configMap.get(`emp_statutory:${rawEid}`) || {};
 
-                // Merge values for optional columns if eraseEmptyCells is false
-                const pan = rawPan;
-                const aadhaar = rawAadhaar;
-                
-                const uan = rawUan ? rawUan : (eraseEmptyCells ? null : (existingEmp?.uan_no || null));
-                const esiNo = rawEsiNo ? rawEsiNo : (eraseEmptyCells ? null : (existingEmp?.esi_no || null));
-                const pranNo = rawPranNo ? rawPranNo : (eraseEmptyCells ? null : (existingEmp?.pran_no || null));
-                const pfNo = rawPfNo ? rawPfNo : (eraseEmptyCells ? null : (existingEmp?.pf_no || null));
+                if (importOption === 'new') {
+                    // Update Statutory Details template
+                    if (!existingEmp) {
+                        failures.push({ ...row, "Error Reason": `Employee '${rawEid}' not found` });
+                        return;
+                    }
+                    const panVal = String(getExcelValue(row, 'PAN Number') || '').trim();
+                    const aadhaarVal = String(getExcelValue(row, 'Aadhaar Number') || '').trim();
+                    const regimeRaw = String(getExcelValue(row, 'Tax Regime') || '').trim();
+                    const pfCheck = parseYesNo(getExcelValue(row, 'PF Applicable'), !!existingConfig.providentFund);
+                    const esiCheck = parseYesNo(getExcelValue(row, 'ESI Applicable'), !!existingConfig.esi);
+                    const npsCheck = parseYesNo(getExcelValue(row, 'NPS Applicable'), !!existingConfig.nps);
+                    const pfNo = String(getExcelValue(row, 'PF Number') || '').trim() || (eraseEmptyCells ? null : existingConfig.pf_no || null);
+                    const uanNo = String(getExcelValue(row, 'UAN Number') || '').trim() || (eraseEmptyCells ? null : existingEmp.uan_no || null);
+                    const esiNo = String(getExcelValue(row, 'ESI Number') || '').trim() || (eraseEmptyCells ? null : existingConfig.esi_no || null);
+                    const pranNo = String(getExcelValue(row, 'PRAN Number') || '').trim() || (eraseEmptyCells ? null : existingConfig.pran_no || null);
+                    const payMode = String(getExcelValue(row, 'Salary Pay Mode') || '').trim() || existingEmp.salary_pay_mode || 'Online Transfer';
+                    const bankAcc = String(getExcelValue(row, 'Account Number') || '').trim() || (eraseEmptyCells ? '' : existingEmp.bank_account_no || '');
+                    const bankIfsc = String(getExcelValue(row, 'IFSC Code') || '').trim() || (eraseEmptyCells ? '' : existingEmp.bank_ifsc || '');
+                    const bankName = String(getExcelValue(row, 'Bank Name') || '').trim() || (eraseEmptyCells ? '' : existingEmp.bank_name || '');
+                    const bankBranch = String(getExcelValue(row, 'Branch') || '').trim() || (eraseEmptyCells ? '' : existingEmp.bank_branch || '');
+                    const appMonth = String(getExcelValue(row, 'Appraisal Month') || '').trim() || existingConfig.appraisal_month || '';
 
-                const payMode = rawPayMode ? rawPayMode : (eraseEmptyCells ? "Online Transfer" : (existingEmp?.salary_pay_mode || "Online Transfer"));
-                const bankAcc = rawBankAcc ? rawBankAcc : (eraseEmptyCells ? "" : (existingEmp?.bank_account_no || ""));
-                const bankIfsc = rawBankIfsc ? rawBankIfsc : (eraseEmptyCells ? "" : (existingEmp?.bank_ifsc || ""));
-                const bankName = rawBankName ? rawBankName : (eraseEmptyCells ? "" : (existingEmp?.bank_name || ""));
-                const bankBranch = rawBankBranch ? rawBankBranch : (eraseEmptyCells ? "" : (existingEmp?.bank_branch || ""));
-                const appraisalMonth = rawAppraisalMonth ? rawAppraisalMonth : (eraseEmptyCells ? null : (existingConfig?.appraisal_month || null));
+                    employeesToUpsert.push({
+                        ...existingEmp,
+                        pan_no: panVal || (eraseEmptyCells ? null : existingEmp.pan_no),
+                        aadhaar_no: aadhaarVal || (eraseEmptyCells ? null : existingEmp.aadhaar_no),
+                        uan_no: uanNo,
+                        tax_regime: regimeRaw ? mapRegime(regimeRaw) : existingEmp.tax_regime,
+                        salary_pay_mode: payMode,
+                        bank_account_no: bankAcc,
+                        bank_ifsc: bankIfsc,
+                        bank_name: bankName,
+                        bank_branch: bankBranch,
+                        last_updated_by: 'Excel Import'
+                    });
 
-                employeesToUpsert.push({
-                    id: employeeId,
-                    eid: rawEid.toString().trim(),
-                    name: rawName.toString().trim(),
-                    department: "Engineering",
-                    designation: "Software Engineer",
-                    join_date: effectiveDateStr || new Date().toISOString().substring(0, 10),
-                    location: "Bangalore",
-                    ctc: ctcVal,
-                    annual_gross: totalGross || ctcVal,
-                    tax_regime: regime,
-                    salary_structure_id: matchedStructureId,
-                    effective_date: effectiveDateStr,
-                    salary_pay_mode: payMode,
-                    bank_account_no: bankAcc,
-                    bank_ifsc: bankIfsc,
-                    bank_name: bankName,
-                    bank_branch: bankBranch,
-                    pan_no: pan,
-                    aadhaar_no: aadhaar,
-                    uan_no: uan,
-                    business_unit: rawBu.toString().trim()
-                });
+                    configsToUpsert.push({
+                        config_key: `emp_statutory:${employeeId}`,
+                        config_value: {
+                            ...existingConfig,
+                            providentFund: pfCheck,
+                            esi: esiCheck,
+                            nps: npsCheck,
+                            pf_no: pfNo,
+                            esi_no: esiNo,
+                            pran_no: pranNo,
+                            appraisal_month: appMonth,
+                        },
+                        updated_at: new Date().toISOString()
+                    });
+                } else if (importOption === 'update' || importOption === 'emergency') {
+                    // Import & Auto-calculate OR Manually Import Salary Details
+                    const rawStruct = String(getExcelValue(row, 'Salary Structure') || '').trim();
+                    const matchedStructureId = rawStruct ? structuresMap.get(rawStruct.toLowerCase()) : existingEmp?.salary_structure_id || null;
+                    if (rawStruct && !matchedStructureId) {
+                        errors.push(`Salary Structure '${rawStruct}' not found`);
+                    }
+                    const rawEff = getExcelValue(row, 'Effective From');
+                    let effectiveDateStr = existingEmp?.effective_date || new Date().toISOString().substring(0, 10);
+                    if (rawEff) {
+                        const d = new Date(rawEff);
+                        if (!isNaN(d.getTime())) effectiveDateStr = d.toISOString().substring(0, 10);
+                        else errors.push("Invalid 'Effective From' date format");
+                    }
+                    const rawCtc = cleanNumber(getExcelValue(row, 'Annual CTC', 'Annual CTC (₹)'));
+                    if (rawCtc <= 0) errors.push("Invalid 'Annual CTC'");
 
-                configsToUpsert.push({
-                    config_key: `emp_statutory:${rawEid.toString().trim()}`,
-                    config_value: {
-                        providentFund: pfCheck,
-                        esi: esiCheck,
-                        gratuity: gratuityCheck,
-                        professionalTax: true,
-                        lwf: true,
-                        tds: true,
-                        nps: npsCheck,
-                        vpf: vpfCheck,
-                        arrears_payout_month: arrearsPayoutStr,
-                        appraisal_month: appraisalMonth,
-                        pf_no: pfNo,
-                        esi_no: esiNo,
-                        pran_no: pranNo,
-                        vpfAmount,
-                        vpfPercentage,
-                        npsAmount,
-                        npsPercentage,
-                        salary_input_basis: "Gross CTC"
-                    },
-                    updated_at: new Date().toISOString()
-                });
+                    if (errors.length > 0) {
+                        failures.push({ ...row, "Error Reason": errors.join('; ') });
+                        return;
+                    }
+
+                    const pfCheck = parseYesNo(getExcelValue(row, 'PF Applicable'), !!existingConfig.providentFund);
+                    const esiCheck = parseYesNo(getExcelValue(row, 'ESI Applicable'), !!existingConfig.esi);
+                    const gratuityCheck = parseYesNo(getExcelValue(row, 'Gratuity Applicable'), !!existingConfig.gratuity);
+                    const npsCheck = parseYesNo(getExcelValue(row, 'NPS Applicable'), !!existingConfig.nps);
+                    const vpfCheck = parseYesNo(getExcelValue(row, 'VPF Applicable'), !!existingConfig.vpf);
+
+                    const componentOverrides: Record<string, number> = { ...(existingConfig.componentOverrides || {}) };
+                    if (importOption === 'emergency') {
+                        const compMappings: [string, string][] = [
+                            ['Basic Salary (Monthly)', 'Basic'],
+                            ['Conveyance Allowance (Monthly)', 'Conveyance Allowance'],
+                            ['Medical Allowance (Monthly)', 'Medical Allowance'],
+                            ['House Rent Allowance (Monthly)', 'HRA'],
+                            ['Professional Allowance (Monthly)', 'Professional Allowance'],
+                            ['Statutory Bonus (Monthly)', 'Statutory Bonus'],
+                        ];
+                        compMappings.forEach(([colName, compKey]) => {
+                            const val = cleanNumber(getExcelValue(row, colName));
+                            if (val > 0) componentOverrides[compKey] = val * 12;
+                        });
+                    }
+
+                    employeesToUpsert.push({
+                        ...(existingEmp || {
+                            id: employeeId,
+                            eid: rawEid,
+                            name: String(getExcelValue(row, 'Employee Name') || rawEid).trim(),
+                            department: 'Engineering',
+                            designation: 'Software Engineer',
+                            business_unit: String(getExcelValue(row, 'Business Unit') || 'CollabCRM').trim(),
+                            join_date: effectiveDateStr,
+                        }),
+                        ctc: String(rawCtc),
+                        annual_gross: String(rawCtc),
+                        salary_structure_id: matchedStructureId,
+                        effective_date: effectiveDateStr,
+                        last_updated_by: 'Excel Import'
+                    });
+
+                    configsToUpsert.push({
+                        config_key: `emp_statutory:${employeeId}`,
+                        config_value: {
+                            ...existingConfig,
+                            providentFund: pfCheck,
+                            esi: esiCheck,
+                            gratuity: gratuityCheck,
+                            nps: npsCheck,
+                            vpf: vpfCheck,
+                            npsAmount: String(cleanNumber(getExcelValue(row, 'NPS Fixed Amount (Monthly)')) || existingConfig.npsAmount || ''),
+                            npsPercentage: String(cleanNumber(getExcelValue(row, 'NPS Percentage')) || existingConfig.npsPercentage || ''),
+                            vpfAmount: String(cleanNumber(getExcelValue(row, 'VPF Fixed Amount (Monthly)')) || existingConfig.vpfAmount || ''),
+                            vpfPercentage: String(cleanNumber(getExcelValue(row, 'VPF Percentage')) || existingConfig.vpfPercentage || ''),
+                            componentOverrides,
+                        },
+                        updated_at: new Date().toISOString()
+                    });
+                } else {
+                    // Full 53-column fallback
+                    const rawName = String(getExcelValue(row, 'Employee Name') || '').trim();
+                    const rawBu = String(getExcelValue(row, 'Business Unit') || '').trim();
+                    const rawStructureName = String(getExcelValue(row, 'Salary Structure') || '').trim();
+                    const ctcVal = cleanNumber(getExcelValue(row, 'Annual CTC (₹)', 'Annual CTC'));
+                    const rawEffectiveFrom = getExcelValue(row, 'Effective From');
+                    const matchedStructureId = rawStructureName ? structuresMap.get(rawStructureName.toLowerCase()) : null;
+                    if (!rawName) errors.push("Missing 'Employee Name'");
+                    if (!ctcVal) errors.push("Invalid 'Annual CTC'");
+                    if (rawStructureName && !matchedStructureId) errors.push(`Salary Structure '${rawStructureName}' not found`);
+
+                    if (errors.length > 0) {
+                        failures.push({ ...row, "Error Reason": errors.join('; ') });
+                        return;
+                    }
+
+                    const effDate = formatDate(rawEffectiveFrom);
+                    employeesToUpsert.push({
+                        id: employeeId,
+                        eid: rawEid,
+                        name: rawName,
+                        department: existingEmp?.department || 'Engineering',
+                        designation: existingEmp?.designation || 'Software Engineer',
+                        join_date: existingEmp?.join_date || effDate,
+                        location: existingEmp?.location || 'Bangalore',
+                        ctc: String(ctcVal),
+                        annual_gross: String(cleanNumber(getExcelValue(row, 'Total Gross (Annual)')) || ctcVal),
+                        tax_regime: mapRegime(getExcelValue(row, 'Tax Regime')),
+                        salary_structure_id: matchedStructureId,
+                        effective_date: effDate,
+                        salary_pay_mode: String(getExcelValue(row, 'Salary Pay Mode') || 'Online Transfer').trim(),
+                        bank_account_no: String(getExcelValue(row, 'Account Number') || '').trim(),
+                        bank_ifsc: String(getExcelValue(row, 'IFSC Code') || '').trim(),
+                        bank_name: String(getExcelValue(row, 'Bank Name') || '').trim(),
+                        bank_branch: String(getExcelValue(row, 'Branch') || '').trim(),
+                        pan_no: String(getExcelValue(row, 'PAN Number') || '').trim() || null,
+                        aadhaar_no: String(getExcelValue(row, 'Aadhaar Number') || '').trim() || null,
+                        uan_no: String(getExcelValue(row, 'UAN Number') || '').trim() || null,
+                        business_unit: rawBu || existingEmp?.business_unit || 'CollabCRM'
+                    });
+
+                    configsToUpsert.push({
+                        config_key: `emp_statutory:${employeeId}`,
+                        config_value: {
+                            ...existingConfig,
+                            providentFund: parseYesNo(getExcelValue(row, 'PF Applicable'), false),
+                            esi: parseYesNo(getExcelValue(row, 'ESI Applicable'), false),
+                            gratuity: parseYesNo(getExcelValue(row, 'Gratuity Applicable'), false),
+                            nps: parseYesNo(getExcelValue(row, 'NPS Applicable'), false),
+                            vpf: parseYesNo(getExcelValue(row, 'VPF Applicable'), false),
+                            pf_no: String(getExcelValue(row, 'PF Number') || '').trim() || null,
+                            esi_no: String(getExcelValue(row, 'ESI Number') || '').trim() || null,
+                            pran_no: String(getExcelValue(row, 'PRAN Number') || '').trim() || null,
+                            appraisal_month: String(getExcelValue(row, 'Appraisal Month') || '').trim() || null,
+                        },
+                        updated_at: new Date().toISOString()
+                    });
+                }
             });
 
             setSuccessCount(employeesToUpsert.length);
@@ -2972,7 +3680,7 @@ const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOpen, onC
             }
 
             if (onImportSuccess) onImportSuccess();
-            setStep(importMethod === 'sample' ? 2 : 3);
+            setStep(2);
         } catch (err: any) {
             console.error('Import process failed:', err);
             alert(`Error importing records: ${err.message || err}`);
@@ -2981,653 +3689,359 @@ const ImportEmployeesModal: React.FC<ImportEmployeesModalProps> = ({ isOpen, onC
         }
     };
 
-    const isAnother = importMethod === 'another';
-    const showResultsStep = step === (isAnother ? 3 : 2) || isSaving;
+    const showResultsStep = step === 2 || isSaving;
 
-    const stepperSteps = importMethod === 'sample' 
-        ? [
-            { id: 1, label: 'Upload File' },
-            { id: 2, label: 'Import Results' }
-          ]
-        : [
-            { id: 1, label: 'Upload File' },
-            { id: 2, label: 'Review Mapping' },
-            { id: 3, label: 'Import Results' }
-          ];
+    const optionHeaderTitle =
+        importOption === 'new'
+            ? 'Employees Compensation - Update Statutory Details'
+            : importOption === 'update'
+            ? 'Employees Compensation - Import & Auto-calculate Salary Details'
+            : 'Employees Compensation - Manually Import Salary Details';
+
+    const importCtaLabel =
+        importOption === 'new'
+            ? 'Import Statutory Details'
+            : importOption === 'update'
+            ? 'Import & Auto-calculate Salary'
+            : 'Import Salary Details';
 
     return (
-        <div className="fixed inset-0 top-[64px] z-[90] bg-slate-50 flex flex-col animate-in fade-in duration-200 overflow-hidden">
+        <div className="fixed inset-0 top-[52px] 2xl:top-[60px] z-[90] bg-white border-t-2 border-[#444CE7] flex flex-col animate-in fade-in duration-150 overflow-hidden">
             {/* Header */}
-            <div className="px-8 py-5 border-b border-slate-200 bg-white shadow-sm flex items-start justify-between relative shrink-0">
-                <div className="flex items-start gap-4 w-full">
-                    <div className="w-10 h-10 bg-[#444CE7] rounded-lg flex items-center justify-center text-white shrink-0 shadow-md shadow-[#444CE7]/20 mt-0.5">
+            <div className="px-7 py-4 border-b border-[#EAECF0] bg-white flex items-center justify-between gap-4 shrink-0">
+                <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-10 h-10 bg-[#444CE7] rounded-lg flex items-center justify-center text-white shrink-0">
                         <FileText size={20} />
                     </div>
-                    <div className="w-full">
-                        <div className="flex items-center gap-3">
-                            <h3 className="text-xl font-bold text-slate-800">Import Employees</h3>
-                            <span className="text-[11px] font-bold text-[#444CE7] bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-100">
-                                Step {showResultsStep ? (isAnother ? '3 of 3' : '2 of 2') : `${step} of ${isAnother ? '3' : '2'}`}
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <h3 className="text-[17px] font-semibold text-[#101828]">
+                                Import <span className="text-[#444CE7]">{optionHeaderTitle}</span>
+                            </h3>
+                            <span className="text-[12px] font-medium text-[#3538CD] bg-[#EEF4FF] px-2.5 py-0.5 rounded-full">
+                                Step {showResultsStep ? '2' : '1'} of 2
                             </span>
                         </div>
-                        <p className="text-sm text-slate-500 font-medium mt-1">
-                            {showResultsStep 
-                                ? 'Review the results of your import and download any failed records.' 
-                                : 'Map your file columns to CollabCRM fields before completing the import.'}
+                        <p className="text-[12.5px] text-[#667085] mt-0.5">
+                            {showResultsStep
+                                ? 'Review the results of your import and download any failed records.'
+                                : 'Select your import method and upload a spreadsheet to get started.'}
                         </p>
                     </div>
                 </div>
-                {!isSaving && (
-                    <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-colors border border-slate-200 shadow-sm shrink-0">
-                        <X size={18} strokeWidth={2.5} />
-                    </button>
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="w-8 h-8 hover:bg-[#F9FAFB] rounded-lg text-[#667085] hover:text-[#101828] transition-colors border border-[#EAECF0] flex items-center justify-center shrink-0 cursor-pointer"
+                    aria-label="Close Import Wizard"
+                >
+                    <X size={16} />
+                </button>
+            </div>
+
+            {/* 2-Step Horizontal Progress Stepper */}
+            <div className="border-b border-[#EAECF0] py-4 bg-white select-none shrink-0">
+                <div className="max-w-[1160px] mx-auto px-12 relative flex items-center justify-between">
+                    <div className="absolute left-16 right-16 top-3 h-[2px] bg-[#EAECF0]">
+                        <div
+                            className="h-full bg-[#444CE7] transition-all duration-300"
+                            style={{ width: showResultsStep ? '100%' : '0%' }}
+                        />
+                    </div>
+
+                    {/* Step 1: Upload File */}
+                    <div className="flex flex-col items-center relative z-10">
+                        <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center bg-white transition-all ${
+                            'border-[#444CE7] text-[#444CE7]'
+                        }`}>
+                            {showResultsStep ? (
+                                <Check size={12} strokeWidth={3} className="text-[#444CE7]" />
+                            ) : (
+                                <div className="w-2 h-2 bg-[#444CE7] rounded-full" />
+                            )}
+                        </div>
+                        <span className="text-[12px] mt-1.5 font-medium text-[#3538CD]">Upload File</span>
+                    </div>
+
+                    {/* Step 2: Import Results */}
+                    <div className="flex flex-col items-center relative z-10">
+                        <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center bg-white transition-all ${
+                            showResultsStep ? 'border-[#444CE7] text-[#444CE7]' : 'border-[#D0D5DD] text-[#98A2B3]'
+                        }`}>
+                            {showResultsStep ? (
+                                <div className="w-2 h-2 bg-[#444CE7] rounded-full" />
+                            ) : (
+                                <div className="w-2 h-2 bg-[#D0D5DD] rounded-full" />
+                            )}
+                        </div>
+                        <span className={`text-[12px] mt-1.5 font-medium ${showResultsStep ? 'text-[#3538CD]' : 'text-[#98A2B3]'}`}>
+                            Import Results
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto px-8 lg:px-12 py-8 bg-white">
+                {isSaving ? (
+                    <div className="flex flex-col items-center justify-center h-full min-h-[320px] animate-in fade-in duration-200 space-y-4">
+                        <div className="relative w-14 h-14 flex items-center justify-center rounded-full bg-[#EEF4FF]">
+                            <div className="absolute inset-0 rounded-full border-[2.5px] border-[#C7D7FE]" />
+                            <div className="absolute inset-0 rounded-full border-[2.5px] border-t-[#444CE7] border-r-transparent border-b-transparent border-l-transparent animate-spin" />
+                            <UploadCloud size={18} className="text-[#444CE7]" />
+                        </div>
+                        <div className="text-center space-y-1">
+                            <h4 className="text-[14.5px] font-semibold text-[#101828]">Processing your import...</h4>
+                            <p className="text-[12.5px] text-[#667085]">
+                                This may take a moment. You can close this window; the import will continue in the background.
+                            </p>
+                        </div>
+                        <div className="flex gap-1.5 justify-center pt-1">
+                            <div className="w-1.5 h-1.5 bg-[#444CE7] rounded-full animate-bounce [animation-delay:-0.3s]" />
+                            <div className="w-1.5 h-1.5 bg-[#8098F9] rounded-full animate-bounce [animation-delay:-0.15s]" />
+                            <div className="w-1.5 h-1.5 bg-[#C7D7FE] rounded-full animate-bounce" />
+                        </div>
+                    </div>
+                ) : !showResultsStep ? (
+                    <div className="max-w-[1160px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                        {/* Left Side */}
+                        <div className="lg:col-span-6 space-y-4">
+                            <div>
+                                <h4 className="text-[12.5px] font-medium text-[#475467] mb-2">Import Method</h4>
+                                <div
+                                    onClick={() => setImportMethod('sample')}
+                                    className="border border-[#444CE7] rounded-xl px-4 py-3.5 bg-white flex justify-between items-center cursor-pointer"
+                                >
+                                    <div>
+                                        <h5 className="text-[13.5px] font-semibold text-[#444CE7]">Use the sample template</h5>
+                                        <p className="text-[12px] text-[#667085] mt-0.5">
+                                            Download our pre-formatted file, fill it in, and upload.
+                                        </p>
+                                    </div>
+                                    <div className="w-5 h-5 rounded-full border border-[#444CE7] flex items-center justify-center text-[#444CE7] shrink-0">
+                                        <Check size={12} strokeWidth={2.5} />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Drag & Drop Box */}
+                            <div
+                                onDragOver={(e) => e.preventDefault()}
+                                onDrop={(e) => {
+                                    e.preventDefault();
+                                    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                                        handleFileDrop(e.dataTransfer.files[0]);
+                                    }
+                                }}
+                                className={`border border-dashed rounded-xl p-10 flex flex-col items-center justify-center text-center min-h-[250px] transition-all ${
+                                    file ? 'border-[#17B26A] bg-[#ECFDF3]/20 gap-3' : 'border-[#D0D5DD] bg-[#F9FAFB]/70 gap-3 hover:bg-[#F9FAFB]'
+                                }`}
+                            >
+                                {file ? (
+                                    <div className="flex flex-col items-center gap-3 w-full">
+                                        <div className="w-12 h-12 bg-[#ECFDF3] rounded-xl flex items-center justify-center text-[#17B26A] border border-[#ABEFC6]">
+                                            <FileSpreadsheet size={22} />
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <CheckCircle size={15} className="text-[#17B26A]" />
+                                            <span className="text-[13.5px] font-semibold text-[#101828] truncate max-w-[280px]">
+                                                {file.name}
+                                            </span>
+                                        </div>
+                                        <p className="text-[12px] text-[#667085]">
+                                            {(file.size / 1024).toFixed(1)} KB · Ready to import
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setFile(null);
+                                                setParsedData([]);
+                                                if (fileInputRef.current) fileInputRef.current.value = '';
+                                            }}
+                                            className="px-3.5 py-1.5 border border-[#FECDCA] bg-[#FEF3F2] hover:bg-[#FEE4E2] text-[#B42318] rounded-lg text-[12px] font-medium flex items-center gap-1.5 cursor-pointer"
+                                        >
+                                            <Trash2 size={13} /> Remove file
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="w-10 h-10 bg-[#EEF4FF] rounded-lg flex items-center justify-center text-[#444CE7]">
+                                            <UploadCloud size={20} />
+                                        </div>
+                                        <div>
+                                            <p className="text-[13.5px] font-semibold text-[#101828]">Drag &amp; drop your file here</p>
+                                            <p className="text-[12px] text-[#667085] mt-1">
+                                                or click the button below to browse from your computer
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={handleUploadClick}
+                                            className="px-5 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg font-medium text-[13px] transition-colors cursor-pointer mt-1"
+                                        >
+                                            Browse Files
+                                        </button>
+                                        <p className="text-[12px] text-[#B54708] mt-2">
+                                            Max file size: 10 MB. Accepted formats: .xlsx and .xls.
+                                        </p>
+                                    </>
+                                )}
+                                <input
+                                    type="file"
+                                    ref={fileInputRef}
+                                    onChange={handleFileChange}
+                                    className="hidden"
+                                    accept=".csv,.xlsx,.xls"
+                                />
+                            </div>
+
+                            {/* Override Checkbox */}
+                            <label className="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={eraseEmptyCells}
+                                    onChange={(e) => setEraseEmptyCells(e.target.checked)}
+                                    className="rounded border-[#D0D5DD] accent-[#444CE7] w-4 h-4 cursor-pointer"
+                                />
+                                <span className="text-[13px] font-medium text-[#101828]">
+                                    Override the existing data.
+                                </span>
+                            </label>
+                        </div>
+
+                        {/* Right Side */}
+                        <div className="lg:col-span-6 space-y-4">
+                            {/* Sample Template Card */}
+                            <div className="border border-[#EAECF0] rounded-xl p-4 bg-white space-y-3.5">
+                                <div className="flex items-center gap-3.5">
+                                    <div className="w-10 h-10 bg-[#444CE7] rounded-lg flex items-center justify-center text-white shrink-0">
+                                        <FileSpreadsheet size={18} />
+                                    </div>
+                                    <div>
+                                        <h5 className="text-[13.5px] font-semibold text-[#101828]">Sample Template</h5>
+                                        <p className="text-[12px] text-[#667085]">Pre-formatted Excel file</p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleDownloadSample}
+                                    className="w-full py-2 px-4 bg-white hover:bg-[#F9FAFB] text-[#344054] border border-[#D0D5DD] rounded-lg text-[13px] font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                                >
+                                    <Download size={14} /> Download Template
+                                </button>
+                            </div>
+
+                            {/* Instructions Card */}
+                            <div className="border border-[#EAECF0] rounded-xl p-5 bg-white space-y-3">
+                                <h4 className="text-[14px] font-semibold text-[#101828]">Instructions</h4>
+                                <ul className="space-y-2.5 text-[12.5px] text-[#475467]">
+                                    <li className="flex items-start gap-2.5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-1.5" />
+                                        <span>Do not change the column names provided in the sample Excel template.</span>
+                                    </li>
+                                    <li className="flex items-start gap-2.5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-1.5" />
+                                        <span>
+                                            Columns indicated in <span className="text-[#F04438] font-medium">red color</span> are mandatory fields.
+                                        </span>
+                                    </li>
+                                    <li className="flex items-start gap-2.5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-1.5" />
+                                        <span>Existing employee details can be updated through this import.</span>
+                                    </li>
+                                    <li className="flex items-start gap-2.5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-1.5" />
+                                        <span>Once the import is complete, verify that the data has been accurately imported. Cross-check a few records to ensure consistency.</span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="max-w-[1160px] mx-auto space-y-5 animate-in fade-in duration-200">
+                        {failureCount > 0 ? (
+                            <div className="w-full bg-[#FFFAEB] border border-[#FEDF89] rounded-xl p-4 flex items-center gap-3">
+                                <Info size={18} className="text-[#B54708] shrink-0" />
+                                <div className="text-[13.5px] font-medium text-[#B54708]">
+                                    Some records failed to import. Please review and correct them.
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="w-full bg-[#ECFDF3] border border-[#ABEFC6] rounded-xl p-4 flex items-center gap-3">
+                                <CheckCircle size={18} className="text-[#067647] shrink-0" />
+                                <div className="text-[13.5px] font-medium text-[#067647]">
+                                    All records imported successfully!
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <div className="border border-[#EAECF0] bg-white rounded-xl p-5 flex items-center gap-4">
+                                <div className="w-12 h-12 bg-[#ECFDF3] rounded-full flex items-center justify-center text-[#17B26A] border border-[#ABEFC6] shrink-0">
+                                    <Check size={22} strokeWidth={2.5} />
+                                </div>
+                                <div className="text-[14px] font-semibold text-[#101828]">
+                                    {successCount} record(s) imported successfully.
+                                </div>
+                            </div>
+
+                            <div className="border border-[#EAECF0] bg-white rounded-xl p-5 flex flex-col justify-center gap-3">
+                                <div className="flex items-center gap-4">
+                                    <div className="w-12 h-12 bg-[#FEF3F2] rounded-full flex items-center justify-center text-[#F04438] border border-[#FECDCA] shrink-0">
+                                        <X size={22} strokeWidth={2.5} />
+                                    </div>
+                                    <div className="text-[14px] font-semibold text-[#101828]">
+                                        {failureCount} record(s) failed to import.
+                                    </div>
+                                </div>
+                                {failureCount > 0 && (
+                                    <div>
+                                        <button
+                                            type="button"
+                                            onClick={handleDownloadFailedRecords}
+                                            className="px-3.5 py-2 border border-[#D0D5DD] hover:bg-[#F9FAFB] text-[#344054] font-medium rounded-lg text-[12.5px] flex items-center gap-2 cursor-pointer"
+                                        >
+                                            <Download size={14} /> Download Failed Records
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
                 )}
             </div>
 
-                {/* Stepper */}
-                <div className="border-b border-slate-100 py-5 bg-white select-none">
-                    <div className="flex items-center justify-between max-w-2xl mx-auto px-4 relative">
-                        {/* Connecting Line */}
-                        <div className="absolute left-8 right-8 top-3 h-[2px] bg-slate-100 -translate-y-1/2 -z-0">
-                            <div 
-                                className="h-full bg-[#444CE7] transition-all duration-300"
-                                style={{ 
-                                    width: importMethod === 'sample'
-                                        ? (showResultsStep ? '100%' : '0%')
-                                        : (step === 1 && !isSaving ? '0%' : step === 2 && !isSaving ? '50%' : '100%')
-                                }}
-                            />
-                        </div>
-
-                        {stepperSteps.map((s) => {
-                            const isCompleted = step > s.id || (isSaving && step === s.id);
-                            const isActive = step === s.id && !isSaving;
-                            const showActive = isActive || (isSaving && s.id === (isAnother ? 3 : 2));
-                            const showDone = isCompleted && (!isSaving || s.id < (isAnother ? 3 : 2));
-                            return (
-                                <div key={s.id} className="flex flex-col items-center relative z-10">
-                                    <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center bg-white transition-all duration-300 ${
-                                        showActive || showDone ? 'border-[#444CE7] text-[#444CE7]' : 'border-slate-200 text-slate-400'
-                                    }`}>
-                                        {showDone ? (
-                                            <Check size={12} strokeWidth={3} className="text-[#444CE7]" />
-                                        ) : (
-                                            <div className={`w-2.5 h-2.5 bg-[#444CE7] rounded-full transition-all duration-300 ${showActive ? 'opacity-100' : 'opacity-0 scale-50'}`} />
-                                        )}
-                                    </div>
-                                    <span className={`text-[11px] mt-2 font-bold transition-all duration-300 ${showActive ? 'text-[#444CE7]' : 'text-slate-400'}`}>
-                                        {s.label}
-                                    </span>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-
-                {/* Body */}
-                <div className="p-8 flex-grow overflow-y-auto min-h-[350px] bg-slate-50/20 flex flex-col justify-center">
-                    {isSaving ? (
-                        /* Processing / Saving loading state matching reference image */
-                        <div className="flex flex-col items-center justify-center h-full min-h-[250px] animate-in fade-in duration-200 space-y-4">
-                            {/* Circular loader with document icon */}
-                            <div className="relative w-16 h-16 flex items-center justify-center">
-                                {/* Outer circle */}
-                                <div className="absolute inset-0 rounded-full border-[3px] border-slate-100" />
-                                {/* Spinning arc */}
-                                <div className="absolute inset-0 rounded-full border-[3px] border-t-[#444CE7] border-r-transparent border-b-transparent border-l-transparent animate-spin" />
-                                {/* Document icon */}
-                                <UploadCloud size={20} className="text-[#444CE7]" />
-                            </div>
-
-                            {/* Status message */}
-                            <div className="text-center space-y-1.5">
-                                <h4 className="text-sm font-bold text-slate-800">Processing your import...</h4>
-                                <p className="text-xs text-slate-400 font-semibold">This may take a moment. Please do not close this window.</p>
-                            </div>
-
-                            {/* Bouncing dots loading indicator */}
-                            <div className="flex gap-1.5 justify-center pt-2">
-                                <div className="w-2 h-2 bg-[#444CE7] rounded-full animate-bounce [animation-delay:-0.3s]" />
-                                <div className="w-2 h-2 bg-[#444CE7] rounded-full animate-bounce [animation-delay:-0.15s]" />
-                                <div className="w-2 h-2 bg-[#444CE7] rounded-full animate-bounce" />
-                            </div>
-                        </div>
-                    ) : (
-                        <>
-                            {step === 1 && (
-                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 h-full">
-                                    {/* Left Side */}
-                                    <div className="lg:col-span-7 space-y-5">
-                                        <div className="space-y-5">
-                                            <div>
-                                                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-3">Import Method</h4>
-                                                <div className="space-y-3">
-                                                    {/* Option 1: Sample Template (Selected) */}
-                                                    <div 
-                                                        onClick={() => setImportMethod('sample')}
-                                                        className={`border-2 rounded-md p-4 bg-white flex justify-between items-center shadow-sm relative cursor-pointer transition-all ${
-                                                            importMethod === 'sample' ? 'border-[#444CE7]' : 'border-slate-200 hover:border-slate-300'
-                                                        }`}
-                                                    >
-                                                        <div>
-                                                            <h5 className="text-sm font-bold text-slate-800">Use the sample template</h5>
-                                                            <p className="text-xs text-slate-400 font-medium mt-0.5">Download our pre-formatted file, fill it in, and upload.</p>
-                                                        </div>
-                                                        {importMethod === 'sample' && (
-                                                            <div className="w-5 h-5 bg-[#444CE7]/10 border border-[#444CE7]/20 rounded-full flex items-center justify-center text-[#444CE7] shrink-0 shadow-inner">
-                                                                <Check size={12} strokeWidth={3} />
-                                                            </div>
-                                                        )}
-                                                    </div>
-
-                                                    {/* Option 2: Another System (Unselected) */}
-                                                    <div 
-                                                        onClick={() => setImportMethod('another')}
-                                                        className={`border-2 rounded-md p-4 bg-white flex justify-between items-center shadow-sm relative cursor-pointer transition-all ${
-                                                            importMethod === 'another' ? 'border-[#444CE7]' : 'border-slate-200 hover:border-slate-300'
-                                                        }`}
-                                                    >
-                                                        <div>
-                                                            <h5 className="text-sm font-bold text-slate-800">Use a file from another system</h5>
-                                                            <p className="text-xs text-slate-400 font-medium mt-0.5">Upload any spreadsheet and map columns to CRM fields.</p>
-                                                        </div>
-                                                        {importMethod === 'another' && (
-                                                            <div className="w-5 h-5 bg-[#444CE7]/10 border border-[#444CE7]/20 rounded-full flex items-center justify-center text-[#444CE7] shrink-0 shadow-inner">
-                                                                <Check size={12} strokeWidth={3} />
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* Drag & Drop Box */}
-                                            <div 
-                                                onDragOver={(e) => e.preventDefault()}
-                                                onDrop={(e) => {
-                                                    e.preventDefault();
-                                                    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-                                                        handleFileDrop(e.dataTransfer.files[0]);
-                                                    }
-                                                }}
-                                                className={`border-2 border-dashed rounded-md p-8 flex flex-col items-center justify-center text-center transition-all ${
-                                                    file 
-                                                        ? 'border-emerald-300 bg-emerald-50/5 gap-4' 
-                                                        : 'border-indigo-200 bg-indigo-50/5 gap-3 hover:bg-indigo-50/10'
-                                                }`}
-                                            >
-                                                {file ? (
-                                                    <div className="flex flex-col items-center gap-4 animate-in fade-in duration-200 w-full">
-                                                        {/* File Doc Icon */}
-                                                        <div className="w-14 h-14 bg-emerald-100/60 rounded-xl flex items-center justify-center text-emerald-600 shadow-sm border border-emerald-200/50">
-                                                            <FileSpreadsheet size={24} />
-                                                        </div>
-                                                        
-                                                        {/* Filename and check */}
-                                                        <div className="flex items-center justify-center gap-2 max-w-full">
-                                                            <CheckCircle size={16} className="text-emerald-500 shrink-0" />
-                                                            <span className="text-sm font-bold text-slate-800 truncate px-1 max-w-[280px]" title={file.name}>
-                                                                {file.name}
-                                                            </span>
-                                                        </div>
-
-                                                        {/* File Size and status */}
-                                                        <p className="text-xs text-slate-400 font-semibold tracking-wide">
-                                                            {(file.size / 1024).toFixed(1)} KB · Ready to import
-                                                        </p>
-
-                                                        {/* Remove Button */}
-                                                        <button
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                setFile(null);
-                                                                setParsedData([]);
-                                                                if (fileInputRef.current) {
-                                                                    fileInputRef.current.value = "";
-                                                                }
-                                                            }}
-                                                            className="px-4 py-2 border border-rose-200 bg-rose-50/40 hover:bg-rose-50/70 text-rose-600 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer mt-1"
-                                                        >
-                                                            <Trash2 size={13} />
-                                                            Remove file
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <>
-                                                        <div className="w-12 h-12 bg-indigo-50 rounded-md flex items-center justify-center text-[#444CE7] shadow-sm border border-indigo-100">
-                                                            <UploadCloud size={24} />
-                                                        </div>
-                                                        <div>
-                                                            <p className="text-sm font-bold text-slate-700">Drag & drop your file here</p>
-                                                            <p className="text-xs text-slate-400 mt-1 font-medium">or click the button below to browse from your computer</p>
-                                                        </div>
-                                                        <button
-                                                            onClick={handleUploadClick}
-                                                            className="px-6 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-md font-bold text-xs shadow-md transition-all cursor-pointer mt-2"
-                                                        >
-                                                            Browse Files
-                                                        </button>
-                                                        <p className="text-[10px] text-slate-400 font-bold tracking-tight mt-2">Max file size: 10 MB. Accepted formats: .xlsx and .xls.</p>
-                                                    </>
-                                                )}
-                                                <input 
-                                                    type="file"
-                                                    ref={fileInputRef}
-                                                    onChange={handleFileChange}
-                                                    className="hidden"
-                                                    accept=".csv,.xlsx,.xls"
-                                                />
-                                            </div>
-                                        </div>
-
-                                        {/* Erase Empty Cells Checkbox */}
-                                        <label className="flex items-center gap-3 mt-4 cursor-pointer select-none">
-                                            <input 
-                                                type="checkbox"
-                                                checked={eraseEmptyCells}
-                                                onChange={(e) => setEraseEmptyCells(e.target.checked)}
-                                                className="rounded border-slate-300 text-[#444CE7] focus:ring-[#444CE7] cursor-pointer w-4 h-4"
-                                            />
-                                            <span className="text-sm font-bold text-slate-700 leading-none flex items-center gap-1.5">
-                                                Override the existing data.
-                                                <div className="relative group flex items-center">
-                                                    <Info size={14} className="text-slate-400 cursor-help hover:text-slate-600 transition-colors" />
-                                                    <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 hidden group-hover:block w-max max-w-xs bg-slate-800 text-white text-xs px-2 py-1.5 rounded shadow-lg z-10 whitespace-normal text-center font-normal">
-                                                        Checking this will override the employee's existing details if any.
-                                                        <div className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-slate-800"></div>
-                                                    </div>
-                                                </div>
-                                            </span>
-                                        </label>
-                                    </div>
-
-                                    {/* Right Side */}
-                                    <div className="lg:col-span-5 space-y-4">
-                                        {importMethod === 'sample' ? (
-                                            <>
-                                                {importOption === 'emergency' ? (
-                                                    <>
-                                                        {/* Select data for sample file - Manually Import */}
-                                                        <div className="border border-slate-200 rounded-lg bg-white overflow-hidden">
-                                                            <div className="px-5 py-4 border-b border-slate-100">
-                                                                <h4 className="text-sm font-bold text-slate-800">Select data for sample file</h4>
-                                                            </div>
-                                                            <div className="p-4 space-y-3">
-                                                                {/* All Employees */}
-                                                                <label className={`flex items-start gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${sampleDataType === 'all' ? 'border-[#444CE7] bg-indigo-50/30' : 'border-slate-200 hover:border-slate-300'}`}>
-                                                                    <input type="radio" name="sampleDataType" checked={sampleDataType === 'all'} onChange={() => setSampleDataType('all')} className="mt-0.5 w-4 h-4 accent-[#444CE7] shrink-0" />
-                                                                    <div>
-                                                                        <div className="text-sm font-semibold text-slate-800 leading-snug">All Employees - Update existing records</div>
-                                                                        <div className="text-xs text-slate-500 mt-0.5 font-medium">Includes the entire employees. Update existing records database in the sample file.</div>
-                                                                    </div>
-                                                                </label>
-                                                                {/* Filtered Only */}
-                                                                <label className={`flex items-start gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${sampleDataType === 'filtered' ? 'border-[#444CE7] bg-indigo-50/30' : 'border-slate-200 hover:border-slate-300'}`}>
-                                                                    <input type="radio" name="sampleDataType" checked={sampleDataType === 'filtered'} onChange={() => setSampleDataType('filtered')} className="mt-0.5 w-4 h-4 accent-[#444CE7] shrink-0" />
-                                                                    <div>
-                                                                        <div className="text-sm font-semibold text-slate-800 leading-snug">Filtered Only</div>
-                                                                        <div className="text-xs text-slate-500 mt-0.5 font-medium">Only includes records from your current filtered view.</div>
-                                                                    </div>
-                                                                </label>
-                                                                {/* Download Dummy Sample File */}
-                                                                <label className={`flex items-start gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${sampleDataType === 'dummy' ? 'border-[#444CE7] bg-indigo-50/30' : 'border-slate-200 hover:border-slate-300'}`}>
-                                                                    <input type="radio" name="sampleDataType" checked={sampleDataType === 'dummy'} onChange={() => setSampleDataType('dummy')} className="mt-0.5 w-4 h-4 accent-[#444CE7] shrink-0" />
-                                                                    <div>
-                                                                        <div className="text-sm font-semibold text-slate-800 leading-snug">Download Dummy Sample File</div>
-                                                                        <div className="text-xs text-slate-500 mt-0.5 font-medium">User needs to prepare data manually with this option.</div>
-                                                                    </div>
-                                                                </label>
-                                                            </div>
-                                                            <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
-                                                                <span className="text-xs text-slate-500 font-medium">Template will be generated with ready-to-use data.</span>
-                                                                <button
-                                                                    onClick={handleDownloadSample}
-                                                                    className="flex items-center gap-2 px-4 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-md text-xs font-bold transition-all shadow-sm shrink-0"
-                                                                >
-                                                                    <Download size={13} /> Download a Sample File
-                                                                </button>
-                                                            </div>
-                                                        </div>
-
-                                                        {/* Instructions Card */}
-                                                        <div className="border border-slate-200 rounded-lg p-5 space-y-4 bg-white">
-                                                            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Instructions</h4>
-                                                            <ul className="space-y-2.5 pl-1">
-                                                                <li className="flex items-start gap-2.5 text-xs text-[#444CE7] font-medium leading-relaxed">
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-1.5" />
-                                                                    <span>Existing employee details can be updated through this import.</span>
-                                                                </li>
-                                                                <li className="flex items-start gap-2.5 text-xs text-slate-500 font-medium leading-relaxed">
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0 mt-1.5" />
-                                                                    <span>You can keep only the columns that need to be updated. Remove other columns from the file before importing.</span>
-                                                                </li>
-                                                                <li className="flex items-start gap-2.5 text-xs text-slate-500 font-medium leading-relaxed">
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0 mt-1.5" />
-                                                                    <span>Ensure to follow correct data types for each column.</span>
-                                                                </li>
-                                                                <li className="flex items-start gap-2.5 text-xs text-slate-500 font-medium leading-relaxed">
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0 mt-1.5" />
-                                                                    <span>Leaving a cell blank in the import file, you can either erase an existing employee detail from the system or leave the data in the system unchanged. You can not leave a cell blank for the mandatory columns.</span>
-                                                                </li>
-                                                            </ul>
-                                                        </div>
-
-                                                        {/* Erase existing data section */}
-                                                        <div className="border border-slate-200 rounded-lg p-4 bg-white">
-                                                            <div className="font-semibold text-sm text-slate-800 mb-0.5">Erase existing data if cell value is empty</div>
-                                                            <div className="text-xs text-slate-500 font-medium">(Possible for optional columns only)</div>
-                                                        </div>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        {/* Sample Download Card */}
-                                                        <div className="border border-indigo-100 bg-indigo-50/10 rounded-md p-4 flex items-center gap-4">
-                                                            <div className="w-10 h-10 bg-[#444CE7] rounded-md flex items-center justify-center text-white shrink-0 shadow-md shadow-[#444CE7]/10">
-                                                                <FileSpreadsheet size={20} />
-                                                            </div>
-                                                            <div className="flex-grow">
-                                                                <h5 className="text-xs font-bold text-slate-800">Sample Template</h5>
-                                                                <p className="text-[10px] text-slate-400 font-medium">Pre-formatted Excel file</p>
-                                                            </div>
-                                                            <button 
-                                                                onClick={handleDownloadSample}
-                                                                className="px-4 py-2 bg-white hover:bg-slate-50 text-[#444CE7] border border-indigo-200 rounded-md text-[10px] font-bold transition-all shrink-0 shadow-sm"
-                                                            >
-                                                                Download Template
-                                                            </button>
-                                                        </div>
-
-                                                        {/* Instructions Card */}
-                                                        <div className="border border-slate-200 rounded-md p-5 space-y-4 bg-white">
-                                                            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Instructions</h4>
-                                                            <ul className="space-y-3 pl-1">
-                                                                <li className="flex items-start gap-3 text-xs text-slate-500 font-medium leading-relaxed">
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-2" />
-                                                                    <span>Do not change the column names provided in the sample Excel template.</span>
-                                                                </li>
-                                                                <li className="flex items-start gap-3 text-xs text-slate-500 font-medium leading-relaxed">
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-2" />
-                                                                    <span>Columns indicated in <span className="text-rose-500 font-bold">red color</span> are mandatory fields.</span>
-                                                                </li>
-                                                                {importOption === 'new' && (
-                                                                    <li className="flex items-start gap-3 text-xs text-slate-500 font-medium leading-relaxed">
-                                                                        <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-2" />
-                                                                        <span>Existing employee details can be updated through this import.</span>
-                                                                    </li>
-                                                                )}
-                                                                <li className="flex items-start gap-3 text-xs text-slate-500 font-medium leading-relaxed">
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-2" />
-                                                                    <span>Once the import is complete, verify that the data has been accurately imported. Cross-check a few records to ensure consistency.</span>
-                                                                </li>
-                                                            </ul>
-                                                        </div>
-                                                    </>
-                                                )}
-                                            </>
-                                        ) : (
-                                            <>
-                                                {/* Instructions Card for Another System */}
-                                                <div className="border border-slate-200 rounded-md p-5 space-y-4 bg-white">
-                                                    <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Instructions</h4>
-                                                    <ul className="space-y-3.5 pl-1">
-                                                        <li className="flex items-start gap-3 text-xs text-slate-500 font-medium leading-relaxed">
-                                                            <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-2" />
-                                                            <span>
-                                                                For Employees, the following fields are mandatory: <span className="font-semibold text-slate-700">Employee Code, Employee Name, Business Unit, Salary Structure, Annual CTC (₹), Effective From, Arrears Payout Month, PAN Number, Aadhaar Number, Tax Regime, Total Gross (Annual), Total CTC (Annual), Total Net Pay (Annual), Salary Pay Mode, Account Number, IFSC Code, Bank Name, Branch, and Appraisal Month.</span> Make sure your file has columns that can be mapped to these fields.
-                                                            </span>
-                                                        </li>
-                                                        <li className="flex items-start gap-3 text-xs text-slate-500 font-medium leading-relaxed">
-                                                            <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-2" />
-                                                            <span>Map each column from your file to the corresponding field in CollabCRM. Unmapped columns will be ignored during import.</span>
-                                                        </li>
-                                                        <li className="flex items-start gap-3 text-xs text-slate-500 font-medium leading-relaxed">
-                                                            <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-2" />
-                                                            <span>Use "Apply Auto Mapping" to let the system automatically detect and map columns based on their names.</span>
-                                                        </li>
-                                                        <li className="flex items-start gap-3 text-xs text-slate-500 font-medium leading-relaxed">
-                                                            <span className="w-1.5 h-1.5 rounded-full bg-[#444CE7] shrink-0 mt-2" />
-                                                            <span>Once all mandatory fields are mapped, you can proceed with the import. The system will validate data against field types.</span>
-                                                        </li>
-                                                    </ul>
-                                                    
-                                                    {/* Download Sample File */}
-                                                    <div className="pt-3 border-t border-slate-100 flex flex-col gap-2">
-                                                        <span className="text-[11px] font-bold text-slate-400">Need a reference example?</span>
-                                                        <button 
-                                                            onClick={handleDownloadSample}
-                                                            className="w-full py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-md text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
-                                                        >
-                                                            <Download size={14} /> Download Sample File
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </>
-                                        )}
-
-
-                                    </div>
-                                </div>
-                            )}
-
-                            {isAnother && step === 2 && (
-                                <div className="w-full flex gap-6 min-h-[450px]">
-                                    {/* Left: Table */}
-                                    <div className="flex-1 flex flex-col bg-white border border-slate-200 rounded-lg shadow-sm">
-                                        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                                            <div className="flex items-center gap-4">
-                                                <h4 className="text-[15px] font-bold text-slate-800">Review Data Mapping</h4>
-                                                <span className="text-xs text-slate-500 font-medium mt-0.5">68 of 68 Columns mapped</span>
-                                                <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 ml-4 cursor-pointer">
-                                                    <input type="checkbox" defaultChecked className="w-4 h-4 rounded border-slate-300 text-[#444CE7] focus:ring-[#444CE7]" />
-                                                    Include custom fields in mapping
-                                                </label>
-                                            </div>
-                                            <div className="flex items-center gap-4 text-xs font-semibold">
-                                                <span className="flex items-center gap-1.5 text-slate-600"><span className="w-2 h-2 rounded-full bg-emerald-500"></span> Mapped</span>
-                                                <span className="flex items-center gap-1.5 text-slate-600"><span className="w-2 h-2 rounded-full bg-amber-500"></span> Unmapped</span>
-                                                <span className="flex items-center gap-1.5 text-slate-600"><span className="w-2 h-2 rounded-full bg-blue-500"></span> Custom Field</span>
-                                            </div>
-                                        </div>
-                                        <div className="flex-1 overflow-auto p-4">
-                                            <table className="w-full text-sm text-left">
-                                                <thead>
-                                                    <tr className="text-xs font-bold text-slate-400 border-b border-slate-100">
-                                                        <th className="pb-3 w-16 px-4 font-semibold uppercase">No.</th>
-                                                        <th className="pb-3 w-1/3 font-semibold uppercase">Column in File</th>
-                                                        <th className="pb-3 w-1/3 font-semibold uppercase">Field in CollabCRM</th>
-                                                        <th className="pb-3 font-semibold uppercase">Field Type</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody className="divide-y divide-slate-50">
-                                                    {[
-                                                        { no: '01', col: 'Business unit', field: 'Business unit', type: 'Textbox' },
-                                                        { no: '02', col: 'Employee code', field: 'Employee code', type: 'Textbox' },
-                                                        { no: '03', col: 'First name', field: 'First name', type: 'Textbox' },
-                                                        { no: '04', col: 'Middle name', field: 'Middle name', type: 'Textbox' },
-                                                        { no: '05', col: 'Last name', field: 'Last name', type: 'Textbox' },
-                                                        { no: '06', col: 'Gender', field: 'Gender', type: 'Textbox' },
-                                                        { no: '07', col: 'Date of birth', field: 'Date of birth', type: 'Date' }
-                                                    ].map((item, idx) => (
-                                                        <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
-                                                            <td className="py-3 px-4 text-slate-400 font-medium">{item.no}</td>
-                                                            <td className="py-3">
-                                                                <div className="flex items-center gap-2">
-                                                                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></div>
-                                                                    <span className="font-semibold text-slate-700">{item.col}</span>
-                                                                </div>
-                                                            </td>
-                                                            <td className="py-3 pr-4">
-                                                                <div className="border border-slate-200 rounded-md px-3 py-1.5 flex justify-between items-center bg-white w-full max-w-[220px]">
-                                                                    <span className="font-semibold text-slate-700 text-[13px]">{item.field} <span className="text-red-500">*</span></span>
-                                                                    <ChevronDown size={14} className="text-slate-400" />
-                                                                </div>
-                                                            </td>
-                                                            <td className="py-3">
-                                                                <div className="flex gap-2 items-center">
-                                                                    <span className="px-3 py-1 rounded-md bg-blue-50 text-[#444CE7] font-bold text-xs border border-blue-100">{item.type}</span>
-                                                                    {item.type === 'Date' && (
-                                                                        <div className="border border-slate-200 rounded-md px-3 py-1.5 flex justify-between items-center bg-white min-w-[120px]">
-                                                                            <span className="font-semibold text-slate-700 text-xs">DD/MM/YYYY (02/...</span>
-                                                                            <ChevronDown size={14} className="text-slate-400" />
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                    {/* Right: Status Cards */}
-                                    <div className="w-[300px] flex flex-col gap-4">
-                                        <div className="bg-[#4F46E5] rounded-xl p-5 text-white shadow-md relative overflow-hidden">
-                                            <div className="text-[11px] font-bold text-indigo-100 mb-1 tracking-wide">Mapping Progress</div>
-                                            <div className="flex items-baseline gap-1 font-black text-3xl mb-2">
-                                                58<span className="text-lg text-indigo-200">/ 58</span>
-                                            </div>
-                                            <div className="text-[11px] font-medium text-indigo-100 mb-4 tracking-wide">Columns mapped</div>
-                                            <div className="w-full bg-indigo-900/40 rounded-full h-1.5 mb-1.5">
-                                                <div className="bg-white h-1.5 rounded-full" style={{ width: '100%' }}></div>
-                                            </div>
-                                            <div className="text-[10px] font-bold text-right text-indigo-100">100% complete</div>
-                                        </div>
-                                        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                                            <div className="flex justify-between items-center mb-4">
-                                                <div className="text-sm font-bold text-slate-800">Mandatory Fields</div>
-                                                <div className="px-2 py-0.5 bg-emerald-50 text-emerald-600 text-[10px] font-bold rounded-full border border-emerald-100">0 Missing</div>
-                                            </div>
-                                            <div className="border border-emerald-100 bg-emerald-50/50 rounded-lg p-5 flex flex-col items-center text-center gap-3 border-dashed">
-                                                <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 shadow-sm shadow-emerald-200/50">
-                                                    <Check size={20} strokeWidth={3} />
-                                                </div>
-                                                <div>
-                                                    <div className="text-sm font-bold text-emerald-800 mb-1">All Mapped!</div>
-                                                    <div className="text-[11px] leading-relaxed text-slate-500 font-medium">All mandatory CRM fields are covered. You're ready to import.</div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {showResultsStep && (
-                                <div className="w-full space-y-6 animate-in fade-in duration-300">
-                                    {/* Alert Banner */}
-                                    {failureCount > 0 ? (
-                                        <div className="w-full bg-amber-50/50 border border-amber-200 rounded-md p-4 flex items-center gap-3.5 shadow-sm">
-                                            <div className="p-1 bg-amber-100 rounded-full text-amber-600 shrink-0">
-                                                <Info size={18} />
-                                            </div>
-                                            <div className="text-sm font-semibold text-amber-800">
-                                                Some records failed to import. Please review and correct them.
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div className="w-full bg-emerald-50/50 border border-emerald-200 rounded-md p-4 flex items-center gap-3.5 shadow-sm">
-                                            <div className="p-1 bg-emerald-100 rounded-full text-emerald-600 shrink-0">
-                                                <CheckCircle size={18} />
-                                            </div>
-                                            <div className="text-sm font-semibold text-emerald-800">
-                                                All records imported successfully!
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Summary Cards */}
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        {/* Success Card */}
-                                        <div className="border border-slate-200 bg-white rounded-md p-6 flex items-center gap-5 shadow-sm">
-                                            <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center text-emerald-600 border border-emerald-100/50 shrink-0">
-                                                <Check size={28} strokeWidth={3} />
-                                            </div>
-                                            <div className="text-sm font-bold text-slate-700 leading-tight">
-                                                {successCount} record(s) imported successfully.
-                                            </div>
-                                        </div>
-
-                                        {/* Failure Card */}
-                                        <div className="border border-slate-200 bg-white rounded-md p-6 flex flex-col justify-center gap-3 shadow-sm min-h-[110px]">
-                                            <div className="flex items-center gap-5">
-                                                <div className="w-16 h-16 bg-rose-50 rounded-full flex items-center justify-center text-rose-600 border border-rose-100/50 shrink-0">
-                                                    <X size={28} strokeWidth={3} />
-                                                </div>
-                                                <div className="text-sm font-bold text-slate-700 leading-tight">
-                                                    {failureCount} record(s) failed to import.
-                                                </div>
-                                            </div>
-                                            {failureCount > 0 && (
-                                                <div className="pl-21">
-                                                    <button
-                                                        onClick={handleDownloadFailedRecords}
-                                                        className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-md text-xs transition-all flex items-center gap-2 mt-1 cursor-pointer"
-                                                    >
-                                                        <Download size={14} /> Download Failed Records
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                        </>
-                    )}
-                </div>
-
-                {/* Footer */}
-                {/* Footer */}
-                {!isSaving && (
-                    <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-between items-center gap-3">
-                        <div className="flex gap-3">
-                            {isAnother && step === 2 && (
-                                <>
-                                    <button className="px-4 py-2 bg-transparent text-[#444CE7] font-bold rounded-md text-sm hover:bg-[#EEF2FF] transition-colors border border-transparent hover:border-[#444CE7]/20">
-                                        Reset Field Mapping
-                                    </button>
-                                    <button className="px-4 py-2 bg-[#444CE7] text-white font-bold rounded-md text-sm hover:bg-[#3538CD] transition-colors shadow-sm">
-                                        Apply Auto Mapping
-                                    </button>
-                                </>
-                            )}
-                        </div>
-                        <div className="flex gap-3">
-                            {step === 1 && (
-                                <button
-                                    onClick={() => isAnother ? setStep(2) : handleImport()}
-                                    disabled={!file}
-                                    className="px-8 py-2.5 bg-[#444CE7] hover:bg-[#3538CD] text-white font-bold rounded-md transition-all text-sm shadow-md disabled:opacity-50 disabled:cursor-not-allowed animate-in fade-in cursor-pointer"
-                                >
-                                    Import
-                                </button>
-                            )}
-
-                            {isAnother && step === 2 && (
-                                <>
-                                    <button
-                                        onClick={() => setStep(1)}
-                                        className="px-6 py-2.5 bg-transparent text-[#444CE7] font-bold rounded-md text-sm hover:bg-[#EEF2FF] transition-colors border border-transparent hover:border-[#444CE7]/20"
-                                    >
-                                        Go Back
-                                    </button>
-                                    <button
-                                        onClick={handleImport}
-                                        className="px-8 py-2.5 bg-[#444CE7] hover:bg-[#3538CD] text-white font-bold rounded-md transition-all text-sm shadow-md animate-in fade-in cursor-pointer"
-                                    >
-                                        Import Employees
-                                    </button>
-                                </>
-                            )}
-
-                            {showResultsStep && (
-                                <button
-                                    onClick={onClose}
-                                    className="px-8 py-2.5 bg-[#444CE7] hover:bg-[#3538CD] text-white font-bold rounded-md transition-all text-sm shadow-md animate-in fade-in cursor-pointer"
-                                >
-                                    Done
-                                </button>
-                            )}
-                        </div>
-                    </div>
+            {/* Footer */}
+            <div className="px-7 py-3.5 border-t border-[#EAECF0] bg-[#F9FAFB] flex justify-end items-center gap-3 shrink-0">
+                {!showResultsStep ? (
+                    <button
+                        type="button"
+                        onClick={handleImport}
+                        disabled={!file}
+                        className={`px-5 py-2 rounded-lg font-medium text-[13px] transition-colors ${
+                            file
+                                ? 'bg-[#444CE7] hover:bg-[#3538CD] text-white cursor-pointer'
+                                : 'bg-[#C7D7FE] text-white cursor-not-allowed'
+                        }`}
+                    >
+                        {importCtaLabel}
+                    </button>
+                ) : (
+                    <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={onClose}
+                        className={`px-5 py-2 rounded-lg font-medium text-[13px] transition-colors ${
+                            isSaving
+                                ? 'bg-[#C7D7FE] text-white cursor-not-allowed'
+                                : 'bg-[#444CE7] hover:bg-[#3538CD] text-white cursor-pointer'
+                        }`}
+                    >
+                        Done
+                    </button>
                 )}
+            </div>
         </div>
     );
 };

@@ -257,6 +257,14 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
     const [tdsState, setTdsState] = useState('');
     const [tdsTownCity, setTdsTownCity] = useState('');
     const [tdsZipCode, setTdsZipCode] = useState('');
+    // Company name and Deductor Details (Form 24Q deductor block)
+    const [tdsCompanyName, setTdsCompanyName] = useState('');
+    const [deductorName, setDeductorName] = useState('');
+    const [deductorBranch, setDeductorBranch] = useState('');
+    const [deductorAddressChange, setDeductorAddressChange] = useState('');
+    const [deductorStdCode, setDeductorStdCode] = useState('');
+    const [deductorPhone, setDeductorPhone] = useState('');
+    const [deductorEmail, setDeductorEmail] = useState('');
     const allCountries: ICountry[] = Country.getAllCountries();
     const tdsStatesForCountry: IState[] = tdsCountry ? State.getStatesOfCountry(tdsCountry) : [];
 
@@ -449,6 +457,13 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                 setRespEmail(config.respEmail ?? 'rajesh.k@techflow.com');
                 setRespMobile(config.respMobile ?? '');
                 setRespPan(config.respPan ?? '');
+                setTdsCompanyName(config.companyName ?? selectedTarget.replace('bu:', ''));
+                setDeductorName(config.deductorName ?? '');
+                setDeductorBranch(config.deductorBranch ?? '');
+                setDeductorAddressChange(config.deductorAddressChange ?? '');
+                setDeductorStdCode(config.deductorStdCode ?? '');
+                setDeductorPhone(config.deductorPhone ?? '');
+                setDeductorEmail(config.deductorEmail ?? '');
                 if (config.address !== undefined) {
                     savedTdsHasAddress = true;
                     setTdsAddress(config.address ?? '');
@@ -468,6 +483,9 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                 setRespEmail('rajesh.k@techflow.com');
                 setRespMobile('');
                 setRespPan('');
+                setTdsCompanyName(selectedTarget.replace('bu:', ''));
+                setDeductorName(''); setDeductorBranch(''); setDeductorAddressChange('');
+                setDeductorStdCode(''); setDeductorPhone(''); setDeductorEmail('');
             }
 
             // Auto-populate PAN, TAN, GST & Address from Organization Tax Details
@@ -571,16 +589,74 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
         };
 
     const handleEditTds = () => {
-        setBackupTds({ enableTds, financialYear, tdsEffectiveFrom, defaultRegime, respName, respDesg, respFatherName, respEmail, respMobile, respPan, tdsAddress, tdsCountry, tdsState, tdsTownCity, tdsZipCode });
+        setBackupTds({
+            enableTds, financialYear, tdsEffectiveFrom, defaultRegime, respName, respDesg, respFatherName, respEmail, respMobile, respPan, tdsAddress, tdsCountry, tdsState, tdsTownCity, tdsZipCode,
+            tdsCompanyName, deductorName, deductorBranch, deductorAddressChange, deductorStdCode, deductorPhone, deductorEmail,
+        });
         setIsEditingTds(true);
     };
 
+    // ---- TDS validation: mandatory fields and basic formats ----
+    const [tdsErrors, setTdsErrors] = useState<Record<string, string>>({});
+    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+
+    const validateTds = (): Record<string, string> => {
+        const e: Record<string, string> = {};
+        const req = (key: string, val: string, label: string) => { if (!String(val || '').trim()) e[key] = `${label} is required`; };
+        req('financialYear', financialYear, 'Financial Year');
+        req('companyName', tdsCompanyName, 'Company Name');
+        if (!tan) e.tan = 'TAN Number is not set in Organization Tax Details';
+        if (!orgPanNumber) e.orgPan = 'PAN Number is not set in Organization Tax Details';
+        if (!orgGstin) e.orgGst = 'GST Number is not set in Organization Tax Details';
+        req('deductorName', deductorName, 'Name');
+        req('address', tdsAddress, 'Address');
+        req('country', tdsCountry, 'Country');
+        req('state', tdsState, 'State');
+        req('townCity', tdsTownCity, 'Town/City');
+        req('zipCode', tdsZipCode, 'Zip/Postal Code');
+        req('addressChange', deductorAddressChange, 'Address Change');
+        req('deductorPhone', deductorPhone, 'Phone Number');
+        if (deductorPhone && deductorPhone.length < 6) e.deductorPhone = 'Enter a valid phone number';
+        req('deductorEmail', deductorEmail, 'Email Address');
+        if (deductorEmail && !EMAIL_RE.test(deductorEmail)) e.deductorEmail = 'Enter a valid email address';
+        req('respName', respName, 'Full Name');
+        req('respDesg', respDesg, 'Designation');
+        req('respFatherName', respFatherName, "Father's Name");
+        req('respEmail', respEmail, 'Email');
+        if (respEmail && !EMAIL_RE.test(respEmail)) e.respEmail = 'Enter a valid email address';
+        req('respMobile', respMobile, 'Mobile Number');
+        if (respMobile && respMobile.length !== 10) e.respMobile = 'Mobile Number must be 10 digits';
+        req('respPan', respPan, 'PAN Number');
+        if (respPan && !PAN_RE.test(respPan)) e.respPan = 'Enter a valid PAN (e.g. ABCDE1234F)';
+        return e;
+    };
+
+    // Once errors are shown, keep them in step with what the user types.
+    useEffect(() => {
+        if (Object.keys(tdsErrors).length > 0) setTdsErrors(validateTds());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [financialYear, tdsCompanyName, tan, orgPanNumber, orgGstin, deductorName, tdsAddress, tdsCountry, tdsState, tdsTownCity, tdsZipCode,
+        deductorAddressChange, deductorPhone, deductorEmail, respName, respDesg, respFatherName, respEmail, respMobile, respPan]);
+
+    const tdsErrCls = (key: string) => (tdsErrors[key] ? ' !border-rose-400 ring-2 ring-rose-500/10' : '');
+    const TdsFieldError: React.FC<{ k: string }> = ({ k }) =>
+        tdsErrors[k] ? <p data-tds-error="true" className="text-[11px] font-semibold text-rose-600 mt-1.5">{tdsErrors[k]}</p> : null;
+
     const handleSaveTds = async () => {
+        const errs = validateTds();
+        if (Object.keys(errs).length > 0) {
+            setTdsErrors(errs);
+            setTimeout(() => document.querySelector('[data-tds-error="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+            return;
+        }
+        setTdsErrors({});
         try {
             const nowIso = new Date().toISOString();
             const configValue = {
                 enableTds, financialYear, tdsEffectiveFrom, defaultRegime, respName, respDesg, respFatherName, respEmail, respMobile, respPan,
-                address: tdsAddress, country: tdsCountry, state: tdsState, townCity: tdsTownCity, zipCode: tdsZipCode
+                address: tdsAddress, country: tdsCountry, state: tdsState, townCity: tdsTownCity, zipCode: tdsZipCode,
+                companyName: tdsCompanyName, deductorName, deductorBranch, deductorAddressChange, deductorStdCode, deductorPhone, deductorEmail,
             };
             const { error } = await supabase.from('operational_config').upsert({ config_key: `tds_settings:${selectedTarget}`, config_value: configValue, updated_at: nowIso }, { onConflict: 'config_key' });
             if (error) throw error;
@@ -593,6 +669,7 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                 previousFields: loadedTdsSnapshotRef.current?.fields,
                 nextFields,
                 nowIso,
+                versionOnFieldChange: true,
             });
             loadedTdsSnapshotRef.current = { effectiveFrom: tdsEffectiveFrom || DEFAULT_EFFECTIVE_FROM, fields: nextFields };
             setIsEditingTds(false);
@@ -608,7 +685,10 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
             setEnableTds(backupTds.enableTds); setFinancialYear(backupTds.financialYear); setTdsEffectiveFrom(backupTds.tdsEffectiveFrom || '2023-01-01'); setDefaultRegime(backupTds.defaultRegime); setRespName(backupTds.respName); setRespDesg(backupTds.respDesg); setRespFatherName(backupTds.respFatherName); setRespEmail(backupTds.respEmail);
             setRespMobile(backupTds.respMobile); setRespPan(backupTds.respPan);
             setTdsAddress(backupTds.tdsAddress); setTdsCountry(backupTds.tdsCountry); setTdsState(backupTds.tdsState); setTdsTownCity(backupTds.tdsTownCity); setTdsZipCode(backupTds.tdsZipCode);
+            setTdsCompanyName(backupTds.tdsCompanyName); setDeductorName(backupTds.deductorName); setDeductorBranch(backupTds.deductorBranch);
+            setDeductorAddressChange(backupTds.deductorAddressChange); setDeductorStdCode(backupTds.deductorStdCode); setDeductorPhone(backupTds.deductorPhone); setDeductorEmail(backupTds.deductorEmail);
         }
+        setTdsErrors({});
         setIsEditingTds(false);
         if (drawerSection === 'tds') onClose?.();
     };
@@ -1369,7 +1449,7 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                             value={financialYear}
                                                             onChange={e => setFinancialYear(e.target.value)}
                                                             disabled={!isEditingTds}
-                                                            className="w-full pl-5 pr-10 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 appearance-none cursor-pointer"
+                                                            className={`w-full pl-5 pr-10 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 appearance-none cursor-pointer${tdsErrCls('financialYear')}`}
                                                         >
                                                             <option value="">Select Financial Year...</option>
                                                             {FINANCIAL_YEARS.map(fy => (
@@ -1378,32 +1458,72 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                         </select>
                                                         <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
                                                     </div>
+                                                        <TdsFieldError k="financialYear" />
                                                 </div>
                                                 <div>
-                                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">Effective From <span className="text-rose-500">*</span></label>
+                                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">Company Name <span className="text-rose-500">*</span></label>
                                                     <input
-                                                        type="date"
-                                                        value={tdsEffectiveFrom}
-                                                        onChange={e => setTdsEffectiveFrom(e.target.value)}
+                                                        type="text"
+                                                        value={tdsCompanyName}
+                                                        onChange={e => setTdsCompanyName(e.target.value.slice(0, 150))}
                                                         disabled={!isEditingTds}
-                                                        className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70"
+                                                        maxLength={150}
+                                                        placeholder="Enter company name"
+                                                        className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70${tdsErrCls('companyName')}`}
                                                     />
+                                                    <TdsFieldError k="companyName" />
                                                 </div>
                                                 <div>
                                                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">TAN Number <span className="text-rose-500">*</span></label>
-                                                    <input type="text" value={tan} disabled className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-800 uppercase transition-all placeholder:normal-case opacity-70 cursor-not-allowed" placeholder="Not set in Organization Tax Details" />
+                                                    <input type="text" value={tan} disabled className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-800 uppercase transition-all placeholder:normal-case opacity-70 cursor-not-allowed${tdsErrCls('tan')}`} placeholder="Not set in Organization Tax Details" />
+                                                    <TdsFieldError k="tan" />
                                                 </div>
                                                 <div>
-                                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">PAN Number</label>
-                                                    <input type="text" value={orgPanNumber} disabled className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-800 uppercase transition-all placeholder:normal-case opacity-70 cursor-not-allowed" placeholder="Not set in Organization Tax Details" />
+                                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">PAN Number <span className="text-rose-500">*</span></label>
+                                                    <input type="text" value={orgPanNumber} disabled className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-800 uppercase transition-all placeholder:normal-case opacity-70 cursor-not-allowed${tdsErrCls('orgPan')}`} placeholder="Not set in Organization Tax Details" />
+                                                    <TdsFieldError k="orgPan" />
                                                 </div>
                                                 <div>
-                                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">GST Number</label>
-                                                    <input type="text" value={orgGstin} disabled className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-800 uppercase transition-all placeholder:normal-case opacity-70 cursor-not-allowed" placeholder="Not set in Organization Tax Details" />
+                                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">GST Number <span className="text-rose-500">*</span></label>
+                                                    <input type="text" value={orgGstin} disabled className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-800 uppercase transition-all placeholder:normal-case opacity-70 cursor-not-allowed${tdsErrCls('orgGst')}`} placeholder="Not set in Organization Tax Details" />
+                                                    <TdsFieldError k="orgGst" />
                                                 </div>
                                             </div>
 
                                             <div className="pt-8 border-t border-slate-300 space-y-8">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                                                        <Building2 size={18} strokeWidth={2.5} />
+                                                    </div>
+                                                    <h4 className="text-xs font-black text-slate-800 uppercase tracking-widest">Deductor Details <span className="text-rose-500">*</span></h4>
+                                                </div>
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                                    <div>
+                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">Name <span className="text-rose-500">*</span></label>
+                                                        <input
+                                                            type="text"
+                                                            value={deductorName}
+                                                            onChange={e => setDeductorName(e.target.value.slice(0, 150))}
+                                                            disabled={!isEditingTds}
+                                                            maxLength={150}
+                                                            placeholder="Enter deductor name"
+                                                            className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70${tdsErrCls('deductorName')}`}
+                                                        />
+                                                        <TdsFieldError k="deductorName" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">Branch</label>
+                                                        <input
+                                                            type="text"
+                                                            value={deductorBranch}
+                                                            onChange={e => setDeductorBranch(e.target.value.slice(0, 100))}
+                                                            disabled={!isEditingTds}
+                                                            maxLength={100}
+                                                            placeholder="Enter branch"
+                                                            className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70"
+                                                        />
+                                                    </div>
+                                                </div>
                                                 <div>
                                                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">Address <span className="text-rose-500">*</span></label>
                                                     <input
@@ -1413,8 +1533,9 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                         disabled={!isEditingTds}
                                                         maxLength={255}
                                                         placeholder="Enter address"
-                                                        className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70"
+                                                        className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70${tdsErrCls('address')}`}
                                                     />
+                                                    <TdsFieldError k="address" />
                                                 </div>
                                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                                     <div>
@@ -1424,7 +1545,7 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                                 value={tdsCountry}
                                                                 onChange={e => { setTdsCountry(e.target.value); setTdsState(''); }}
                                                                 disabled={!isEditingTds}
-                                                                className="w-full pl-5 pr-10 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 appearance-none cursor-pointer"
+                                                                className={`w-full pl-5 pr-10 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 appearance-none cursor-pointer${tdsErrCls('country')}`}
                                                             >
                                                                 <option value="">Select Country</option>
                                                                 {allCountries.map(c => (
@@ -1433,6 +1554,7 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                             </select>
                                                             <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
                                                         </div>
+                                                            <TdsFieldError k="country" />
                                                     </div>
                                                     <div>
                                                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">State <span className="text-rose-500">*</span></label>
@@ -1441,7 +1563,7 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                                 value={tdsState}
                                                                 onChange={e => setTdsState(e.target.value)}
                                                                 disabled={!isEditingTds || !tdsCountry}
-                                                                className="w-full pl-5 pr-10 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 appearance-none cursor-pointer"
+                                                                className={`w-full pl-5 pr-10 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 appearance-none cursor-pointer${tdsErrCls('state')}`}
                                                             >
                                                                 <option value="">Select State</option>
                                                                 {tdsStatesForCountry.map(s => (
@@ -1450,6 +1572,7 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                             </select>
                                                             <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
                                                         </div>
+                                                            <TdsFieldError k="state" />
                                                     </div>
                                                 </div>
                                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -1461,8 +1584,9 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                             onChange={e => setTdsTownCity(e.target.value)}
                                                             disabled={!isEditingTds}
                                                             placeholder="Enter town/city"
-                                                            className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70"
+                                                            className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70${tdsErrCls('townCity')}`}
                                                         />
+                                                        <TdsFieldError k="townCity" />
                                                     </div>
                                                     <div>
                                                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">Zip/Postal Code <span className="text-rose-500">*</span></label>
@@ -1473,8 +1597,70 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                             onChange={e => setTdsZipCode(e.target.value.replace(/\D/g, ''))}
                                                             disabled={!isEditingTds}
                                                             placeholder="Enter zip/postal code"
+                                                            className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70${tdsErrCls('zipCode')}`}
+                                                        />
+                                                        <TdsFieldError k="zipCode" />
+                                                    </div>
+                                                </div>
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                                    <div>
+                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">Address Change <span className="text-rose-500">*</span></label>
+                                                        <div className="relative group">
+                                                            <select
+                                                                value={deductorAddressChange}
+                                                                onChange={e => setDeductorAddressChange(e.target.value)}
+                                                                disabled={!isEditingTds}
+                                                                className={`w-full pl-5 pr-10 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 appearance-none cursor-pointer${tdsErrCls('addressChange')}`}
+                                                            >
+                                                                <option value="">Select</option>
+                                                                <option value="Yes">Yes</option>
+                                                                <option value="No">No</option>
+                                                            </select>
+                                                            <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+                                                        </div>
+                                                            <TdsFieldError k="addressChange" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">STD Code</label>
+                                                        <input
+                                                            type="text"
+                                                            inputMode="numeric"
+                                                            value={deductorStdCode}
+                                                            onChange={e => setDeductorStdCode(e.target.value.replace(/\D/g, '').slice(0, 5))}
+                                                            disabled={!isEditingTds}
+                                                            maxLength={5}
+                                                            placeholder="e.g. 079"
                                                             className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70"
                                                         />
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">Phone Number <span className="text-rose-500">*</span></label>
+                                                        <input
+                                                            type="text"
+                                                            inputMode="numeric"
+                                                            value={deductorPhone}
+                                                            onChange={e => setDeductorPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                                            disabled={!isEditingTds}
+                                                            maxLength={10}
+                                                            placeholder="Enter phone number"
+                                                            className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70${tdsErrCls('deductorPhone')}`}
+                                                        />
+                                                        <TdsFieldError k="deductorPhone" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2.5">Email Address <span className="text-rose-500">*</span></label>
+                                                        <div className="relative group">
+                                                            <input
+                                                                type="email"
+                                                                value={deductorEmail}
+                                                                onChange={e => setDeductorEmail(e.target.value.trim())}
+                                                                disabled={!isEditingTds}
+                                                                placeholder="name@company.com"
+                                                                className={`w-full pl-12 pr-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70${tdsErrCls('deductorEmail')}`}
+                                                            />
+                                                            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-indigo-400 transition-colors" size={16} />
+                                                        </div>
+                                                            <TdsFieldError k="deductorEmail" />
                                                     </div>
                                                 </div>
                                             </div>
@@ -1494,7 +1680,7 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                                 value={respName}
                                                                 onChange={e => setRespName(e.target.value)}
                                                                 disabled={!isEditingTds}
-                                                                className="w-full pl-12 pr-10 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 appearance-none cursor-pointer"
+                                                                className={`w-full pl-12 pr-10 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 appearance-none cursor-pointer${tdsErrCls('respName')}`}
                                                             >
                                                                 <option value="">Select Employee...</option>
                                                                 {(employeesList.length > 0 ? employeesList : FALLBACK_EMPLOYEES).map(emp => (
@@ -1504,6 +1690,7 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                             <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-indigo-400 transition-colors" size={16} />
                                                             <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
                                                         </div>
+                                                            <TdsFieldError k="respName" />
                                                     </div>
                                                     <div className="space-y-4">
                                                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Designation <span className="text-rose-500">*</span></label>
@@ -1512,7 +1699,7 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                                 value={respDesg}
                                                                 onChange={e => setRespDesg(e.target.value)}
                                                                 disabled={!isEditingTds}
-                                                                className="w-full pl-12 pr-10 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 appearance-none cursor-pointer"
+                                                                className={`w-full pl-12 pr-10 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70 appearance-none cursor-pointer${tdsErrCls('respDesg')}`}
                                                             >
                                                                 <option value="">Select Designation...</option>
                                                                 {(designationsList.length > 0 ? designationsList : FALLBACK_DESIGNATIONS).map(desg => (
@@ -1522,20 +1709,23 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                             <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-indigo-400 transition-colors" size={16} />
                                                             <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
                                                         </div>
+                                                            <TdsFieldError k="respDesg" />
                                                     </div>
                                                     <div className="space-y-4">
                                                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Father's Name <span className="text-rose-500">*</span></label>
-                                                        <input type="text" value={respFatherName} onChange={e => setRespFatherName(e.target.value)} disabled={!isEditingTds} className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70" placeholder="Enter father's name" />
+                                                        <input type="text" value={respFatherName} onChange={e => setRespFatherName(e.target.value)} disabled={!isEditingTds} className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70${tdsErrCls('respFatherName')}`} placeholder="Enter father's name" />
+                                                        <TdsFieldError k="respFatherName" />
                                                     </div>
                                                     <div className="space-y-4">
                                                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Email <span className="text-rose-500">*</span></label>
                                                         <div className="relative group">
-                                                            <input type="email" value={respEmail} onChange={e => setRespEmail(e.target.value)} disabled={!isEditingTds} className="w-full pl-12 pr-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70" placeholder="name@company.com" />
+                                                            <input type="email" value={respEmail} onChange={e => setRespEmail(e.target.value)} disabled={!isEditingTds} className={`w-full pl-12 pr-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70${tdsErrCls('respEmail')}`} placeholder="name@company.com" />
                                                             <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-indigo-400 transition-colors" size={16} />
                                                         </div>
+                                                            <TdsFieldError k="respEmail" />
                                                     </div>
                                                     <div className="space-y-4">
-                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Mobile Number</label>
+                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Mobile Number <span className="text-rose-500">*</span></label>
                                                         <input
                                                             type="text"
                                                             inputMode="numeric"
@@ -1543,11 +1733,12 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                             onChange={e => setRespMobile(e.target.value.replace(/\D/g, ''))}
                                                             disabled={!isEditingTds}
                                                             placeholder="Enter mobile number"
-                                                            className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70"
+                                                            className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70${tdsErrCls('respMobile')}`}
                                                         />
+                                                        <TdsFieldError k="respMobile" />
                                                     </div>
                                                     <div className="space-y-4">
-                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">PAN Number</label>
+                                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">PAN Number <span className="text-rose-500">*</span></label>
                                                         <input
                                                             type="text"
                                                             value={respPan}
@@ -1555,8 +1746,9 @@ const PfTdsSettings: React.FC<PfTdsSettingsProps> = ({ userRole, drawerSection, 
                                                             disabled={!isEditingTds}
                                                             maxLength={10}
                                                             placeholder="AAAAA1111A"
-                                                            className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-800 uppercase focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70"
+                                                            className={`w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-800 uppercase focus:ring-2 focus:ring-indigo-500/20 transition-all disabled:opacity-70${tdsErrCls('respPan')}`}
                                                         />
+                                                        <TdsFieldError k="respPan" />
                                                     </div>
                                                 </div>
                                             </div>
