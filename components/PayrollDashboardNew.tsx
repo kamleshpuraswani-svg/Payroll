@@ -3164,7 +3164,7 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
           }
         >
             <div className="min-w-0 flex flex-col h-full gap-3">
-              {/* Totals for the selected range; the colour dots double as the chart legend */}
+              {/* Totals for the selected range */}
               <div className="grid grid-cols-2 gap-3 sm:max-w-md">
                 <div className="border border-[#EAECF0] rounded-xl px-3 py-2.5 bg-white min-w-0">
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[#475467] truncate"><span className="w-2.5 h-2.5 rounded-full bg-[#8098F9] shrink-0"></span>Total Disbursed</span>
@@ -3175,9 +3175,14 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
                   <p className="text-base font-bold text-[#101828] mt-1 tabular-nums truncate">{formatINR(totalLoanRecovered)}</p>
                 </div>
               </div>
+              {/* Chart legend */}
+              <div className="flex justify-end gap-4 text-xs font-medium text-[#475467]">
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#8098F9]"></span>Disbursed</span>
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#47CD89]"></span>Recovered</span>
+              </div>
               <div className="h-72 w-full flex-1 min-h-[288px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={currentLoanChartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                  <BarChart data={currentLoanChartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }} barGap={4} barCategoryGap="28%">
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
                     <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={8} />
                     <YAxis
@@ -3188,8 +3193,8 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
                       width={70}
                     />
                     <RechartsTooltip content={<LoansAdvancesTooltip />} cursor={{ fill: '#F9FAFB' }} />
-                    <Bar dataKey="recovered" stackId="loans" fill="#47CD89" name="Recovered" maxBarSize={32} />
-                    <Bar dataKey="disbursed" stackId="loans" fill="#8098F9" radius={[4, 4, 0, 0]} name="Disbursed" maxBarSize={32} />
+                    <Bar dataKey="disbursed" fill="#8098F9" radius={[4, 4, 0, 0]} name="Disbursed" maxBarSize={24} />
+                    <Bar dataKey="recovered" fill="#47CD89" radius={[4, 4, 0, 0]} name="Recovered" maxBarSize={24} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
