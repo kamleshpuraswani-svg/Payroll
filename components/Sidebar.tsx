@@ -195,7 +195,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'hr-upload-form16',
-      label: 'Upload Form-16',
+      label: 'Form-16 Management',
       icon: <UploadCloud size={19} />,
       viewState: ViewState.HR_UPLOAD_FORM16
     },
