@@ -64,7 +64,7 @@ import { Company } from '../types';
 import { MOCK_EMPLOYEES } from '../constants';
 import { supabase } from '../services/supabaseClient';
 import {
-   FnfChecklistDrawer, FnfPendingWarningModal, FnfChecklistButton, FnfCellNote,
+   FnfChecklistDrawer, FnfChecklistButton, FnfCellNote,
    useFnfOverrides, getFnfChecklist, applyFnfChecklistToRow, getPendingItems, FNF_GRATUITY_COMPONENT,
    type FnfEmployeeRow,
 } from './FnFChecklist';
@@ -1063,9 +1063,8 @@ export const RunPayrollModal: React.FC<{
       const [allAdjustments, setAdjustments] = useState<any[]>([]);
       // F&F checklist (TDS, Gratuity, Leave Encashment, Loan & Advance, Claims): HR's edits per employee, saved in Supabase
       const isFnfRun = payrollType === 'F&F Settlement';
-      const { overrides: fnfOverrides, saveItem: saveFnfChecklistItem } = useFnfOverrides(currentRunId, isFnfRun);
+      const { overrides: fnfOverrides, saveItem: saveFnfChecklistItem, completeAllPending: completeAllFnfPending } = useFnfOverrides(currentRunId, isFnfRun);
       const [fnfDrawerEmpId, setFnfDrawerEmpId] = useState<any>(null);
-      const [fnfPendingModal, setFnfPendingModal] = useState<null | 'final'>(null);
       const [releasedEmpIds, setReleasedEmpIds] = useState<string[]>([]);
 
       const handleCustomComponentChange = (rowId: any, compName: string, val: string) => {
@@ -1361,8 +1360,8 @@ export const RunPayrollModal: React.FC<{
             return;
          }
          if (currentStep === 3) {
-            // F&F: pending checklist items get skipped from here on, so warn first
-            if (isFnfRun && fnfPendingCount > 0) { setFnfPendingModal('final'); return; }
+            // F&F: every checklist item must be completed before moving to Review (Next is disabled too)
+            if (isFnfRun && fnfPendingCount > 0) return;
             setShowStep4NextConfirmDialog(true);
             return;
          }
@@ -1918,6 +1917,7 @@ export const RunPayrollModal: React.FC<{
          })
          : [];
       const fnfPendingCount = fnfEmployees.reduce((s, e) => s + getPendingItems(e.items).length, 0);
+      const fnfNextBlocked = isFnfRun && currentStep === 3 && !readOnly && fnfPendingCount > 0;
       const fnfDrawerEmployee = fnfDrawerEmpId !== null ? fnfEmployees.find(e => String(e.id) === String(fnfDrawerEmpId)) : undefined;
 
       const availableBUs = ["Mindinventory", "300 Minds", "CollabCRM", "Dots & Boxes"];
@@ -3181,10 +3181,20 @@ export const RunPayrollModal: React.FC<{
                      {isFnfRun && (
                         <div className="flex items-start gap-2 rounded-xl border border-[#D1E0FF] bg-[#EFF4FF] px-4 py-3 text-[12.5px] text-[#344054]">
                            <Info size={16} className="text-[#444CE7] shrink-0 mt-0.5" />
-                           <span>
+                           <span className="flex-1">
                               TDS, Gratuity, Leave Encashment, Loan &amp; Advance and Expense Reimbursement come from the F&amp;F checklist. Use the checklist button in the Actions column to edit them.
-                              {fnfPendingCount > 0 && <> <span className="font-medium text-[#B54708]">{fnfPendingCount} checklist item{fnfPendingCount > 1 ? 's are' : ' is'} pending</span> and not included yet.</>}
+                              {fnfPendingCount > 0 && <> <span className="font-medium text-[#B54708]">{fnfPendingCount} checklist item{fnfPendingCount > 1 ? 's are' : ' is'} pending.</span> Complete all checklist items to continue to Review.</>}
                            </span>
+                           {fnfPendingCount > 0 && !readOnly && (
+                              <button
+                                 type="button"
+                                 onClick={() => completeAllFnfPending(fnfEmployees)}
+                                 title="Demo only: marks every pending checklist item as complete at its current amount"
+                                 className="shrink-0 -my-1 px-3 py-1.5 text-[12px] font-semibold text-[#3538CD] bg-white border border-[#C7D7FE] rounded-md hover:bg-[#EEF4FF] transition-colors cursor-pointer"
+                              >
+                                 Demo Fill
+                              </button>
+                           )}
                         </div>
                      )}
                      {/* Staging Top 2 KPI Cards */}
@@ -4705,14 +4715,21 @@ export const RunPayrollModal: React.FC<{
                               <Lock size={14} /> Unlock
                            </button>
                         ) : (
-                           <button
-                              onClick={currentStep === 2 ? () => setShowStep3ConfirmDialog(true) : handleNext}
-                              disabled={currentStep === 1 && (selectedBUs.length === 0 || (processingMode === 'manual' && !manualImportDone) || isExcludeMode || runEmployees.length === 0)}
-                              title={currentStep === 1 && isExcludeMode ? 'Click Exclude or Cancel to finish selecting employees' : undefined}
-                              className="px-5 py-2 bg-[#444CE7] text-white rounded-lg font-medium text-[13px] hover:bg-[#3538CD] flex items-center gap-1.5 transition-all disabled:opacity-50 disabled:bg-[#EAECF0] disabled:text-[#98A2B3] cursor-pointer"
-                           >
-                              {currentStep === 4 ? 'Submit' : 'Next'} <ArrowRight size={15} />
-                           </button>
+                           <div className="relative group">
+                              <button
+                                 onClick={currentStep === 2 ? () => setShowStep3ConfirmDialog(true) : handleNext}
+                                 disabled={(currentStep === 1 && (selectedBUs.length === 0 || (processingMode === 'manual' && !manualImportDone) || isExcludeMode || runEmployees.length === 0)) || fnfNextBlocked}
+                                 title={currentStep === 1 && isExcludeMode ? 'Click Exclude or Cancel to finish selecting employees' : undefined}
+                                 className="px-5 py-2 bg-[#444CE7] text-white rounded-lg font-medium text-[13px] hover:bg-[#3538CD] flex items-center gap-1.5 transition-all disabled:opacity-50 disabled:bg-[#EAECF0] disabled:text-[#98A2B3] disabled:cursor-not-allowed cursor-pointer"
+                              >
+                                 {currentStep === 4 ? 'Submit' : 'Next'} <ArrowRight size={15} />
+                              </button>
+                              {fnfNextBlocked && (
+                                 <div className="pointer-events-none absolute bottom-full right-0 mb-2 w-64 rounded-lg bg-[#101828] px-3 py-2 text-[11.5px] font-medium leading-snug text-white shadow-lg opacity-0 group-hover:opacity-100 transition-opacity z-50">
+                                    {fnfPendingCount} F&amp;F checklist item{fnfPendingCount > 1 ? 's are' : ' is'} pending. Complete all checklist items to continue to Review.
+                                 </div>
+                              )}
+                           </div>
                         )}
                      </div>
                   </div>
@@ -5485,13 +5502,6 @@ export const RunPayrollModal: React.FC<{
                   readOnly={readOnly || currentStep >= 4}
                   onSaveItem={(item) => saveFnfChecklistItem(fnfDrawerEmployee, item)}
                   onClose={() => setFnfDrawerEmpId(null)}
-               />
-            )}
-            {fnfPendingModal && (
-               <FnfPendingWarningModal
-                  employees={fnfEmployees}
-                  onCancel={() => setFnfPendingModal(null)}
-                  onContinue={() => { setCurrentStep(4); setFnfPendingModal(null); }}
                />
             )}
             {showStep5BackConfirmDialog && (

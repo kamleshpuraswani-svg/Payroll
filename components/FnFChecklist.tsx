@@ -284,6 +284,25 @@ export const saveFnfItem = async (runId: string, employee: { id: any; employee_i
    if (error) console.error('Error saving F&F checklist item:', error);
 };
 
+const toOverrideRow = (runId: string, employee: { id: any; employee_id?: string; name?: string }, item: FnfChecklistItem) => ({
+   payroll_run_id: runId,
+   employee_id: String(employee.id),
+   employee_code: employee.employee_id || null,
+   employee_name: employee.name || null,
+   item_key: item.key,
+   system_amount: item.systemAmount,
+   final_amount: item.finalAmount,
+   system_days: item.systemDays ?? null,
+   final_days: item.finalDays ?? null,
+   per_day_rate: item.perDayRate ?? null,
+   status: item.status,
+   remarks: item.remarks || null,
+   warning_acknowledged: item.warningAcknowledged,
+   completed_by: item.completedBy || null,
+   completed_at: item.completedAt || null,
+   updated_at: new Date().toISOString(),
+});
+
 /** HR's checklist edits for one payroll run, loaded from and saved to Supabase */
 export const useFnfOverrides = (runId: string | null, enabled: boolean) => {
    const [overrides, setOverrides] = useState<FnfOverrides>({});
@@ -314,7 +333,41 @@ export const useFnfOverrides = (runId: string | null, enabled: boolean) => {
       if (runId) saveFnfItem(runId, employee, item);
    };
 
-   return { overrides, saveItem };
+   /** Demo helper: marks every pending item of every employee as complete at its current amount */
+   const completeAllPending = async (employees: FnfEmployeeRow[]) => {
+      const completedAt = nowLabel();
+      const updates: { employee: FnfEmployeeRow; item: FnfChecklistItem }[] = [];
+      employees.forEach(employee => getPendingItems(employee.items || []).forEach(item => {
+         updates.push({ employee, item: { ...item, status: 'Completed', autoCompleted: false, completedAt, completedBy: FNF_AUDIT_USER } });
+      }));
+      if (updates.length === 0) return;
+      setOverrides(prev => {
+         const next = { ...prev };
+         updates.forEach(({ employee, item }) => {
+            const empKey = String(employee.id);
+            next[empKey] = {
+               ...(next[empKey] || {}),
+               [item.key]: {
+                  finalAmount: item.finalAmount,
+                  finalDays: item.finalDays,
+                  status: item.status,
+                  remarks: item.remarks,
+                  warningAcknowledged: item.warningAcknowledged,
+                  completedAt: item.completedAt,
+                  completedBy: item.completedBy,
+               },
+            };
+         });
+         return next;
+      });
+      if (runId) {
+         const { error } = await supabase.from('fnf_checklist_items')
+            .upsert(updates.map(u => toOverrideRow(runId, u.employee, u.item)), { onConflict: 'payroll_run_id,employee_id,item_key' });
+         if (error) console.error('Error completing F&F checklist items:', error);
+      }
+   };
+
+   return { overrides, saveItem, completeAllPending };
 };
 
 // ---------------------------------------------------------------------------
@@ -715,70 +768,6 @@ export const FnfChecklistDrawer: React.FC<{
                   className="px-4 py-2 border border-[#D0D5DD] bg-white text-[#344054] hover:bg-[#F9FAFB] rounded-lg text-[13px] font-medium transition-colors cursor-pointer"
                >
                   Close
-               </button>
-            </div>
-         </div>
-      </div>
-   );
-};
-
-// ---- Warning when moving on with pending items ----
-
-export const FnfPendingWarningModal: React.FC<{
-   employees: FnfEmployeeRow[];
-   onCancel: () => void;
-   onContinue: () => void;
-}> = ({ employees, onCancel, onContinue }) => {
-   const withPending = employees
-      .map(e => ({ e, pending: getPendingItems(e.items) }))
-      .filter(x => x.pending.length > 0);
-   const itemCount = withPending.reduce((s, x) => s + x.pending.length, 0);
-   const tdsPending = withPending.filter(x => x.pending.some(p => p.key === 'tds')).length;
-
-   return (
-      <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-[#101828]/45 backdrop-blur-[1px] animate-in fade-in duration-150">
-         <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-[#EAECF0] flex flex-col max-h-[85vh]">
-            <div className="p-6 pb-0">
-               <div className="flex items-start justify-between mb-4">
-                  <div className="w-10 h-10 rounded-full bg-[#FEF0C7]/70 ring-8 ring-[#FFFAEB] text-[#DC6803] flex items-center justify-center">
-                     <AlertTriangle size={20} />
-                  </div>
-                  <button type="button" onClick={onCancel} className="text-[#667085] hover:text-[#101828] p-1 cursor-pointer"><X size={18} /></button>
-               </div>
-               <h3 className="text-[16px] font-semibold text-[#101828]">Pending F&amp;F checklist items</h3>
-               <p className="text-[13px] text-[#475467] mt-1.5 leading-relaxed">
-                  {itemCount} checklist item{itemCount > 1 ? 's are' : ' is'} pending for {withPending.length} employee{withPending.length > 1 ? 's' : ''}.{' '}
-                  If you continue, these pending items will be skipped: their amounts won&apos;t be paid to or recovered from the employee. This can&apos;t be reverted later.
-               </p>
-               {tdsPending > 0 && (
-                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-[#FECDCA] bg-[#FEF3F2] px-3 py-2 text-[12.5px] text-[#B42318]">
-                     <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-                     <span>TDS is pending for {tdsPending} employee{tdsPending > 1 ? 's' : ''}. Skipping TDS in F&amp;F may lead to non-compliance.</span>
-                  </div>
-               )}
-            </div>
-            <div className="px-6 mt-4 overflow-y-auto">
-               <div className="rounded-lg border border-[#EAECF0] divide-y divide-[#EAECF0]">
-                  {withPending.map(({ e, pending }) => (
-                     <div key={e.id} className="px-3 py-2">
-                        <div className="text-[12.5px] font-medium text-[#101828]">{e.name} <span className="text-[#98A2B3] font-normal">· {e.employee_id}</span></div>
-                        <div className="text-[12px] text-[#667085]">
-                           {pending.map(p => `${p.label} (${p.nature === 'earning' ? '+' : '−'}${formatINR(p.finalAmount)})`).join(', ')}
-                        </div>
-                     </div>
-                  ))}
-               </div>
-            </div>
-            <div className="flex gap-3 p-6">
-               <button type="button" onClick={onCancel} className="flex-1 py-2 border border-[#D0D5DD] bg-white rounded-lg text-[13px] font-medium text-[#344054] hover:bg-[#F9FAFB] transition-colors cursor-pointer">
-                  Go Back &amp; Review
-               </button>
-               <button
-                  type="button"
-                  onClick={onContinue}
-                  className="flex-1 py-2 bg-[#444CE7] hover:bg-[#3538CD] text-white rounded-lg text-[13px] font-medium transition-colors cursor-pointer"
-               >
-                  Skip Pending &amp; Continue
                </button>
             </div>
          </div>
