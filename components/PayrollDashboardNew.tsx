@@ -991,7 +991,8 @@ const Card: React.FC<{
   action?: React.ReactNode;
   info?: string;
   bodyClassName?: string;
-}> = ({ title, subtitle, badge, icon, children, className, action, info, bodyClassName }) => (
+  footerNote?: string;
+}> = ({ title, subtitle, badge, icon, children, className, action, info, bodyClassName, footerNote }) => (
   <div className={`bg-white rounded-lg border border-[#EAECF0] h-full flex flex-col min-w-0 ${className || ''}`}>
     {title && (
       <div className="border-b border-[#EAECF0] min-h-[50px] 2xl:min-h-[58px] px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
@@ -1015,6 +1016,12 @@ const Card: React.FC<{
     <div className={`p-4 flex-1 min-w-0 ${bodyClassName || ''}`}>
       {children}
     </div>
+    {footerNote && (
+      <div className="border-t border-dashed border-[#EAECF0] px-4 py-2.5 flex items-center gap-1.5 text-xs text-[#667085] shrink-0">
+        <Info size={13} className="text-[#98A2B3] shrink-0" />
+        <span>{footerNote}</span>
+      </div>
+    )}
   </div>
 );
 
@@ -1294,27 +1301,18 @@ const LoansAdvancesTooltip = ({ active, payload, label }: any) => {
         <div className="space-y-2">
           <div className="flex justify-between items-center text-slate-700">
             <span className="flex items-center gap-1.5 font-medium text-slate-600">
-              <span className="w-2.5 h-2.5 rounded-xs bg-[#4f46e5] shrink-0"></span>
+              <span className="w-2.5 h-2.5 rounded-xs bg-[#8098F9] shrink-0"></span>
               Total Disbursed:
             </span>
             <span className="font-bold text-[#4f46e5]">{formatINR(data.disbursed)}</span>
           </div>
           <div className="flex justify-between items-center text-slate-700">
             <span className="flex items-center gap-1.5 font-medium text-slate-600">
-              <span className="w-2.5 h-2.5 rounded-xs bg-[#10b981] shrink-0"></span>
+              <span className="w-2.5 h-2.5 rounded-xs bg-[#47CD89] shrink-0"></span>
               Total Recovered:
             </span>
             <span className="font-bold text-[#10b981]">{formatINR(data.recovered)}</span>
           </div>
-          {data.pending != null && (
-            <div className="flex justify-between items-center text-slate-700">
-              <span className="flex items-center gap-1.5 font-medium text-slate-600">
-                <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 shrink-0"></span>
-                Pending Approval:
-              </span>
-              <span className="font-bold text-amber-600">{formatINR(data.pending)}</span>
-            </div>
-          )}
           <div className="flex justify-between items-center text-slate-700 pt-1.5 border-t border-slate-100">
             <span className="flex items-center gap-1.5 font-medium text-slate-600">
               <Users size={13} className="text-slate-400 shrink-0" />
@@ -2259,7 +2257,7 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
 
   // Loans & Advances Trend State
-  const [loanTimeRange, setLoanTimeRange] = useState('This Year');
+  const [loanChartTimeRange, setLoanChartTimeRange] = useState('This Year');
 
   // Expense & Reimbursement Trend State
   const [expenseTimeRange, setExpenseTimeRange] = useState('This Year');
@@ -2359,8 +2357,8 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
     return [...currentExpenseData].sort((a, b) => a.amount - b.amount)[0];
   }, [currentExpenseData]);
 
-  const currentLoanTrendData = useMemo(() => {
-    const base = LOANS_ADVANCES_TREND_MAP[loanTimeRange] || LOANS_ADVANCES_TREND_MAP['This Year'];
+  const getLoanTrendData = (range: string) => {
+    const base = LOANS_ADVANCES_TREND_MAP[range] || LOANS_ADVANCES_TREND_MAP['This Year'];
     if (currentBuProfile.ratio === 1) return base;
     return base.map(d => ({
       ...d,
@@ -2370,23 +2368,34 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
       pendingRequests: Math.max(1, Math.round((d.pendingRequests || 1) * currentBuProfile.ratio)),
       employees: Math.max(1, Math.round(d.employees * currentBuProfile.ratio)),
     }));
-  }, [loanTimeRange, currentBuProfile]);
+  };
+
+  // Cash Flow widget (own date filter): chart data and the totals cards
+  const currentLoanChartData = useMemo(() => getLoanTrendData(loanChartTimeRange), [loanChartTimeRange, currentBuProfile]);
 
   const totalLoanDisbursed = useMemo(() => {
-    return currentLoanTrendData.reduce((acc, d) => acc + d.disbursed, 0);
-  }, [currentLoanTrendData]);
+    return currentLoanChartData.reduce((acc, d) => acc + d.disbursed, 0);
+  }, [currentLoanChartData]);
 
   const totalLoanRecovered = useMemo(() => {
-    return currentLoanTrendData.reduce((acc, d) => acc + d.recovered, 0);
-  }, [currentLoanTrendData]);
+    return currentLoanChartData.reduce((acc, d) => acc + d.recovered, 0);
+  }, [currentLoanChartData]);
 
-  const totalLoanPending = useMemo(() => {
-    return currentLoanTrendData.reduce((acc, d) => acc + (d.pending || 0), 0);
-  }, [currentLoanTrendData]);
 
-  const totalLoanPendingRequests = useMemo(() => {
-    return currentLoanTrendData.reduce((acc, d) => acc + (d.pendingRequests || 0), 0);
-  }, [currentLoanTrendData]);
+  // Outstanding is a position as of today: it does not follow the date filter
+  const loanOutstandingActive = Math.round(3870000 * currentBuProfile.ratio);
+  const loanOutstandingAdvances = Math.round(950000 * currentBuProfile.ratio);
+  const loanOutstandingTotal = loanOutstandingActive + loanOutstandingAdvances;
+  const loanActiveEmployees = Math.max(1, Math.round(24 * currentBuProfile.ratio));
+  const loanAdvanceEmployees = Math.max(1, Math.round(13 * currentBuProfile.ratio));
+  const loanPendingApprovalNow = Math.round(205000 * currentBuProfile.ratio);
+  const loanPendingRequestsNow = Math.max(1, Math.round(3 * currentBuProfile.ratio));
+  const loanOutstandingPieData = [
+    { name: 'Active Loans', value: loanOutstandingActive, fill: '#8098F9' },
+    { name: 'Active Salary Advances', value: loanOutstandingAdvances, fill: '#FDB022' },
+  ];
+  const formatLakhShort = (v: number) =>
+    v >= 10000000 ? `₹${(v / 10000000).toFixed(2)}Cr` : v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : formatINR(v);
 
   const taxTotalCount = currentBuProfile.employees;
   const taxNewCount = Math.round(taxTotalCount * 0.69);
@@ -3082,11 +3091,65 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
           </div>
         </Card>
 
-        {/* 14. Loans & Advances Summary (2-column split inside full-width card matching Staging) */}
+        {/* 14. Loans & Advances Summary: outstanding as of today (not affected by any date filter) */}
         <Card
           title="Loans & Advances Summary"
-          info="A snapshot of employee loans and salary advances, covering amounts disbursed, recovered and still outstanding."
-          className="md:col-span-6 xl:col-span-12"
+          info="View the loan and salary advance amounts yet to be recovered, and pending requests. Pending requests are not included in the Total Outstanding amount."
+          className="md:col-span-2 xl:col-span-3"
+          footerNote="Not affected by the date range."
+        >
+          <div className="flex flex-col gap-3">
+            <div className="relative w-36 h-36 mx-auto shrink-0">
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span className="text-lg font-bold text-[#101828] leading-none tabular-nums">{formatLakhShort(loanOutstandingTotal)}</span>
+                <span className="text-[10px] font-medium text-[#667085] mt-1">Total Outstanding</span>
+                <span className="text-[10px] font-medium text-[#667085]">{loanActiveEmployees + loanAdvanceEmployees} employees</span>
+              </div>
+              <ResponsiveContainer width="100%" height="100%">
+                <RechartsPieChart>
+                  <Pie data={loanOutstandingPieData} cx="50%" cy="50%" innerRadius="70%" outerRadius="95%" paddingAngle={2} dataKey="value" stroke="#ffffff" strokeWidth={2}>
+                    {loanOutstandingPieData.map((entry, idx) => (
+                      <Cell key={idx} fill={entry.fill} />
+                    ))}
+                  </Pie>
+                </RechartsPieChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="px-3 py-2 rounded-lg border border-indigo-100 bg-[#F5F8FF]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-xs font-medium text-[#344054] min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-[#8098F9] shrink-0" /><span className="truncate">Active Loans</span>
+                </span>
+                <span className="text-sm font-bold text-[#101828] tabular-nums shrink-0">{formatINR(loanOutstandingActive)}</span>
+              </div>
+              <p className="text-[11px] text-[#667085] mt-0.5 pl-4">{loanActiveEmployees} employees</p>
+            </div>
+            <div className="px-3 py-2 rounded-lg border border-amber-100 bg-amber-50/50">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-xs font-medium text-[#344054] min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-[#FDB022] shrink-0" /><span className="truncate">Active Salary Advances</span>
+                </span>
+                <span className="text-sm font-bold text-[#101828] tabular-nums shrink-0">{formatINR(loanOutstandingAdvances)}</span>
+              </div>
+              <p className="text-[11px] text-[#667085] mt-0.5 pl-4">{loanAdvanceEmployees} employees</p>
+            </div>
+            <div className="px-3 py-2 rounded-lg border border-dashed border-[#D0D5DD] bg-[#F9FAFB]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-xs font-medium text-[#344054] min-w-0">
+                  <span className="w-2 h-2 rounded-full border border-[#98A2B3] shrink-0" /><span className="truncate">Pending Approval</span>
+                </span>
+                <span className="text-sm font-bold text-[#101828] tabular-nums shrink-0">{formatINR(loanPendingApprovalNow)}</span>
+              </div>
+              <p className="text-[11px] text-[#667085] mt-0.5 pl-4">{loanPendingRequestsNow} {loanPendingRequestsNow === 1 ? 'request' : 'requests'}</p>
+            </div>
+          </div>
+        </Card>
+
+        {/* 15. Loan & Advance Cash Flow: totals + monthly bar chart (own date filter) */}
+        <Card
+          title="Loan & Advance Cash Flow"
+          info="View the monthly loan and salary advance amounts paid out and recovered through payroll."
+          className="md:col-span-4 xl:col-span-9"
           action={
             <div className="flex items-center gap-2">
               <button
@@ -3096,63 +3159,25 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
               >
                 View Details
               </button>
-              <DateRangeFilterDropdown value={loanTimeRange} onChange={setLoanTimeRange} />
+              <DateRangeFilterDropdown value={loanChartTimeRange} onChange={setLoanChartTimeRange} />
             </div>
           }
         >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            {/* Left: 7 KPI mini-cards in 2-col grid matching Staging */}
-            <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
-              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
-                <div className="flex items-center gap-1">
-                  <span className="text-xs font-medium text-[#475467]">Total Outstanding</span>
-                  <InfoTip text="Total amount still to be recovered from employees across all active loans and salary advances." />
+            <div className="min-w-0 flex flex-col h-full gap-3">
+              {/* Totals for the selected range; the colour dots double as the chart legend */}
+              <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+                <div className="border border-[#EAECF0] rounded-xl px-3 py-2.5 bg-white min-w-0">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-[#475467] truncate"><span className="w-2.5 h-2.5 rounded-full bg-[#8098F9] shrink-0"></span>Total Disbursed</span>
+                  <p className="text-base font-bold text-[#101828] mt-1 tabular-nums truncate">{formatINR(totalLoanDisbursed)}</p>
                 </div>
-                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">₹ 48,20,000</p>
-                <p className="text-[11px] text-[#667085] mt-0.5">37 employees</p>
-              </div>
-              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
-                <span className="text-xs font-medium text-[#475467] block">Active Loans</span>
-                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">₹ 38,70,000</p>
-                <p className="text-[11px] text-[#667085] mt-0.5">24 employees</p>
-              </div>
-              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
-                <span className="text-xs font-medium text-[#475467] block">Salary Advances</span>
-                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">₹ 9,50,000</p>
-                <p className="text-[11px] text-[#667085] mt-0.5">13 employees</p>
-              </div>
-              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
-                <div className="flex items-center gap-1">
-                  <span className="text-xs font-medium text-[#475467] truncate">Upcoming Payroll Deduction</span>
-                  <InfoTip text="Loan and advance EMIs that will be recovered from employee salaries in the next payroll." />
+                <div className="border border-[#EAECF0] rounded-xl px-3 py-2.5 bg-white min-w-0">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-[#475467] truncate"><span className="w-2.5 h-2.5 rounded-full bg-[#47CD89] shrink-0"></span>Total Recovered</span>
+                  <p className="text-base font-bold text-[#101828] mt-1 tabular-nums truncate">{formatINR(totalLoanRecovered)}</p>
                 </div>
-                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">₹ 3,85,000</p>
-                <p className="text-[11px] text-[#667085] mt-0.5">Nov 2026</p>
               </div>
-              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
-                <span className="text-xs font-medium text-[#475467] block">Total Disbursed</span>
-                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">{formatINR(totalLoanDisbursed)}</p>
-              </div>
-              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white">
-                <span className="text-xs font-medium text-[#475467] block">Total Recovered</span>
-                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">{formatINR(totalLoanRecovered)}</p>
-              </div>
-              <div className="border border-[#EAECF0] rounded-xl p-3 bg-white sm:col-span-2">
-                <span className="text-xs font-medium text-[#475467] block">Pending Approval</span>
-                <p className="text-lg font-bold text-[#101828] mt-1 tabular-nums">{formatINR(totalLoanPending)}</p>
-                <p className="text-[11px] text-[#667085] mt-0.5">{totalLoanPendingRequests} {totalLoanPendingRequests === 1 ? 'request' : 'requests'}</p>
-              </div>
-            </div>
-
-            {/* Right: Bar Chart */}
-            <div className="lg:col-span-7 min-w-0 flex flex-col justify-between">
-              <div className="flex justify-end gap-4 mb-2 text-xs font-medium text-[#475467]">
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#47CD89]"></span>Recovered</span>
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#8098F9]"></span>Disbursed</span>
-              </div>
-              <div className="h-72 w-full">
+              <div className="h-72 w-full flex-1 min-h-[288px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={currentLoanTrendData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                  <BarChart data={currentLoanChartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EAECF0" />
                     <XAxis dataKey="month" axisLine={false} tickLine={false} tick={CHART_TICK} dy={8} />
                     <YAxis
@@ -3169,7 +3194,6 @@ const PayrollDashboardNew: React.FC<{ onNavigateToPayrollRun?: () => void }> = (
                 </ResponsiveContainer>
               </div>
             </div>
-          </div>
         </Card>
 
       </div>
