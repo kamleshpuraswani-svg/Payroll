@@ -31,6 +31,8 @@ export interface FnfChecklistItem {
    systemDays?: number;
    finalDays?: number;
    perDayRate?: number;
+   /** Set when the employee can't be paid this item (shown under the field; amount stays ₹0) */
+   notEligibleNote?: string;
    status: FnfItemStatus;
    /** ₹0 items are completed by the system */
    autoCompleted: boolean;
@@ -46,6 +48,8 @@ export interface FnfChecklistItem {
 export interface FnfItemOverride {
    finalAmount?: number;
    finalDays?: number;
+   /** System days at the time HR saved (leave only) */
+   systemDays?: number;
    status?: FnfItemStatus;
    remarks?: string;
    warningAcknowledged?: boolean;
@@ -70,6 +74,9 @@ export const FNF_GRATUITY_COMPONENT = 'Gratuity';
 const FNF_GRATUITY_SOURCE = 'fnf-gratuity';
 const FNF_AUDIT_USER = 'Gurpreetsingh Dhillon (BL-001)';
 const GRATUITY_CAP = 2000000;
+/** Prototype data: employees not eligible for leave encashment as per company policy (by employee code) */
+const LEAVE_ENCASHMENT_NOT_ELIGIBLE = new Set(['MI00107']);
+const LEAVE_NOT_ELIGIBLE_NOTE = "Not eligible for leave encashment as per company's policy.";
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -95,7 +102,7 @@ const nowLabel = () => {
  * System-calculated checklist for one employee. Prototype data: values are derived deterministically
  * from the employee id and monthly gross, so they stay the same every time the run is opened.
  */
-export const buildSystemChecklist = (row: { id: any; gross: number }, payrollMonth: string): FnfChecklistItem[] => {
+export const buildSystemChecklist = (row: { id: any; gross: number; employee_id?: string }, payrollMonth: string): FnfChecklistItem[] => {
    const h = hashString(String(row.id));
    const gross = Number(row.gross) || 0;
    const basic = Math.round(gross * 0.4); // same split as the Adjustments step (Basic = 40% of gross)
@@ -115,9 +122,11 @@ export const buildSystemChecklist = (row: { id: any; gross: number }, payrollMon
    const gratuity = Math.min(gratuityRaw, GRATUITY_CAP);
 
    // Leave encashment
-   const leaveDays = [0, 4, 7.5, 12, 18, 9, 0, 15, 6, 21][h % 10];
+   const leaveDays = [0, 4, 7.5, 12, 18, 9, 0, 15, 6, 21][h % 10]; // leave balance
+   const leaveEligible = !LEAVE_ENCASHMENT_NOT_ELIGIBLE.has(String(row.employee_id || ''));
+   const encashDays = leaveEligible ? leaveDays : 0;
    const perDayRate = Math.round(basic / 26);
-   const leaveAmount = Math.round(leaveDays * perDayRate);
+   const leaveAmount = Math.round(encashDays * perDayRate);
 
    // Loans & salary advance
    const loanLines: FnfBreakdownLine[] = [];
@@ -183,7 +192,7 @@ export const buildSystemChecklist = (row: { id: any; gross: number }, payrollMon
       make('leave', 'earning', leaveAmount, [], [
          { label: 'Leave balance', value: `${leaveDays} days` },
          { label: 'Per-day rate', value: `${formatINR(perDayRate)} (Basic ÷ 26)` },
-      ], { systemDays: leaveDays, finalDays: leaveDays, perDayRate }),
+      ], { systemDays: encashDays, finalDays: encashDays, perDayRate, ...(leaveEligible ? {} : { notEligibleNote: LEAVE_NOT_ELIGIBLE_NOTE }) }),
       make('loans', 'deduction', loanTotal, loanLines, []),
       make('claims', 'earning', claimsTotal, [], [
          { label: 'Total Claims', value: String(claimLines.length) },
@@ -193,15 +202,18 @@ export const buildSystemChecklist = (row: { id: any; gross: number }, payrollMon
 
 /** System checklist with HR's saved changes applied */
 export const getFnfChecklist = (
-   row: { id: any; gross: number }, payrollMonth: string, overrides?: Partial<Record<FnfItemKey, FnfItemOverride>>,
+   row: { id: any; gross: number; employee_id?: string }, payrollMonth: string, overrides?: Partial<Record<FnfItemKey, FnfItemOverride>>,
 ): FnfChecklistItem[] =>
    buildSystemChecklist(row, payrollMonth).map(item => {
       const ov = overrides?.[item.key];
       if (!ov) return item;
+      // Not eligible: ignore amounts saved before the employee was marked not eligible
+      // (they were saved against different system days). HR's later edits still apply.
+      const keepSystemValues = !!item.notEligibleNote && ov.systemDays !== item.systemDays;
       return {
          ...item,
-         finalAmount: ov.finalAmount ?? item.finalAmount,
-         finalDays: ov.finalDays ?? item.finalDays,
+         finalAmount: keepSystemValues ? item.finalAmount : (ov.finalAmount ?? item.finalAmount),
+         finalDays: keepSystemValues ? item.finalDays : (ov.finalDays ?? item.finalDays),
          status: ov.status ?? item.status,
          autoCompleted: ov.status ? false : item.autoCompleted,
          remarks: ov.remarks ?? '',
@@ -252,6 +264,7 @@ export const loadFnfOverrides = async (runId: string): Promise<FnfOverrides> => 
       out[emp][r.item_key as FnfItemKey] = {
          finalAmount: r.final_amount !== null ? Number(r.final_amount) : undefined,
          finalDays: r.final_days !== null ? Number(r.final_days) : undefined,
+         systemDays: r.system_days !== null && r.system_days !== undefined ? Number(r.system_days) : undefined,
          status: r.status,
          remarks: r.remarks || '',
          warningAcknowledged: !!r.warning_acknowledged,
@@ -322,6 +335,7 @@ export const useFnfOverrides = (runId: string | null, enabled: boolean) => {
             [item.key]: {
                finalAmount: item.finalAmount,
                finalDays: item.finalDays,
+               systemDays: item.systemDays,
                status: item.status,
                remarks: item.remarks,
                warningAcknowledged: item.warningAcknowledged,
@@ -350,6 +364,7 @@ export const useFnfOverrides = (runId: string | null, enabled: boolean) => {
                [item.key]: {
                   finalAmount: item.finalAmount,
                   finalDays: item.finalDays,
+                  systemDays: item.systemDays,
                   status: item.status,
                   remarks: item.remarks,
                   warningAcknowledged: item.warningAcknowledged,
@@ -641,6 +656,7 @@ const FnfItemCard: React.FC<{
                         inputMode="decimal"
                         className={`${inputCls} border-[#D0D5DD]`}
                      />
+                     {item.notEligibleNote && <p className="text-[11.5px] text-[#B54708] mt-1.5 leading-snug">{item.notEligibleNote}</p>}
                   </div>
                )}
                <div>
